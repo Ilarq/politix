@@ -1,0 +1,98 @@
+"use client";
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { cn } from '@/lib/utils';
+import Image from 'next/image';
+
+const navLinks = [
+  { href: '/', label: 'Home', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9.5L10 4l7 5.5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z" /><path d="M9 22V12h2v10" /></svg>
+  ) },
+  { href: '/news', label: 'News', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="14" height="14" rx="2" /><path d="M16 3v2M8 3v2M3 9h14" /></svg>
+  ) },
+  { href: '/presidents', label: 'Presidents', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="7" r="4" /><path d="M2 19a8 8 0 0 1 16 0" /></svg>
+  ) },
+  { href: '/discussions', label: 'Discussions', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" /></svg>
+  ) },
+  { href: '/profile', label: 'Profile', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="7" r="4" /><path d="M2 19a8 8 0 0 1 16 0" /></svg>
+  ) },
+];
+
+export function Sidebar() {
+  const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+
+  return (
+    <>
+      {/* Hamburger button for mobile */}
+      <button
+        className="fixed top-4 left-4 z-40 md:hidden p-2 rounded bg-primary text-primary-foreground shadow-lg"
+        onClick={() => setOpen(true)}
+        aria-label="Open sidebar"
+      >
+        <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="feather feather-menu"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+      </button>
+
+      {/* Overlay for mobile */}
+      {open && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          onClick={() => setOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        className={cn(
+          'sticky top-0 left-0 z-40 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-300 ease-in-out flex flex-col gap-2 md:translate-x-0 md:static md:shadow-none md:block',
+          open ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+          collapsed ? 'w-20 md:w-20 p-2' : 'w-64 md:w-64 p-6'
+        )}
+        aria-label="Sidebar navigation"
+      >
+        <div className="flex items-center justify-between mb-8">
+          <span className={cn("font-bold text-primary transition-all flex items-center gap-2", collapsed ? 'text-2xl justify-center w-full' : 'text-2xl md:text-3xl')}>{collapsed ? <span>P</span> : <span>Politix</span>}</span>
+          <button
+            className="md:hidden p-2 rounded bg-secondary text-secondary-foreground"
+            onClick={() => setOpen(false)}
+            aria-label="Close sidebar"
+          >
+            <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="feather feather-x"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          </button>
+          {/* Collapse/Expand button for desktop */}
+          <button
+            className="hidden md:inline-flex p-2 rounded bg-secondary text-secondary-foreground ml-2"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? (
+              <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+            ) : (
+              <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6" /></svg>
+            )}
+          </button>
+        </div>
+        <nav className="flex flex-col gap-2">
+          {navLinks.map((link) => (
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn(
+                "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap",
+                collapsed && 'justify-center px-2 text-base'
+              )}
+              onClick={() => setOpen(false)}
+            >
+              <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">{link.icon}</span>
+              {!collapsed && <span className="truncate">{link.label}</span>}
+            </Link>
+          ))}
+        </nav>
+      </aside>
+    </>
+  );
+} 

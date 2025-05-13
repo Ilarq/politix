@@ -1,0 +1,14 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    @font-face {
+      font-family: 'Space Age';
+      src: url('data:font/ttf;base64,AAEAAAARAQAABAAQRFNJRwAAAAEAA...') format('truetype');
+    }
+    .space-age-logo {
+      font-family: 'Space Age', Arial, Helvetica, sans-serif;
+      font-size: 32px;
+      fill: black;
+    }
+  </style>
+  <text x="8" y="32" class="space-age-logo">P</text>
+</svg> 

@@ -1,0 +1,21 @@
+# Node & general stuff
+node_modules/
+.env
+.env.local
+.DS_Store
+dist/
+build/
+
+# Logs
+*.log
+
+# OS/system files
+Thumbs.db
+
+# IDE/editor folders
+.vscode/
+.idea/
+
+# Specific to your project
+/frontend/.env
+/backend/.env
