@@ -19,3 +19,4 @@ Thumbs.db
 # Specific to your project
 /frontend/.env
 /backend/.env
+.vercel

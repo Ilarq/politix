@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from 'react-hot-toast'
 import { Sidebar } from '@/components/layout/sidebar'
 import { DebateProvider } from '@/contexts/debate-context'
+import { Analytics } from '@vercel/analytics/next'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -62,6 +63,7 @@ export default function RootLayout({
                   </div>
                 </main>
               </div>
+              <Analytics />
             </DebateProvider>
           </ThemeProvider>
         </body>
