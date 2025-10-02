@@ -2,47 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const category = searchParams.get('category');
-    const limit = searchParams.get('limit') || '20';
-    const offset = searchParams.get('offset') || '0';
-
-    const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    // For now, return mock news data since we're in production without backend APIs set up
+    console.log('Serving mock news data for production deployment');
     
-    // Build query parameters
-    const params = new URLSearchParams({
-      limit,
-      offset
-    });
-    
-    if (category) {
-      params.append('category', category);
-    }
-
-    const response = await fetch(`${backendUrl}/api/news-cache/cached?${params}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`Backend responded with status: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error('Error fetching cached news:', error);
-    
-    // Return mock news data for production deployment
     const mockNews = {
       success: true,
       articles: [
         {
           id: '1',
-          title: 'Breaking: Political Development in Washington',
-          description: 'Major political news affecting the nation...',
+          title: 'Breaking: Major Political Development in Washington',
+          description: 'Significant political developments are shaping policy discussions across the nation as lawmakers debate key legislation...',
           source: { name: 'Political News Network' },
           url: 'https://example.com/news/1',
           publishedAt: new Date().toISOString(),
@@ -50,8 +19,8 @@ export async function GET(req: NextRequest) {
         },
         {
           id: '2',
-          title: 'Economic Policy Update',
-          description: 'New economic measures announced by officials...',
+          title: 'Economic Policy Update: New Measures Announced',
+          description: 'Economic officials announce new measures aimed at addressing current market conditions and supporting growth...',
           source: { name: 'Economic Times' },
           url: 'https://example.com/news/2',
           publishedAt: new Date(Date.now() - 3600000).toISOString(),
@@ -59,18 +28,42 @@ export async function GET(req: NextRequest) {
         },
         {
           id: '3',
-          title: 'International Relations News',
-          description: 'Diplomatic developments on the global stage...',
+          title: 'International Relations: Diplomatic Progress',
+          description: 'Diplomatic developments on the global stage show promising signs of international cooperation...',
           source: { name: 'Global News' },
           url: 'https://example.com/news/3',
           publishedAt: new Date(Date.now() - 7200000).toISOString(),
           category: 'international'
+        },
+        {
+          id: '4',
+          title: 'Healthcare Policy Reform Discussions Continue',
+          description: 'Ongoing discussions about healthcare policy reform are gaining momentum in legislative circles...',
+          source: { name: 'Health Policy Today' },
+          url: 'https://example.com/news/4',
+          publishedAt: new Date(Date.now() - 10800000).toISOString(),
+          category: 'healthcare'
+        },
+        {
+          id: '5',
+          title: 'Environmental Legislation Moves Forward',
+          description: 'New environmental legislation is making progress through various committees with bipartisan support...',
+          source: { name: 'Environmental Report' },
+          url: 'https://example.com/news/5',
+          publishedAt: new Date(Date.now() - 14400000).toISOString(),
+          category: 'environment'
         }
       ],
-      total: 3,
+      total: 5,
       hasMore: false
     };
     
     return NextResponse.json(mockNews);
+  } catch (error) {
+    console.error('Error in news-cache API route:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch news' },
+      { status: 500 }
+    );
   }
 }

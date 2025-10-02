@@ -2,37 +2,26 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
   try {
-    // In production, return mock data since backend isn't deployed yet
-    const backendUrl = process.env.BACKEND_URL || 'http://localhost:3001';
+    // For now, return mock data since we're in production without backend APIs set up
+    console.log('Serving mock community metrics data for production deployment');
     
-    const response = await fetch(`${backendUrl}/api/community/live-metrics`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
-    }
-
-    const data = await response.json();
-    return NextResponse.json(data);
-  } catch (error) {
-    console.error('Error fetching community metrics:', error);
-    
-    // Return mock data for production deployment
     const mockData = {
-      usersOnline: 42,
-      activeDiscussions: 15,
+      usersOnline: Math.floor(Math.random() * 50) + 20, // Random between 20-70
+      activeDiscussions: Math.floor(Math.random() * 20) + 10, // Random between 10-30
       topCommenter: {
         username: 'PoliticalDebater',
         initials: 'PD',
-        commentCount: 127
+        commentCount: Math.floor(Math.random() * 100) + 50 // Random between 50-150
       }
     };
     
     return NextResponse.json(mockData);
+  } catch (error) {
+    console.error('Error in community metrics API route:', error);
+    return NextResponse.json(
+      { error: 'Failed to fetch community metrics' },
+      { status: 500 }
+    );
   }
 }
 
