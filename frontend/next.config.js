@@ -28,58 +28,12 @@ const nextConfig = {
     NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: '/',
     NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: '/',
   },
-  async rewrites() {
-    return [
-      {
-        source: '/api/debate/:path*',
-        destination: 'http://localhost:3001/api/debate/:path*',
-      },
-      {
-        source: '/api/discussions/user/:path*',
-        destination: 'http://localhost:3001/api/discussions/:path*',
-      },
-      {
-        source: '/api/community/:path*',
-        destination: 'http://localhost:3001/api/community/:path*',
-      },
-      {
-        source: '/api/stocks/:path*',
-        destination: 'http://localhost:3001/api/stocks/:path*',
-      },
-      {
-        source: '/api/news/:path*',
-        destination: 'http://localhost:3001/api/news/:path*',
-      },
-      {
-        source: '/api/vote/:path*',
-        destination: 'http://localhost:3001/api/vote/:path*',
-      },
-      {
-        source: '/api/comments/:path*',
-        destination: 'http://localhost:3001/api/comments/:path*',
-      },
-      {
-        source: '/api/users/:path*',
-        destination: 'http://localhost:3001/api/users/:path*',
-      },
-      {
-        source: '/api/stats/:path*',
-        destination: 'http://localhost:3001/api/stats/:path*',
-      },
-      {
-        source: '/api/search/:path*',
-        destination: 'http://localhost:3001/api/search/:path*',
-      },
-      {
-        source: '/api/posts/:path*',
-        destination: 'http://localhost:3001/api/posts/:path*',
-      },
-      {
-        source: '/api/report/:path*',
-        destination: 'http://localhost:3001/api/report/:path*',
-      },
-    ];
-  },
+  // Temporarily disabled rewrites for initial deployment
+  // async rewrites() {
+  //   return [
+  //     // Backend API rewrites will be configured after backend deployment
+  //   ];
+  // },
 }
 
 module.exports = nextConfig 
