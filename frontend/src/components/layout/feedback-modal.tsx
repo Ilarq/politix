@@ -39,7 +39,10 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
-                  handleSubmit(e);
+                  const form = e.currentTarget.form;
+                  if (form) {
+                    handleSubmit(form);
+                  }
                 }
               }}
             />
