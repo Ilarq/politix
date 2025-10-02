@@ -1,10 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
-    // For now, return mock news data since we're in production without backend APIs set up
-    console.log('Serving mock news data for production deployment');
-    
+    // Return mock news data for production deployment
     const mockNews = {
       success: true,
       articles: [

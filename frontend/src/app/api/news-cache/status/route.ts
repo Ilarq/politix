@@ -1,11 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getAuth } from '@clerk/nextjs/server';
+import { NextResponse } from 'next/server';
 
-export async function GET(req: NextRequest) {
+export async function GET() {
   try {
-    // For now, return mock status data since we're in production without backend APIs set up
-    console.log('Serving mock news status data for production deployment');
-    
+    // Return mock status data for production deployment
     const mockStatus = {
       success: true,
       lastUpdated: new Date(Date.now() - 120000).toISOString(), // 2 minutes ago

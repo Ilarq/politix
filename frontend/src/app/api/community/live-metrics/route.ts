@@ -1,10 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    // For now, return mock data since we're in production without backend APIs set up
-    console.log('Serving mock community metrics data for production deployment');
-    
+    // Return mock data for production deployment
     const mockData = {
       usersOnline: Math.floor(Math.random() * 50) + 20, // Random between 20-70
       activeDiscussions: Math.floor(Math.random() * 20) + 10, // Random between 10-30
