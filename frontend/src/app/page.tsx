@@ -2,11 +2,25 @@
 import { UserButton } from '@clerk/nextjs'
 import Link from 'next/link'
 import { NewsFeed } from '@/components/news/news-feed'
+import { SearchModal } from '@/components/ui/search'
 import React, { useEffect, useState } from 'react';
+import { formatDistanceToNow, format } from 'date-fns';
+import { Article } from '@/types/article';
+import { useVote } from '@/hooks/use-vote';
+import { useAuth, useClerk } from '@clerk/nextjs';
+import { SignupRedirect } from '@/components/auth/signup-redirect';
+import toast from 'react-hot-toast';
+import { Search, ExternalLink } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { NewsUpdateTimer } from '@/components/news/news-update-timer';
 
-interface Article {
-  title: string;
-  publishedAt: string;
+interface DebateMessage {
+  id: string;
+  content: string;
+  position: 'good' | 'bad';
+  username: string;
+  timestamp: Date;
+  votes: { good: number; bad: number };
 }
 
 function formatDateNoSeconds(dateString: string) {
@@ -22,88 +36,1076 @@ function formatDateNoSeconds(dateString: string) {
 }
 
 export default function Home() {
+  const [newsArticles, setNewsArticles] = useState<Article[]>([]);
   const [latestNews, setLatestNews] = useState<Article[]>([]);
+  const [hotTopic, setHotTopic] = useState<Article | null>(null);
+  const [newsLoading, setNewsLoading] = useState(true);
+  const [newsError, setNewsError] = useState<string | null>(null);
+  const [approvalRating, setApprovalRating] = useState({ approve: 0, disapprove: 0, percentage: 0 });
+  const [approvalLoading, setApprovalLoading] = useState(true);
+  const [approvalVoting, setApprovalVoting] = useState(false);
+  const [userApprovalVote, setUserApprovalVote] = useState<number | null>(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const [platformStats, setPlatformStats] = useState<{
+    activeUsers: number;
+    totalDiscussions: number;
+    totalComments: number;
+    totalVotes: number;
+    totalDebates: number;
+    recentActivity: {
+      newUsers: number;
+      newComments: number;
+      newVotes: number;
+    };
+    topUsers: Array<{ username: string; totalActivity: number }>;
+    politicalDistribution: Array<{ affiliation: string; count: number }>;
+  } | null>(null);
+  const [nextRefresh, setNextRefresh] = useState<Date | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [isUpdatingMetrics, setIsUpdatingMetrics] = useState(false);
+  const [top3Articles, setTop3Articles] = useState<Article[]>([]);
+  const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
+  const [votingPhase, setVotingPhase] = useState<'top3' | 'debate'>('top3');
+  const [userVotedFor, setUserVotedFor] = useState<string | null>(null);
+  const [showDebatePopup, setShowDebatePopup] = useState(false);
+  const [winningArticle, setWinningArticle] = useState<any>(null);
+  const [livePollData, setLivePollData] = useState<{
+    articles: Array<{
+      id: string;
+      title: string;
+      votes: number;
+      url: string;
+      source: string;
+      voters: Array<{ username: string; votedAt: string }>;
+    }>;
+    totalVoters: number;
+  } | null>(null);
+  const { isSignedIn, isLoaded, getToken } = useAuth();
+  const { session } = useClerk();
 
+  // Fetch live poll data with voter information
+  const fetchLivePollData = async () => {
+    try {
+      const response = await fetch('/api/vote/top3');
+      if (response.ok) {
+        const data = await response.json();
+        // Transform the data to match the expected format
+        const transformedData = {
+          articles: data.articles.map((article: any) => ({
+            id: article.id,
+            title: article.title,
+            votes: article.upvotes || 0,
+            url: article.url || '#',
+            source: article.source || 'Unknown',
+            voters: [] // We don't have voter info from top3 endpoint
+          })),
+          totalVoters: data.articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
+        };
+        setLivePollData(transformedData);
+      }
+    } catch (error) {
+      console.error('Error fetching live poll data:', error);
+    }
+  };
+
+  // All useEffect hooks must be called before any conditional returns
   useEffect(() => {
-    fetch('http://localhost:3001/api/news')
+    // Immediately fetch live poll data
+    fetchLivePollData();
+    // Fetch platform statistics
+    fetchPlatformStats();
+    // Fetch approval rating
+    fetchApprovalRating();
+    
+    setNewsLoading(true);
+    setNewsError(null);
+    fetch('/api/news')
       .then((res) => res.json())
-      .then((data) => {
-        setLatestNews((data.articles || []).slice(0, 2));
-      });
+      .then(async (data) => {
+        const sorted = (data.articles || []).sort(
+          (a: Article, b: Article) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+        );
+        setNewsArticles(sorted);
+        setLatestNews(sorted.slice(0, 2)); // Show the 2 most recent
+        // Get top 3 articles for voting
+        await getTop3Articles();
+        // Check user vote status
+        await checkUserVote();
+        
+        // Check localStorage for existing vote status (fallback)
+        const storedVote = localStorage.getItem('userVotedFor');
+        if (storedVote && !userVotedFor) {
+          setUserVotedFor(storedVote);
+        }
+        // Fetch live poll data
+        try {
+          const livePollResponse = await fetch('/api/vote/top3');
+          if (livePollResponse.ok) {
+            const livePollDataResult = await livePollResponse.json();
+            // Transform the data to match the expected format
+            const transformedData = {
+              articles: livePollDataResult.articles.map((article: any) => ({
+                id: article.id,
+                title: article.title,
+                votes: article.upvotes || 0,
+                url: article.url || '#',
+                source: article.source || 'Unknown',
+                voters: [] // We don't have voter info from top3 endpoint
+              })),
+              totalVoters: livePollDataResult.articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
+            };
+            setLivePollData(transformedData);
+          }
+        } catch (error) {
+          console.error('Error fetching live poll data:', error);
+        }
+      })
+      .catch((err) => {
+        setNewsError(err.message || 'Failed to fetch news');
+      })
+      .finally(() => setNewsLoading(false));
   }, []);
 
+  // Fetch overall approval rating from all votes
+  const fetchApprovalRating = async () => {
+    try {
+      setApprovalLoading(true);
+      const response = await fetch('/api/vote/approval-rating');
+      if (response.ok) {
+        const data = await response.json();
+        setApprovalRating(data);
+      } else {
+        // Fallback: calculate from all articles' votes
+        const allVotes = { approve: 0, disapprove: 0 };
+        for (const article of newsArticles) {
+          if (article.id) {
+            try {
+              const voteResponse = await fetch(`/api/vote/${article.id}`);
+              if (voteResponse.ok) {
+                const voteData = await voteResponse.json();
+                allVotes.approve += voteData.upvotes || 0;
+                allVotes.disapprove += voteData.downvotes || 0;
+              }
+            } catch (error) {
+              console.error('Error fetching votes for article:', article.id, error);
+            }
+          }
+        }
+        const total = allVotes.approve + allVotes.disapprove;
+        const percentage = total > 0 ? Math.round((allVotes.approve / total) * 100) : 0;
+        setApprovalRating({ ...allVotes, percentage });
+      }
+    } catch (error) {
+      console.error('Error fetching approval rating:', error);
+      setApprovalRating({ approve: 0, disapprove: 0, percentage: 0 });
+    } finally {
+      setApprovalLoading(false);
+    }
+  };
+
+  // Fetch user's current approval vote
+  const fetchUserApprovalVote = async () => {
+    if (!isSignedIn) return;
+    
+    try {
+      const token = await session?.getToken();
+      const response = await fetch('/api/vote/user-approval-vote', {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        setUserApprovalVote(data.vote);
+      }
+    } catch (error) {
+      console.error('Error fetching user approval vote:', error);
+    }
+  };
+
+  // Get top 3 most voted articles
+  const getTop3Articles = async () => {
+    try {
+      const response = await fetch('/api/vote/top3');
+      if (response.ok) {
+        const data = await response.json();
+        const newArticles = data.articles || [];
+        
+        // Check if articles have changed
+        const currentIds = top3Articles.map(a => a.id).sort();
+        const newIds = newArticles.map((a: any) => a.id).sort();
+        const articlesChanged = JSON.stringify(currentIds) !== JSON.stringify(newIds);
+        
+        if (articlesChanged) {
+          console.log('Top 3 articles have changed!');
+          console.log('Previous articles:', currentIds);
+          console.log('New articles:', newIds);
+          // Reset voting state when articles change
+          setUserVotedFor(null);
+          localStorage.removeItem('userVotedFor');
+          console.log('Voting state reset due to article change');
+        }
+        
+        setTop3Articles(newArticles);
+        return newArticles;
+      }
+    } catch (error) {
+      console.error('Error fetching top 3 articles:', error);
+    }
+    return [];
+  };
+
+  // Check if user has voted for any article in current top 3
+  const checkUserVote = async () => {
+    if (!isSignedIn || top3Articles.length === 0) return;
+    
+    try {
+      const token = await session?.getToken();
+      const response = await fetch('/api/vote/user-vote-status', {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        if (data.votedFor && top3Articles.some(article => article.id === data.votedFor)) {
+          setUserVotedFor(data.votedFor);
+        }
+      }
+    } catch (error) {
+      console.error('Error checking user vote:', error);
+    }
+  };
+
+  // Fetch platform statistics
+  const fetchPlatformStats = async () => {
+    try {
+      setIsUpdatingMetrics(true);
+      const response = await fetch('/api/stats/platform');
+      if (response.ok) {
+        const data = await response.json();
+        setPlatformStats(data);
+        setLastUpdated(new Date());
+      }
+    } catch (error) {
+      console.error('Error fetching platform stats:', error);
+    } finally {
+      setIsUpdatingMetrics(false);
+    }
+  };
+
+  // Vote for an article in top 3 selection
+  const voteForArticle = async (articleId: string) => {
+    console.log('Vote attempt:', { articleId, isSignedIn, userVotedFor });
+    
+    if (!isSignedIn) {
+      toast.error('Please sign in to vote');
+      return;
+    }
+
+    // Check if user has already voted
+    if (userVotedFor) {
+      toast.error('You can only vote for one article!');
+      return;
+    }
+
+    try {
+      const token = await session?.getToken();
+      console.log('Submitting vote with token:', token ? 'present' : 'missing');
+      
+      const response = await fetch('/api/vote/top3-vote', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ articleId }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        console.log('Vote failed:', errorData);
+        throw new Error(errorData.error || 'Failed to vote');
+      }
+
+      console.log('Vote successful!');
+      // Mark this article as voted for
+      setUserVotedFor(articleId);
+      toast.success('Vote recorded!');
+      // Refresh top 3 articles to show updated counts
+      getTop3Articles();
+      // Refresh live poll data to show updated vote counts
+      fetchLivePollData();
+    } catch (error) {
+      console.error('Error voting:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Failed to vote. Please try again.';
+      toast.error(errorMessage);
+      
+      // If user already voted, refresh the vote status
+      if (errorMessage.includes('already voted')) {
+        checkUserVote();
+      }
+      
+      // If article is no longer available, refresh the data
+      if (errorMessage.includes('no longer available')) {
+        fetchLivePollData();
+        getTop3Articles();
+        checkUserVote();
+      }
+    }
+  };
+
+  // Create debate in the database
+  const createDebate = async (winner: any) => {
+    try {
+      console.log('Creating debate for winner:', winner);
+      
+      const token = await session?.getToken();
+      const response = await fetch('/api/debate/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          articleId: winner.id,
+          articleTitle: winner.title,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log('Debate created successfully:', data);
+        
+        // Transition to debate phase with the winning article
+        setSelectedArticle({
+          id: winner.id,
+          title: winner.title,
+          description: '',
+          source: { name: 'Unknown' },
+          url: '#',
+          publishedAt: new Date().toISOString(),
+          totalVotes: winner.votes
+        });
+        setVotingPhase('debate');
+        
+        toast.success(`🎉 "${winner.title}" won with ${winner.votes} votes! Live debate starting now!`);
+        return true;
+      } else {
+        const errorData = await response.json();
+        console.error('Failed to create debate:', response.status, errorData);
+        toast.error(`Failed to create debate: ${errorData.error || 'Unknown error'}`);
+        return false;
+      }
+    } catch (error) {
+      console.error('Error creating debate:', error);
+      toast.error('Error creating debate. Please try again.');
+      return false;
+    }
+  };
+
+  // Fetch approval rating when news articles change
+  useEffect(() => {
+    if (newsArticles.length > 0) {
+      fetchApprovalRating();
+    }
+  }, [newsArticles]);
+
+  // Fetch user's approval vote when they sign in
+  useEffect(() => {
+    if (isSignedIn) {
+      // Clear guest mode flag when user signs in
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('politix_guest_mode');
+      }
+      fetchUserApprovalVote();
+    } else {
+      setUserApprovalVote(null);
+    }
+  }, [isSignedIn]);
+
+  // Refresh approval rating and community metrics periodically
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (newsArticles.length > 0) {
+        fetchApprovalRating();
+      }
+      fetchPlatformStats();
+    }, 60000); // Refresh every minute
+
+    return () => clearInterval(interval);
+  }, [newsArticles]);
+
+  // Refresh community metrics more frequently for real-time feel
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchPlatformStats();
+    }, 10000); // Refresh every 10 seconds for real-time stats
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Heartbeat to keep user active in real-time tracker
+  useEffect(() => {
+    if (!isSignedIn) return;
+
+    const heartbeat = async () => {
+      try {
+        // Make a simple request to keep user active
+        await fetch('/api/community/live-metrics');
+      } catch (error) {
+        console.log('Heartbeat request failed:', error);
+      }
+    };
+
+    // Send heartbeat every 30 seconds
+    const interval = setInterval(heartbeat, 30000);
+    
+    // Send initial heartbeat
+    heartbeat();
+
+    return () => clearInterval(interval);
+  }, [isSignedIn]);
+
+  // Refresh live poll data periodically to stay in sync with backend
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchLivePollData();
+    }, 10000); // Refresh every 10 seconds
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Refresh top 3 articles every 1 minute (for testing)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      getTop3Articles();
+    }, 60 * 1000); // 1 minute for testing
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Show sign-up redirect for unauthenticated users who haven't chosen guest mode
+  if (isLoaded && !isSignedIn) {
+    // Check if user has chosen to continue as guest
+    const isGuestMode = typeof window !== 'undefined' && localStorage.getItem('politix_guest_mode') === 'true';
+    
+    if (!isGuestMode) {
+      return <SignupRedirect />;
+    }
+  }
+
+  // Show loading while checking auth status
+  if (!isLoaded) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  // Find the article with the most votes (new hot topic logic)
+  const findHotTopic = async () => {
+    try {
+      console.log('Fetching hot topic from API...');
+      const response = await fetch('/api/vote/hot-topic');
+          if (response.ok) {
+        const data = await response.json();
+        if (data.hotTopic) {
+          console.log('Hot topic selected:', data.hotTopic.title, 'with', data.hotTopic.totalVotes, 'total votes');
+          setHotTopic(data.hotTopic);
+          return data.hotTopic;
+        } else {
+          console.log('No hot topic found in response');
+        }
+      } else {
+        console.error('Failed to fetch hot topic:', response.status, response.statusText);
+      }
+    } catch (error) {
+      console.error('Error fetching hot topic:', error);
+    }
+    return null;
+  };
+
+  // Handle approval rating vote
+  const handleApprovalVote = async (value: number) => {
+    if (!isSignedIn) {
+      toast.error('Please sign in to vote');
+      return;
+    }
+
+    // Update UI immediately to prevent brief appearance of unselected state
+    setUserApprovalVote(value);
+    setApprovalVoting(true);
+    
+    try {
+      const token = await session?.getToken();
+      const response = await fetch('/api/vote/approval-rating', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ value }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to vote');
+      }
+
+      const data = await response.json();
+      setApprovalRating(data);
+      toast.success('Approval vote recorded!');
+    } catch (error) {
+      console.error('Error voting on approval:', error);
+      toast.error('Failed to vote. Please try again.');
+      // Revert the UI state on error
+      setUserApprovalVote(null);
+    } finally {
+      setApprovalVoting(false);
+    }
+  };
+
+
   return (
-    <main className="min-h-screen bg-background flex flex-col items-center">
-      <div className="flex flex-col items-center w-full max-w-4xl mx-auto">
-        <section className="mb-12 w-full">
-          <h1 className="text-4xl font-bold mb-4 text-center">Welcome to Politix</h1>
-          <p className="text-lg text-muted-foreground text-center">
-            Engage with political discourse, track presidential approval ratings, and stay informed about current events.
-          </p>
-        </section>
+    <main className="min-h-screen bg-background flex flex-col">
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12 w-full">
-          {/* Current President Approval Card */}
-          <div className="bg-card rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-semibold mb-4">Current Approval Rating</h2>
-            <div className="text-4xl font-bold text-primary mb-2">65%</div>
-            <p className="text-muted-foreground">Based on community votes</p>
-          </div>
+      {/* Top Search Bar - Full Width */}
+      <div className="w-full bg-primary text-primary-foreground py-3 px-4">
+        <div className="w-full flex items-center justify-center">
+          <Button
+            onClick={() => setShowSearch(true)}
+            variant="secondary"
+            className="flex items-center gap-2 w-full max-w-2xl"
+          >
+            <Search className="w-4 h-4" />
+            Search Articles
+          </Button>
+        </div>
+      </div>
 
-          {/* Latest News Card (dynamic) */}
-          <div className="bg-card rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-semibold mb-4">Latest News</h2>
-            <div className="space-y-4">
-              {latestNews.length === 0 && <div className="text-muted-foreground">No news found.</div>}
-              {latestNews.map((article) => (
-                <div className="border-b pb-4" key={article.title}>
-                  <h3 className="font-medium">{article.title}</h3>
-                  <p className="text-sm text-muted-foreground">{formatDateNoSeconds(article.publishedAt)}</p>
+      <div className="flex-1 flex flex-col items-center justify-start w-full px-8 py-8">
+        <div className="flex flex-col w-full">
+          <section className="mb-12 w-full mt-8">
+            <div className="text-center mb-8">
+              <h1 className="text-5xl font-bold mb-4">
+                Today's Approval: <span className="text-primary">
+                  {approvalLoading ? '...' : `${approvalRating.percentage}%`}
+                </span>
+              </h1>
+              <p className="text-xl text-muted-foreground mb-6">Join the Debate</p>
+              {/* Top 3 Voting Phase */}
+              {votingPhase === 'top3' && (
+                <div className="bg-card rounded-lg shadow-lg max-w-4xl mx-auto">
+                  <div className="p-6">
+                    <div className="flex justify-between items-center mb-4">
+                      <div>
+                        <h2 className="text-2xl font-bold text-gray-900">Top 3 Highest Rated Articles</h2>
+                        <p className="text-sm text-gray-600 mt-1 font-medium">
+                          Most upvoted articles from the community
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-gray-600 mb-6 text-center font-medium">
+                      These are the most upvoted articles from our community
+                    </p>
+                  </div>
+                  
+                  
+                  <div className="px-6 pb-6">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {livePollData?.articles ? livePollData.articles.map((article, index) => {
+                      const isVotedFor = userVotedFor === article.id;
+                      const hasVoted = userVotedFor !== null;
+                      const percentage = livePollData.totalVoters > 0 ? 
+                        Math.round((article.votes / livePollData.totalVoters) * 100) : 0;
+                      
+                      return (
+                        <div key={article.id} className={`border rounded-lg p-4 hover:shadow-md transition-shadow flex flex-col h-full ${
+                          isVotedFor ? 'ring-2 ring-primary bg-primary/5' : ''
+                        }`}>
+                          <div className="flex justify-between items-start mb-2">
+                            <span className="text-sm font-medium text-primary">#{index + 1}</span>
+                            {isVotedFor && (
+                              <span className="text-xs bg-primary text-primary-foreground px-2 py-1 rounded-full">
+                                Your Vote
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="font-semibold mb-2 line-clamp-3">{article.title}</h3>
+                          
+                          {/* Live Poll Results */}
+                  <div className="mb-4">
+                            <div className="flex justify-between text-xs text-muted-foreground mb-1">
+                              <span>Poll Results</span>
+                              <span>{article.votes} votes</span>
+                            </div>
+                            <div className="w-full bg-gray-200 rounded-full h-2">
+                              <div 
+                                className="bg-primary h-2 rounded-full transition-all duration-500"
+                                style={{ width: `${percentage}%` }}
+                              ></div>
+                            </div>
+                          </div>
+
+                          <div className="mt-auto space-y-3">
+                            <div className="w-full px-4 py-2 rounded-md text-sm font-medium bg-blue-50 text-blue-700 text-center">
+                              {article.votes} upvotes
+                            </div>
+                            
+                            {/* Read More Link */}
+                            <div className="text-center">
+                              <a 
+                                href={article.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center text-sm text-gray-500 hover:text-gray-700 underline decoration-dotted underline-offset-2 transition-colors"
+                              >
+                                <svg 
+                                  className="w-3 h-3 mr-1" 
+                                  fill="none" 
+                                  stroke="currentColor" 
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path 
+                                    strokeLinecap="round" 
+                                    strokeLinejoin="round" 
+                                    strokeWidth={2} 
+                                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" 
+                                  />
+                                </svg>
+                                Read More
+                              </a>
+                            </div>
+                          </div>
+                  </div>
+                      );
+                    }) : (
+                      <div className="col-span-3 text-center py-8">
+                        <div className="text-muted-foreground">Loading voting options...</div>
+                      </div>
+                    )}
+                    </div>
+                  </div>
+                  
+                  {/* Poll Summary */}
+                {livePollData && (
+                  <div className="px-6 pb-6">
+                    <div className="mt-6 p-4 bg-muted rounded-lg">
+                      <div className="flex justify-between items-center">
+                        <div className="flex-1">
+                          <h4 className="font-semibold">Live Poll Summary</h4>
+                          <p className="text-sm text-muted-foreground">
+                            {livePollData.totalVoters} total votes • Updates every minute
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 </div>
-              ))}
-            </div>
-          </div>
+              )}
 
-          {/* Trending Discussions Card */}
-          <div className="bg-card rounded-lg shadow-lg p-6">
-            <h2 className="text-2xl font-semibold mb-4">Trending Discussions</h2>
-            <div className="space-y-4">
-              <div className="border-b pb-4">
-                <h3 className="font-medium">Economic Policy Debate</h3>
-                <p className="text-sm text-muted-foreground">245 comments</p>
+              {/* Debate Phase - Hot Topic Being Debated */}
+              {votingPhase === 'debate' && selectedArticle && (
+                <div className="bg-gradient-to-r from-red-50 to-orange-50 border-2 border-red-200 rounded-lg shadow-lg p-6 max-w-2xl mx-auto text-center">
+                  <div className="mb-6">
+                    <div className="flex items-center justify-center gap-2 mb-4">
+                      <span className="text-3xl">🔥</span>
+                      <h2 className="text-3xl font-bold text-red-600">HOT TOPIC BEING DEBATED</h2>
+                      <span className="text-3xl">🔥</span>
+                    </div>
+                    
+                    <div className="bg-white border-2 border-red-300 rounded-lg p-4 mb-6">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-2xl">🏆</span>
+                        <span className="text-xl font-bold text-red-800">WINNING ARTICLE</span>
+                      </div>
+                      <h3 className="text-lg font-semibold text-gray-800 mb-2">{selectedArticle.title}</h3>
+                      <p className="text-sm text-red-700 font-medium">Won with {selectedArticle.totalVotes} votes</p>
+                    </div>
+                  </div>
+
+                  <div className="mb-6">
+                    <p className="text-xl font-semibold text-gray-700 mb-4">Voting has ended. The live debate is happening now!</p>
+                    <Link 
+                      href="/debate"
+                      className="bg-red-600 text-white px-8 py-4 rounded-lg font-bold text-lg hover:bg-red-700 transition-colors inline-block shadow-lg"
+                    >
+                      🎯 JOIN LIVE DEBATE
+                    </Link>
+                  </div>
+                  
+                  <div className="text-sm text-gray-600 bg-white/50 rounded-lg p-3">
+                    <p className="font-medium">Structured debate rounds with hook submission and voting</p>
+                    <p>Choose your side: Good or Bad • Real-time messaging • Audience participation</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12 w-full">
+            {/* Real-time Approval Rating Card */}
+            <div className="bg-card rounded-lg shadow-lg p-6 relative overflow-hidden">
+              {/* Background decoration */}
+              <div className="absolute top-0 right-0 w-20 h-20 bg-primary/5 rounded-full -translate-y-10 translate-x-10"></div>
+              <div className="absolute bottom-0 left-0 w-16 h-16 bg-accent/10 rounded-full translate-y-8 -translate-x-8"></div>
+              
+              <div className="relative z-10">
+                <h2 className="text-2xl font-semibold mb-4 text-center">Live Approval Rating</h2>
+                {approvalLoading ? (
+                  <div className="text-center py-8">
+                    <div className="text-muted-foreground">Loading approval data...</div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="text-4xl font-bold text-primary mb-4 text-center">
+                      {approvalRating.percentage}%
+                    </div>
+                    <div className="space-y-3">
+                      <div className="flex justify-between text-sm">
+                        <span>Approve</span>
+                        <span>Disapprove</span>
+                      </div>
+                      <div className="w-full bg-muted rounded-full h-3">
+                        <div 
+                          className="bg-primary h-3 rounded-full transition-all duration-1000 ease-out"
+                          style={{ width: `${approvalRating.percentage}%` }}
+                        ></div>
+                      </div>
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>{approvalRating.approve.toLocaleString()} votes</span>
+                        <span>{approvalRating.disapprove.toLocaleString()} votes</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground text-center mb-4">
+                        Based on Politix users • Updated just now
+                      </div>
+                      <div className="flex justify-center space-x-3">
+                        <button
+                          onClick={() => handleApprovalVote(1)}
+                          disabled={approvalVoting}
+                          className={`px-4 py-2 rounded-md font-medium transition-all duration-100 text-sm ${
+                            userApprovalVote === 1
+                              ? 'bg-green-600 text-white shadow-lg ring-2 ring-green-300 ring-opacity-50'
+                              : userApprovalVote === -1
+                              ? 'bg-gray-400 text-gray-200'
+                              : 'bg-green-600 text-white hover:bg-green-700'
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          {approvalVoting ? 'Voting...' : 'Approve'}
+                        </button>
+                        <button
+                          onClick={() => handleApprovalVote(-1)}
+                          disabled={approvalVoting}
+                          className={`px-4 py-2 rounded-md font-medium transition-all duration-100 text-sm ${
+                            userApprovalVote === -1
+                              ? 'bg-red-600 text-white shadow-lg ring-2 ring-red-300 ring-opacity-50'
+                              : userApprovalVote === 1
+                              ? 'bg-gray-400 text-gray-200'
+                              : 'bg-red-600 text-white hover:bg-red-700'
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
+                        >
+                          {approvalVoting ? 'Voting...' : 'Disapprove'}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+                
+                {/* Bottom section with additional info */}
+                <div className="mt-6 pt-4 border-t border-border/20">
+                  <div className="flex items-center justify-center space-x-6 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1">
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                      </svg>
+                      <span>Based on user votes</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                      </svg>
+                      <span>Real-time data</span>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="border-b pb-4">
-                <h3 className="font-medium">Foreign Relations Discussion</h3>
-                <p className="text-sm text-muted-foreground">189 comments</p>
+            </div>
+
+            {/* Latest News Card (dynamic) */}
+            <div className="bg-card rounded-lg shadow-lg p-6 relative overflow-hidden">
+              {/* Background decoration */}
+              <div className="absolute top-0 left-0 w-18 h-18 bg-accent/5 rounded-full -translate-y-9 -translate-x-9"></div>
+              <div className="absolute bottom-0 right-0 w-14 h-14 bg-primary/10 rounded-full translate-y-7 translate-x-7"></div>
+              
+              <div className="relative z-10">
+                <h2 className="text-2xl font-semibold mb-4 text-center">Latest News</h2>
+                <div className="space-y-4 text-center">
+                  {newsLoading ? (
+                    <div className="text-muted-foreground">Loading news...</div>
+                  ) : newsError ? (
+                    <div className="text-red-500">{newsError}</div>
+                  ) : latestNews.length === 0 ? (
+                    <div className="text-muted-foreground">No news found.</div>
+                  ) : (
+                    latestNews.map((article) => (
+                    <div className="border-b pb-4" key={article.title}>
+                      <h3 className="font-medium mb-2">{article.title}</h3>
+                      <p className="text-sm text-muted-foreground mb-2">
+                        {format(new Date(article.publishedAt), "MMMM do, yyyy, h:mm a")}
+                      </p>
+                      <a 
+                        href={article.url} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-sm text-gray-600 hover:text-blue-600 underline transition-colors"
+                      >
+                        Read More
+                        <ExternalLink size={12} />
+                      </a>
+                    </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Live Community Activity Card */}
+            <div className="bg-gradient-to-br from-card to-card/80 rounded-xl shadow-xl border border-border/50 p-4 relative overflow-hidden">
+              {/* Background decoration */}
+              <div className="absolute top-0 right-0 w-24 h-24 bg-primary/5 rounded-full -translate-y-12 translate-x-12"></div>
+              <div className="absolute bottom-0 left-0 w-16 h-16 bg-accent/10 rounded-full translate-y-8 -translate-x-8"></div>
+              
+              <div className="relative z-10">
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="p-1.5 bg-primary/10 rounded-lg">
+                    <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-foreground">Live Community</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Real-time activity
+                      {isUpdatingMetrics && (
+                        <span className="ml-2 text-blue-600">
+                          • Updating...
+                        </span>
+                      )}
+                      {lastUpdated && !isUpdatingMetrics && (
+                        <span className="ml-2 text-green-600">
+                          • Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {platformStats ? (
+                    <>
+                      {/* Active Users */}
+                      <div className="flex items-center justify-between p-3 bg-gradient-to-r from-primary/5 to-primary/10 rounded-lg border border-primary/20 hover:shadow-md transition-all duration-300">
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 bg-green-100 rounded-full">
+                            <div className="w-2.5 h-2.5 bg-green-500 rounded-full animate-pulse"></div>
+                          </div>
+                          <div>
+                            <div className="text-sm font-medium text-muted-foreground">Active Users</div>
+                            <div className="text-xs text-muted-foreground/70">Total registered</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-2xl font-bold text-primary tabular-nums">
+                            {platformStats.activeUsers.toLocaleString()}
+                          </div>
+                          <div className="text-xs text-green-600 font-medium">Users</div>
+                        </div>
+                      </div>
+
+                      {/* Total Comments */}
+                      <div className="flex items-center justify-between p-3 bg-gradient-to-r from-secondary/5 to-secondary/10 rounded-lg border border-secondary/20 hover:shadow-md transition-all duration-300">
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 bg-purple-100 rounded-full">
+                            <svg className="w-3.5 h-3.5 text-purple-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                            </svg>
+                          </div>
+                          <div>
+                            <div className="text-sm font-medium text-muted-foreground">Total Comments</div>
+                            <div className="text-xs text-muted-foreground/70">Community engagement</div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="text-2xl font-bold text-secondary-foreground tabular-nums">
+                            {platformStats.totalComments.toLocaleString()}
+                          </div>
+                          <div className="text-xs text-purple-600 font-medium">Posts</div>
+                        </div>
+                      </div>
+
+                      {/* Top User */}
+                      {platformStats.topUsers.length > 0 && (
+                        <div className="p-3 bg-gradient-to-r from-yellow-50 to-yellow-100 rounded-lg border border-yellow-200 hover:shadow-md transition-all duration-300">
+                          <div className="flex items-center gap-2 mb-2">
+                            <div className="p-1.5 bg-yellow-100 rounded-full">
+                              <svg className="w-3.5 h-3.5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+                              </svg>
+                            </div>
+                            <div>
+                              <div className="text-sm font-medium text-muted-foreground">Most Active User</div>
+                              <div className="text-xs text-muted-foreground/70">Top contributor</div>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <div className="w-6 h-6 bg-gradient-to-br from-blue-600 to-blue-700 rounded-full flex items-center justify-center text-white font-bold text-xs border-2 border-white shadow-sm">
+                                {platformStats.topUsers[0].username.charAt(0).toUpperCase()}
+                              </div>
+                              <div>
+                                <div className="font-semibold text-foreground text-sm">
+                                  {platformStats.topUsers[0].username}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {platformStats.topUsers[0].totalActivity} activities
+                                </div>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="text-sm font-bold text-yellow-600">
+                                #1
+                              </div>
+                              <div className="text-xs text-muted-foreground">Rank</div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="text-center py-8">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-2"></div>
+                      <p className="text-sm text-muted-foreground">Loading community stats...</p>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         </div>
+        
+        {/* News Update Timer */}
+        <div className="w-full max-w-6xl mx-auto">
+          <NewsUpdateTimer />
+        </div>
+        
+        <div className="w-full max-w-6xl mx-auto">
+          <NewsFeed articles={newsArticles} loading={newsLoading} error={newsError} />
+        </div>
       </div>
+      
+      {/* Search Modal */}
+      {showSearch && (
+        <SearchModal onClose={() => setShowSearch(false)} />
+      )}
 
-      <div className="w-full max-w-4xl mx-auto">
-        <NewsFeed />
-      </div>
-
-      <nav className="border-b">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Link href="/" className="text-2xl font-bold text-primary">
-            Politix
-          </Link>
-          <div className="flex items-center gap-4">
-            <Link href="/news" className="text-foreground hover:text-primary transition-colors">
-              News
-            </Link>
-            <Link href="/presidents" className="text-foreground hover:text-primary transition-colors">
-              Presidents
-            </Link>
-            <Link href="/discussions" className="text-foreground hover:text-primary transition-colors">
-              Discussions
-            </Link>
-            <UserButton afterSignOutUrl="/" />
+      {/* Debate Winner Popup */}
+      {showDebatePopup && winningArticle && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowDebatePopup(false);
+            }
+          }}
+        >
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4 p-6 relative">
+            <button
+              onClick={() => setShowDebatePopup(false)}
+              className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl font-bold"
+            >
+              ×
+            </button>
+            <div className="text-center">
+              <div className="mb-4">
+                      <div className="text-6xl mb-2">✓</div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">
+                  Voting Complete!
+                </h2>
+                <p className="text-gray-600 mb-4">
+                  The winning article has been selected for live debate
+                </p>
+              </div>
+              
+              <div className="bg-gray-50 rounded-lg p-4 mb-6">
+                <h3 className="font-semibold text-lg mb-2">Winning Article</h3>
+                <p className="text-sm text-gray-700 mb-2 line-clamp-3">{winningArticle.title}</p>
+                <p className="text-xs text-gray-500">
+                  Won with {winningArticle.votes} vote{winningArticle.votes !== 1 ? 's' : ''}
+                </p>
+              </div>
+              
+              <div className="space-y-3">
+                <button
+                  onClick={async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    console.log('Join debate clicked');
+                    setShowDebatePopup(false);
+                    
+                    try {
+                      // Create debate first
+                      const success = await createDebate(winningArticle);
+                      if (success) {
+                        // Redirect to debate page
+                        window.location.href = '/debate';
+                      } else {
+                        console.error('Failed to create debate');
+                        toast.error('Failed to create debate. Please try again.');
+                      }
+                    } catch (error) {
+                      console.error('Error creating debate:', error);
+                      toast.error('Error creating debate. Please try again.');
+                    }
+                  }}
+                  className="w-full bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  Join Live Debate
+                </button>
+                
+                <button
+                  onClick={async (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    console.log('Maybe later clicked');
+                    setShowDebatePopup(false);
+                    
+                    try {
+                      // Create debate without redirecting
+                      const success = await createDebate(winningArticle);
+                      if (success) {
+                        toast.success('Debate created! You can join later from the Debate tab.');
+                      } else {
+                        toast.error('Failed to create debate. Please try again.');
+                      }
+                    } catch (error) {
+                      console.error('Error creating debate:', error);
+                      toast.error('Error creating debate. Please try again.');
+                    }
+                  }}
+                  className="w-full bg-gray-200 text-gray-700 px-6 py-3 rounded-lg font-semibold hover:bg-gray-300 transition-colors cursor-pointer"
+                >
+                  Maybe Later
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-      </nav>
+      )}
+
     </main>
   )
 } 

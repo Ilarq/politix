@@ -4,6 +4,7 @@ import './globals.css'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from 'react-hot-toast'
 import { Sidebar } from '@/components/layout/sidebar'
+import { DebateProvider } from '@/contexts/debate-context'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -20,6 +21,30 @@ export default function RootLayout({
   return (
     <ClerkProvider>
       <html lang="en" suppressHydrationWarning>
+        <head>
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `
+                (function() {
+                  try {
+                    const savedFontSize = localStorage.getItem('politix-font-size') || 'medium';
+                    const root = document.documentElement;
+                    
+                    // Force light theme
+                    root.classList.remove('dark');
+                    root.setAttribute('data-theme', 'light');
+                    
+                    // Apply font size
+                    root.className = root.className.replace(/font-\\w+/g, '');
+                    root.classList.add('font-' + savedFontSize);
+                  } catch (e) {
+                    console.log('Font size initialization failed:', e);
+                  }
+                })();
+              `,
+            }}
+          />
+        </head>
         <body className={inter.className}>
           <ThemeProvider
             attribute="class"
@@ -27,15 +52,17 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <Toaster position="bottom-right" />
-            <div className="flex h-screen">
-              <Sidebar />
-              <main className="flex-1 md:ml-64 h-screen overflow-y-auto flex justify-center px-2 md:px-8">
-                <div className="w-full max-w-2xl py-8">
-                  {children}
-                </div>
-              </main>
-            </div>
+            <DebateProvider>
+              <Toaster position="bottom-right" />
+              <div className="flex flex-col h-screen">
+                <main className="flex-1 flex">
+                  <Sidebar />
+                  <div className="flex-1 h-screen overflow-y-auto">
+                    {children}
+                  </div>
+                </main>
+              </div>
+            </DebateProvider>
           </ThemeProvider>
         </body>
       </html>

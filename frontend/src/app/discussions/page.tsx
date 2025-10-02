@@ -1,0 +1,2262 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useAuth, useUser } from '@clerk/nextjs';
+import { formatTimeAgo } from '@/lib/utils';
+import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
+
+// Helper function to render political affiliation badge (matching comment style)
+const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
+  if (!affiliation) return null;
+  let aff = affiliation.trim().toLowerCase().replace(/_/g, ' ');
+  if (aff === 'prefer not to say') return null;
+  
+  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center ';
+  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
+  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
+  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
+  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
+  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
+  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
+  else badgeClass += 'bg-gray-100 text-gray-600';
+  
+  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return (
+    <span className={badgeClass}>
+      • {affDisplay}
+    </span>
+  );
+};
+import { useCommentVote } from '@/hooks/use-comment-vote';
+import { useVote } from '@/hooks/use-vote';
+import toast from 'react-hot-toast';
+import { motion } from 'framer-motion';
+import { SignInPrompt } from '@/components/ui/signin-prompt';
+import { ConfirmationModal } from '@/components/ui/confirmation-modal';
+import { BackButton } from '@/components/ui/back-button';
+
+interface Comment {
+  id: string;
+  content: string;
+  createdAt: string;
+  userId: string;
+  user: {
+    username: string;
+    politicalAffiliation: string | null;
+  };
+  replies?: Comment[];
+  votes?: { value: number }[];
+  parent?: {
+    id: string;
+    user: {
+      username: string;
+    };
+  };
+}
+
+interface Post {
+  id: string;
+  title: string;
+  content: string;
+  type: string;
+  createdAt: string;
+}
+
+interface Article {
+  id: string;
+  title: string;
+  content: string;
+  source: string;
+  url: string;
+  publishedAt: string;
+  upvotes: number;
+  downvotes: number;
+}
+
+// Recursive component for rendering nested replies in discussions
+function DiscussionReplyComponent({ 
+  reply, 
+  replyingTo, 
+  setReplyingTo, 
+  replyContent, 
+  setReplyContent, 
+  handleSubmitReply, 
+  isSubmittingReply, 
+  handleCancelReply, 
+  commentVotes, 
+  setCommentVotes,
+  isSignedIn,
+  user,
+  handleDeleteComment,
+  handleReportComment
+}: {
+  reply: Comment;
+  replyingTo: string | null;
+  setReplyingTo: (id: string | null) => void;
+  replyContent: string;
+  setReplyContent: (content: string) => void;
+  handleSubmitReply: (e: React.FormEvent) => void;
+  isSubmittingReply: boolean;
+  handleCancelReply: () => void;
+  commentVotes: Record<string, { upvotes: number; downvotes: number }>;
+  setCommentVotes: (updater: (prev: Record<string, { upvotes: number; downvotes: number }>) => Record<string, { upvotes: number; downvotes: number }>) => void;
+  isSignedIn: boolean;
+  user: any;
+  handleDeleteComment: (id: string) => void;
+  handleReportComment: (commentId: string, username: string, content: string) => void;
+}) {
+  return (
+    <div className="bg-gray-50 rounded-lg p-3 border-l-2 border-gray-300">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center">
+          <span className="font-semibold text-xs text-gray-600 mr-2">
+            {reply.user?.username || 'Anonymous'}
+          </span>
+          {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
+          {reply.parent && (
+            <span className="text-xs text-gray-500 mr-2 ml-3">
+              replied to {reply.parent.user.username}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center">
+          <span className="text-xs text-gray-500 mr-2">
+            {formatTimeAgo(new Date(reply.createdAt))}
+          </span>
+          {isSignedIn && reply.userId === user?.id && (
+            <button
+              onClick={() => handleDeleteComment(reply.id)}
+              className="p-1 hover:bg-gray-100 rounded transition-colors group"
+              aria-label="Delete reply"
+            >
+              <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="text-sm text-gray-700 flex-1">{reply.content}</div>
+        <div className="flex items-center gap-2">
+          <CommentVoteButtons
+            commentId={reply.id}
+            initialUpvotes={commentVotes[reply.id]?.upvotes || 0}
+            initialDownvotes={commentVotes[reply.id]?.downvotes || 0}
+            onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
+          />
+          <button
+            onClick={() => handleReportComment(reply.id, reply.user?.username || 'Anonymous', reply.content)}
+            className="p-1 hover:bg-red-50 rounded transition-colors group"
+            aria-label="Report reply"
+          >
+            <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+          </button>
+        </div>
+      </div>
+      
+      {/* Reply button for this reply */}
+      <div className="flex items-center gap-2 mt-2">
+        <button
+          onClick={() => setReplyingTo(reply.id)}
+          className="text-xs text-blue-600 hover:text-blue-800 transition-colors"
+        >
+          Reply
+        </button>
+      </div>
+
+      {/* Reply form for this reply */}
+      {replyingTo === reply.id && (
+        <form onSubmit={handleSubmitReply} className="mt-3 flex gap-2 items-center">
+          <input
+            type="text"
+            className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:border-gray-400 transition-colors"
+            placeholder="Write a reply..."
+            value={replyContent}
+            onChange={(e) => setReplyContent(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmitReply(e);
+              }
+            }}
+          />
+          <button
+            type="submit"
+            disabled={isSubmittingReply || !replyContent.trim()}
+            className="px-3 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            {isSubmittingReply ? 'Posting...' : 'Reply'}
+          </button>
+          <button
+            type="button"
+            onClick={handleCancelReply}
+            className="px-3 py-2 bg-gray-200 text-gray-700 rounded text-sm hover:bg-gray-300 transition-colors"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
+      {/* Nested replies */}
+      {reply.replies && reply.replies.length > 0 && (
+        <div className="ml-4 mt-3 space-y-3">
+          {reply.replies.map((nestedReply: Comment) => (
+            <DiscussionReplyComponent
+              key={nestedReply.id}
+              reply={nestedReply}
+              replyingTo={replyingTo}
+              setReplyingTo={setReplyingTo}
+              replyContent={replyContent}
+              setReplyContent={setReplyContent}
+              handleSubmitReply={handleSubmitReply}
+              isSubmittingReply={isSubmittingReply}
+              handleCancelReply={handleCancelReply}
+              commentVotes={commentVotes}
+              setCommentVotes={setCommentVotes}
+              isSignedIn={isSignedIn}
+              user={user}
+              handleDeleteComment={handleDeleteComment}
+              handleReportComment={handleReportComment}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function DiscussionsPage() {
+  const searchParams = useSearchParams();
+  const postId = searchParams.get('postId');
+  const articleTitle = searchParams.get('article');
+  const articleId = searchParams.get('id');
+  const { isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
+  const [comments, setComments] = useState<Comment[]>([]);
+  const [commentFilter, setCommentFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
+  const [articleFilter, setArticleFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
+  const [post, setPost] = useState<Post | null>(null);
+  const [article, setArticle] = useState<Article | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [commentInput, setCommentInput] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [commentVotes, setCommentVotes] = useState<Record<string, { upvotes: number; downvotes: number }>>({});
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+
+  // Sort comments based on filter
+  const sortedComments = [...comments].sort((a, b) => {
+    if (commentFilter === 'popular') {
+      const aUpvotes = commentVotes[a.id]?.upvotes || 0;
+      const bUpvotes = commentVotes[b.id]?.upvotes || 0;
+      return bUpvotes - aUpvotes; // Most upvoted first
+    } else if (commentFilter === 'recent') {
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(); // Most recent first
+    } else {
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(); // Oldest first
+    }
+  });
+
+  const [replyContent, setReplyContent] = useState('');
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const [signInAction, setSignInAction] = useState<'comment' | 'vote' | 'interact'>('interact');
+  const [userDiscussions, setUserDiscussions] = useState<any[]>([]);
+  const [confirmationModal, setConfirmationModal] = useState<{
+    isOpen: boolean;
+    type: 'discussion' | 'comment' | 'user-question' | 'user-answer' | null;
+    id: string | null;
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: null,
+    id: null,
+    title: '',
+    message: ''
+  });
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportData, setReportData] = useState<{
+    commentId: string;
+    username: string;
+    content: string;
+  } | null>(null);
+  const [reportForm, setReportForm] = useState({
+    email: '',
+    message: ''
+  });
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+
+  // Sort articles based on filter
+  const sortedArticles = userDiscussions ? [...userDiscussions].sort((a, b) => {
+    if (articleFilter === 'popular') {
+      const aUpvotes = commentVotes[a.topComment?.id]?.upvotes || a.topComment?.upvotes || 0;
+      const bUpvotes = commentVotes[b.topComment?.id]?.upvotes || b.topComment?.upvotes || 0;
+      return bUpvotes - aUpvotes; // Most upvoted first
+    } else if (articleFilter === 'recent') {
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(); // Most recent first
+    } else {
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(); // Oldest first
+    }
+  }) : [];
+  const [activeTab, setActiveTab] = useState<'articles' | 'users'>('articles');
+
+
+  useEffect(() => {
+    if (postId) {
+      fetchPost();
+      fetchComments();
+    } else if (articleId) {
+      fetchArticleDetails();
+      fetchArticleComments();
+    }
+    // Always fetch user discussions
+    fetchUserDiscussions();
+  }, [postId, articleId]);
+
+  // Always fetch discussions on page load
+  useEffect(() => {
+    if (isSignedIn) {
+      fetchUserDiscussions();
+    }
+  }, [isSignedIn]);
+
+  // Also fetch discussions when component mounts
+  useEffect(() => {
+    fetchUserDiscussions();
+  }, []);
+
+  const fetchPost = async () => {
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/posts/${postId}`);
+      if (!res.ok) throw new Error('Failed to fetch post');
+      const data = await res.json();
+      setPost(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch post');
+    }
+  };
+
+  const fetchArticleDetails = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/posts/${articleId}`);
+      if (res.ok) {
+        const data = await res.json();
+        console.log('Article data fetched:', data); // Debug logging
+        setArticle({
+          id: data.id,
+          title: data.title,
+          content: data.content,
+          source: data.newsSource || 'Unknown',
+          url: data.newsUrl || '#',
+          publishedAt: data.createdAt,
+          upvotes: 0, // Will be fetched separately
+          downvotes: 0
+        });
+      } else {
+        console.error('Failed to fetch article:', res.status, res.statusText);
+        setError('Failed to fetch article details');
+      }
+    } catch (err) {
+      console.error('Failed to fetch article details:', err);
+      setError('Failed to fetch article details');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchArticleComments = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${articleId}`);
+      if (!res.ok) throw new Error('Failed to fetch comments');
+      const data = await res.json();
+      
+      // Fetch vote counts for each comment and reply in parallel
+      const allCommentIds = [...data.map((c: Comment) => c.id)];
+      data.forEach((comment: Comment) => {
+        if (comment.replies) {
+          allCommentIds.push(...comment.replies.map((r: Comment) => r.id));
+        }
+      });
+
+      const votesPromises = allCommentIds.map(async (commentId: string) => {
+        const resp = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${commentId}/votes`);
+        if (resp.ok) {
+          const v = await resp.json();
+          return { commentId, votes: v };
+        }
+        return { commentId, votes: { upvotes: 0, downvotes: 0 } };
+      });
+
+      const votesResults = await Promise.all(votesPromises);
+      const votesObj = votesResults.reduce((acc, { commentId, votes }) => {
+        acc[commentId] = votes;
+        return acc;
+      }, {} as Record<string, { upvotes: number; downvotes: number }>);
+
+      setComments(data);
+      setCommentVotes(votesObj);
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch comments');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchUserDiscussions = async () => {
+    if (!isSignedIn) {
+      console.log('User not signed in, skipping fetchUserDiscussions');
+      return;
+    }
+    
+    try {
+      console.log('Fetching user discussions...');
+      const token = await getToken();
+      console.log('Got token:', token ? 'yes' : 'no');
+      
+      const res = await fetch(`/api/discussions/user`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      console.log('Response status:', res.status);
+      console.log('Response ok:', res.ok);
+      
+      if (res.ok) {
+        const data = await res.json();
+        console.log('Fetched user discussions:', data);
+        console.log('Setting userDiscussions to:', data);
+        console.log('Data type:', typeof data, 'Array?', Array.isArray(data));
+        
+        // Fetch vote counts for top comments
+        const discussionsWithVotes = await Promise.all(
+          data.map(async (discussion: any) => {
+            if (discussion.topComment) {
+              try {
+                const voteRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${discussion.topComment.id}/votes`);
+                if (voteRes.ok) {
+                  const votes = await voteRes.json();
+                  // Update comment votes state for real-time updates
+                  setCommentVotes(prev => ({
+                    ...prev,
+                    [discussion.topComment.id]: votes
+                  }));
+                  return {
+                    ...discussion,
+                    topComment: {
+                      ...discussion.topComment,
+                      upvotes: votes.upvotes,
+                      downvotes: votes.downvotes
+                    }
+                  };
+                }
+              } catch (error) {
+                console.error('Error fetching votes for top comment:', error);
+              }
+            }
+            return discussion;
+          })
+        );
+        
+        setUserDiscussions(discussionsWithVotes);
+        console.log('State updated, userDiscussions should now be:', discussionsWithVotes);
+      } else {
+        const errorText = await res.text();
+        console.error('Failed to fetch discussions:', res.status, res.statusText, errorText);
+      }
+    } catch (err: any) {
+      console.error('Failed to fetch user discussions:', err);
+    }
+  };
+
+  const handleDeleteDiscussion = (discussionId: string) => {
+    setConfirmationModal({
+      isOpen: true,
+      type: 'discussion',
+      id: discussionId,
+      title: 'Leave Discussion',
+      message: 'Are you sure you want to leave this discussion? This action cannot be undone.'
+    });
+  };
+
+  const confirmDeleteDiscussion = async () => {
+    if (!confirmationModal.id) return;
+    
+    setIsDeleting(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/discussions/${confirmationModal.id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      if (!res.ok) throw new Error('Failed to leave discussion');
+      
+      // Remove from local state
+      setUserDiscussions(prev => prev.filter(d => d.id !== confirmationModal.id));
+      toast.success('Left discussion successfully');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to leave discussion');
+    } finally {
+      setIsDeleting(false);
+      setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
+    }
+  };
+
+  const fetchComments = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${postId}`);
+      if (!res.ok) throw new Error('Failed to fetch comments');
+      const data = await res.json();
+      
+      // Fetch vote counts for each comment and reply in parallel
+      const allCommentIds = [...data.map((c: Comment) => c.id)];
+      data.forEach((comment: Comment) => {
+        if (comment.replies) {
+          allCommentIds.push(...comment.replies.map((r: Comment) => r.id));
+        }
+      });
+
+      const votesPromises = allCommentIds.map(async (commentId: string) => {
+        const resp = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${commentId}/votes`);
+        if (resp.ok) {
+          const v = await resp.json();
+          return { commentId, votes: v };
+        }
+        return { commentId, votes: { upvotes: 0, downvotes: 0 } };
+      });
+
+      const votesResults = await Promise.all(votesPromises);
+      const votesObj = votesResults.reduce((acc, { commentId, votes }) => {
+        acc[commentId] = votes;
+        return acc;
+      }, {} as Record<string, { upvotes: number; downvotes: number }>);
+
+      // Update state in a single batch
+      setComments(data);
+      setCommentVotes(votesObj);
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch comments');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCommentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetId = postId || articleId;
+    if (!commentInput.trim() || !targetId) return;
+    
+    setSubmitting(true);
+    setError('');
+    
+    // Optimistically add the comment
+    const optimisticComment = {
+      id: 'temp-' + Date.now(),
+      content: commentInput,
+      createdAt: new Date().toISOString(),
+      userId: user?.id || '',
+      user: {
+        username: user?.username || 'Anonymous',
+        politicalAffiliation: user?.publicMetadata?.politicalAffiliation as string || null,
+      },
+    };
+    
+    // Add optimistic comment with initial vote counts
+    setComments(prev => [...prev, optimisticComment]);
+    setCommentVotes(prev => ({
+      ...prev,
+      [optimisticComment.id]: { upvotes: 0, downvotes: 0 }
+    }));
+    setCommentInput('');
+    
+    try {
+      const token = await getToken();
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${targetId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ content: commentInput }),
+      });
+      
+      if (!res.ok) throw new Error('Failed to post comment');
+      
+      const newComment = await res.json();
+      
+      // Update the optimistic comment with the real one
+      setComments(prev => prev.map(c => 
+        c.id === optimisticComment.id ? newComment : c
+      ));
+      
+      // Fetch only the new comment's votes
+      const voteRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${newComment.id}/votes`);
+      if (voteRes.ok) {
+        const votes = await voteRes.json();
+        setCommentVotes(prev => ({
+          ...prev,
+          [newComment.id]: votes
+        }));
+      }
+      
+      toast.success('Comment posted!');
+    } catch (err: any) {
+      // Remove optimistic comment on error
+      setComments(prev => prev.filter(c => c.id !== optimisticComment.id));
+      setCommentVotes(prev => {
+        const newVotes = { ...prev };
+        delete newVotes[optimisticComment.id];
+        return newVotes;
+      });
+      setError(err.message || 'Failed to post comment');
+      toast.error('Failed to post comment');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReply = (commentId: string) => {
+    setReplyingTo(commentId);
+    setReplyContent('');
+  };
+
+  const handleCancelReply = () => {
+    setReplyingTo(null);
+    setReplyContent('');
+  };
+
+  const handleSubmitReply = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!replyContent.trim() || !isSignedIn || !replyingTo) return;
+
+    setIsSubmittingReply(true);
+    try {
+      const token = await getToken();
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/reply/${replyingTo}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content: replyContent,
+        }),
+      });
+
+      if (response.ok) {
+        setReplyContent('');
+        setReplyingTo(null);
+        if (postId) {
+          fetchComments();
+        } else if (articleId) {
+          fetchArticleComments();
+        }
+        toast.success('Reply posted!');
+      } else {
+        throw new Error('Failed to post reply');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to post reply');
+      toast.error('Failed to post reply');
+    } finally {
+      setIsSubmittingReply(false);
+    }
+  };
+
+  const handleDeleteComment = (commentId: string) => {
+    setConfirmationModal({
+      isOpen: true,
+      type: 'comment',
+      id: commentId,
+      title: 'Delete Comment',
+      message: 'Are you sure you want to delete this comment? This action cannot be undone.'
+    });
+  };
+
+  const handleReportComment = (commentId: string, username: string, content: string) => {
+    setReportData({ commentId, username, content });
+    setShowReportModal(true);
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportData || !reportForm.email || !reportForm.message) return;
+
+    setIsSubmittingReport(true);
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/report/submit`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: reportForm.email,
+          message: `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
+        }),
+      });
+
+      if (response.ok) {
+        toast.success('Report submitted successfully');
+        setShowReportModal(false);
+        setReportData(null);
+        setReportForm({ email: '', message: '' });
+      } else {
+        toast.error('Failed to submit report');
+      }
+    } catch (error) {
+      console.error('Error submitting report:', error);
+      toast.error('Failed to submit report');
+    } finally {
+      setIsSubmittingReport(false);
+    }
+  };
+
+  const confirmDeleteComment = async () => {
+    if (!confirmationModal.id) return;
+    
+    setIsDeleting(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${confirmationModal.id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      if (!res.ok) throw new Error('Failed to delete comment');
+      
+      setComments(comments.filter(c => c.id !== confirmationModal.id));
+      toast.success('Comment deleted');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete comment');
+    } finally {
+      setIsDeleting(false);
+      setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
+    }
+  };
+
+  const handleDeleteUserQuestion = (questionId: string) => {
+    setConfirmationModal({
+      isOpen: true,
+      type: 'user-question',
+      id: questionId,
+      title: 'Delete Question',
+      message: 'Are you sure you want to delete this question? This action cannot be undone.'
+    });
+  };
+
+  const handleDeleteUserAnswer = (answerId: string) => {
+    setConfirmationModal({
+      isOpen: true,
+      type: 'user-answer',
+      id: answerId,
+      title: 'Delete Reply',
+      message: 'Are you sure you want to delete this reply? This action cannot be undone.'
+    });
+  };
+
+  const confirmDeleteUserQuestion = async () => {
+    if (!confirmationModal.id) return;
+    
+    setIsDeleting(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/discussions/user-questions/${confirmationModal.id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      if (!res.ok) {
+        const errorText = await res.text();
+        throw new Error(`Failed to delete question: ${res.status} ${errorText}`);
+      }
+      
+      // Update both userDiscussions and userQuestions states
+      setUserDiscussions(prev => prev.filter(q => q.id !== confirmationModal.id));
+      // Also trigger a refresh of user questions in the UserDiscussionsTab
+      window.dispatchEvent(new CustomEvent('refreshUserQuestions'));
+      toast.success('Question deleted successfully');
+    } catch (err: any) {
+      console.error('Delete question error:', err);
+      toast.error(err.message || 'Failed to delete question');
+    } finally {
+      setIsDeleting(false);
+      setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
+    }
+  };
+
+  const confirmDeleteUserAnswer = async () => {
+    if (!confirmationModal.id) return;
+    
+    setIsDeleting(true);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/discussions/user-answers/${confirmationModal.id}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      
+      if (!res.ok) throw new Error('Failed to delete reply');
+      
+      // Find and update the question that contains this reply
+      setUserDiscussions(prev => prev.map(q => ({
+        ...q,
+        answers: q.answers?.filter((a: any) => a.id !== confirmationModal.id) || []
+      })));
+      
+      // Update answer count for the question that contained this reply
+      setUserDiscussions(prev => prev.map(q => {
+        const hasAnswer = q.answers?.some((a: any) => a.id === confirmationModal.id);
+        if (hasAnswer) {
+          return {
+            ...q,
+            answerCount: Math.max(0, (q.answerCount || 0) - 1)
+          };
+        }
+        return q;
+      }));
+      
+      // Also trigger a refresh of user questions in the UserDiscussionsTab
+      window.dispatchEvent(new CustomEvent('refreshUserQuestions'));
+      toast.success('Reply deleted successfully');
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete reply');
+    } finally {
+      setIsDeleting(false);
+      setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
+    }
+  };
+
+  const handlePinDiscussion = async (discussionId: string, pinned: boolean) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    try {
+      const token = await getToken();
+      const response = await fetch(`/api/discussions/${discussionId}/pin`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ pinned }),
+      });
+
+      if (response.ok) {
+        setUserDiscussions(prevDiscussions =>
+          prevDiscussions.map(discussion =>
+            discussion.id === discussionId
+              ? { ...discussion, pinned }
+              : discussion
+          )
+        );
+        toast.success(pinned ? 'Discussion pinned' : 'Discussion unpinned');
+      } else {
+        toast.error('Failed to update pin status');
+      }
+    } catch (error) {
+      console.error('Error pinning discussion:', error);
+      toast.error('Error updating pin status');
+    }
+  };
+
+
+  if (!postId && !articleId) {
+    return (
+      <>
+        <div className="container mx-auto px-4 py-8 relative">
+          {/* Back Button - Top Left */}
+          <div className="absolute top-6 left-6 z-10">
+            <BackButton />
+          </div>
+          
+          <div className="mb-6 pt-16">
+            <h1 className="text-3xl font-bold mb-6">Discussions</h1>
+            
+            {/* Tab Navigation */}
+            <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg w-fit">
+              <button
+                onClick={() => setActiveTab('articles')}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'articles'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Article Discussions
+              </button>
+              <button
+                onClick={() => setActiveTab('users')}
+                className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                  activeTab === 'users'
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                User Discussions
+              </button>
+            </div>
+          </div>
+          {/* Tab Content */}
+          {activeTab === 'articles' ? (
+            userDiscussions.length > 0 ? (
+              <div className="space-y-4">
+                {/* Article Filter */}
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900">Article Discussions ({userDiscussions.length})</h3>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="article-filter" className="text-sm text-gray-600">Sort by:</label>
+                    <select
+                      id="article-filter"
+                      value={articleFilter}
+                      onChange={(e) => setArticleFilter(e.target.value as 'popular' | 'recent' | 'oldest')}
+                      className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    >
+                      <option value="popular">Most Popular</option>
+                      <option value="recent">Most Recent</option>
+                      <option value="oldest">Oldest</option>
+                    </select>
+                  </div>
+                </div>
+                {sortedArticles.map((discussion) => (
+                  <div key={discussion.id} className="bg-white rounded-lg p-4 border border-gray-200 relative group">
+                  <div className="flex justify-between items-start mb-2">
+                    <h3 className="text-lg font-semibold text-gray-900">{discussion.title}</h3>
+                    <div className="flex items-center gap-2">
+                      {discussion.pinned && (
+                        <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full flex items-center gap-1">
+                          <Pin size={12} />
+                          Pinned
+                        </span>
+                      )}
+                      {isSignedIn && discussion.userId === user?.id && (
+                        <button
+                          onClick={() => handlePinDiscussion(discussion.id, !discussion.pinned)}
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                          aria-label={discussion.pinned ? "Unpin discussion" : "Pin discussion"}
+                        >
+                          {discussion.pinned ? (
+                            <Pin size={16} className="text-yellow-600 hover:text-yellow-700 transition-colors" />
+                          ) : (
+                            <Pin size={16} className="text-gray-400 hover:text-yellow-600 transition-colors" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                    <p className="text-sm text-gray-500 mb-2">
+                      {formatTimeAgo(new Date(discussion.createdAt))} • {discussion.commentCount} comments
+                    </p>
+                    <p className="text-gray-700 mb-3">{discussion.description}</p>
+                    
+                    {/* Top Comment Preview */}
+                    {discussion.topComment && (
+                      <div className="bg-gray-50 rounded-lg p-3 mb-3 border-l-4 border-blue-500">
+                        <div className="flex items-center mb-1">
+                          <span className="font-medium text-sm text-gray-700 mr-2">
+                            {discussion.topComment.user?.username || 'Anonymous'}
+                          </span>
+                          {renderPoliticalAffiliation(discussion.topComment.user?.politicalAffiliation)}
+                          <span className="text-xs text-gray-500 ml-2">
+                            {formatTimeAgo(new Date(discussion.topComment.createdAt))}
+                          </span>
+                          <div className="ml-auto flex items-center gap-1 text-xs text-gray-500">
+                            <span>↑ {commentVotes[discussion.topComment.id]?.upvotes || discussion.topComment.upvotes || 0}</span>
+                            <span>↓ {commentVotes[discussion.topComment.id]?.downvotes || discussion.topComment.downvotes || 0}</span>
+                          </div>
+                        </div>
+                        <p className="text-sm text-gray-600 line-clamp-2">
+                          {discussion.topComment.content}
+                        </p>
+                      </div>
+                    )}
+                    
+                    <div className="flex justify-between items-center">
+                      <a 
+                        href={`/discussions?${discussion.postId ? `postId=${discussion.postId}` : `article=${encodeURIComponent(discussion.title)}&id=${discussion.articleId}`}`}
+                        className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+                      >
+                        View Discussion →
+                      </a>
+                      <button
+                        onClick={() => handleDeleteDiscussion(discussion.id)}
+                        className="text-red-500 hover:text-red-700 text-sm font-medium"
+                      >
+                        Leave Discussion
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground mb-4">You haven't joined any article discussions yet.</p>
+                <p className="text-sm text-gray-500">Comment on articles to start discussions!</p>
+              </div>
+            )
+          ) : (
+            <UserDiscussionsTab 
+              onDeleteQuestion={handleDeleteUserQuestion}
+              onDeleteAnswer={handleDeleteUserAnswer}
+            />
+          )}
+        </div>
+        
+        <ConfirmationModal
+          isOpen={confirmationModal.isOpen}
+          onClose={() => setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' })}
+          onConfirm={
+            confirmationModal.type === 'discussion' ? confirmDeleteDiscussion :
+            confirmationModal.type === 'comment' ? confirmDeleteComment :
+            confirmationModal.type === 'user-question' ? confirmDeleteUserQuestion :
+            confirmationModal.type === 'user-answer' ? confirmDeleteUserAnswer :
+            confirmDeleteComment
+          }
+          title={confirmationModal.title}
+          message={confirmationModal.message}
+          confirmText={
+            confirmationModal.type === 'discussion' ? 'Leave Discussion' :
+            confirmationModal.type === 'comment' ? 'Delete Comment' :
+            confirmationModal.type === 'user-question' ? 'Delete Question' :
+            confirmationModal.type === 'user-answer' ? 'Delete Reply' :
+            'Delete'
+          }
+          cancelText="Cancel"
+          variant="danger"
+          loading={isDeleting}
+        />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="container mx-auto px-4 py-8 relative">
+        {/* Back Button - Top Left */}
+        <div className="absolute top-6 left-6 z-10">
+          <BackButton />
+        </div>
+        
+        <div className="mb-8 pt-16">
+          <div className="mb-2">
+            <h1 className="text-3xl font-bold">Discussions</h1>
+          </div>
+        {loading && (postId || articleId) && (
+          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
+            <div className="animate-pulse">
+              <div className="h-6 bg-gray-200 rounded w-3/4 mb-4"></div>
+              <div className="h-4 bg-gray-200 rounded w-1/4 mb-4"></div>
+              <div className="space-y-2">
+                <div className="h-4 bg-gray-200 rounded"></div>
+                <div className="h-4 bg-gray-200 rounded w-5/6"></div>
+                <div className="h-4 bg-gray-200 rounded w-4/6"></div>
+              </div>
+            </div>
+          </div>
+        )}
+        {error && (postId || articleId) && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
+            <div className="flex items-center">
+              <div className="text-red-600 font-medium">Error loading content:</div>
+              <div className="text-red-500 ml-2">{error}</div>
+            </div>
+          </div>
+        )}
+        {post && (
+          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">{post.title}</h2>
+                <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
+                  <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-medium">
+                    Discussion Post
+                  </span>
+                  <span>{formatTimeAgo(new Date(post.createdAt))}</span>
+                </div>
+              </div>
+              
+              <div className="prose max-w-none">
+                <p className="text-gray-700 leading-relaxed">{post.content}</p>
+              </div>
+            </div>
+          </div>
+        )}
+        {article && (
+          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">{article.title}</h2>
+                <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
+                  <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
+                    {article.source}
+                  </span>
+                  <span>{formatTimeAgo(article.publishedAt)}</span>
+                </div>
+              </div>
+              
+              <div className="prose max-w-none">
+                <p className="text-gray-700 leading-relaxed">{article.content}</p>
+              </div>
+              
+              <div className="flex items-center justify-between pt-4 border-t border-gray-200">
+                <ArticleVoteButtons 
+                  postId={article.id}
+                  initialUpvotes={article.upvotes}
+                  initialDownvotes={article.downvotes}
+                />
+                <a
+                  href={article.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
+                >
+                  Read Full Article
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      <hr className="my-6 border-t border-gray-200" />
+      
+      {/* Comments Filter */}
+      {comments.length > 0 && (
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-gray-900">Comments ({comments.length})</h3>
+          <div className="flex items-center gap-2">
+            <label htmlFor="comment-filter" className="text-sm text-gray-600">Sort by:</label>
+            <select
+              id="comment-filter"
+              value={commentFilter}
+              onChange={(e) => setCommentFilter(e.target.value as 'popular' | 'recent' | 'oldest')}
+              className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="popular">Most Popular</option>
+              <option value="recent">Most Recent</option>
+              <option value="oldest">Oldest</option>
+            </select>
+          </div>
+        </div>
+      )}
+      
+      {loading ? (
+        <div className="text-muted-foreground">Loading comments...</div>
+      ) : error ? (
+        <div className="text-red-500 font-medium mb-4">{error}</div>
+      ) : comments.length > 0 ? (
+        <div className="space-y-4">
+          {sortedComments.map((comment) => (
+            <div key={comment.id} className="bg-white rounded-lg p-4 border border-gray-200">
+              <div className="flex items-center mb-2">
+                <span className="font-semibold text-sm text-gray-700 mr-2">
+                  {comment.user?.username || 'Anonymous'}
+                </span>
+                {renderPoliticalAffiliation(comment.user?.politicalAffiliation)}
+                <span className="text-xs text-gray-500 ml-2">
+                  {formatTimeAgo(new Date(comment.createdAt))}
+                </span>
+                {isSignedIn && comment.userId === user?.id && (
+                  <button
+                    onClick={() => handleDeleteComment(comment.id)}
+                    className="ml-auto p-1 hover:bg-gray-100 rounded transition-colors group"
+                    aria-label="Delete comment"
+                  >
+                    <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="text-gray-800 flex-1">{comment.content}</div>
+                <div className="flex items-center gap-2">
+                  <CommentVoteButtons
+                    commentId={comment.id}
+                    initialUpvotes={commentVotes[comment.id]?.upvotes || 0}
+                    initialDownvotes={commentVotes[comment.id]?.downvotes || 0}
+                    onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
+                  />
+                  <button
+                    onClick={() => handleReportComment(comment.id, comment.user?.username || 'Anonymous', comment.content)}
+                    className="p-1 hover:bg-red-50 rounded transition-colors group"
+                    aria-label="Report comment"
+                  >
+                    <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                  </button>
+                </div>
+              </div>
+              
+              {/* Reply button */}
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  onClick={() => handleReply(comment.id)}
+                  className="text-xs text-blue-600 hover:text-blue-800 transition-colors"
+                >
+                  Reply
+                </button>
+              </div>
+
+              {/* Replies */}
+              {comment.replies && comment.replies.length > 0 && (
+                <div className="ml-4 mt-3 space-y-3">
+                  {comment.replies.map((reply: Comment) => (
+                    <DiscussionReplyComponent
+                      key={reply.id}
+                      reply={reply}
+                      replyingTo={replyingTo}
+                      setReplyingTo={setReplyingTo}
+                      replyContent={replyContent}
+                      setReplyContent={setReplyContent}
+                      handleSubmitReply={handleSubmitReply}
+                      isSubmittingReply={isSubmittingReply}
+                      handleCancelReply={handleCancelReply}
+                      commentVotes={commentVotes}
+                      setCommentVotes={setCommentVotes}
+                      isSignedIn={isSignedIn || false}
+                      user={user}
+                      handleDeleteComment={handleDeleteComment}
+                      handleReportComment={handleReportComment}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Reply form */}
+              {replyingTo === comment.id && (
+                <form onSubmit={handleSubmitReply} className="mt-3 flex gap-2 items-center">
+                  <input
+                    type="text"
+                    className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:border-gray-400 transition-colors"
+                    placeholder="Write a reply..."
+                    value={replyContent}
+                    onChange={(e) => setReplyContent(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSubmitReply(e);
+                      }
+                    }}
+                    disabled={isSubmittingReply}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSubmittingReply || !replyContent.trim()}
+                    className="w-8 h-8 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-gray-100 disabled:text-gray-300 transition-colors flex items-center justify-center"
+                    aria-label="Send reply"
+                  >
+                    <Send size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelReply}
+                    className="w-8 h-8 rounded bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors flex items-center justify-center"
+                    aria-label="Cancel reply"
+                  >
+                    <X size={14} />
+                  </button>
+                </form>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="text-muted-foreground">No comments yet.</div>
+      )}
+
+      {isSignedIn ? (
+        <form onSubmit={handleCommentSubmit} className="mt-6 flex gap-2 items-center">
+          <input
+            type="text"
+            className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm bg-white text-black focus:outline-none focus:border-gray-400 transition-colors"
+            placeholder="Add a comment..."
+            value={commentInput}
+            onChange={(e) => setCommentInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleCommentSubmit(e);
+              }
+            }}
+            disabled={submitting}
+          />
+          <button
+            type="submit"
+            disabled={submitting || !commentInput.trim()}
+            className="w-10 h-10 rounded bg-white border border-gray-200 hover:border-gray-400 disabled:bg-gray-100 text-gray-600 disabled:text-gray-300 transition-colors flex items-center justify-center"
+            aria-label="Send comment"
+          >
+            <Send size={18} color="#000" />
+          </button>
+        </form>
+      ) : (
+        <div className="mt-6">
+          <button
+            onClick={() => {
+              setSignInAction('comment')
+              setShowSignInPrompt(true)
+            }}
+            className="w-full border border-gray-200 rounded px-3 py-2 text-sm bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors text-left"
+          >
+            Add a comment...
+          </button>
+        </div>
+      )}
+      </div>
+      
+      <SignInPrompt 
+        action={signInAction}
+        isOpen={showSignInPrompt}
+        onClose={() => setShowSignInPrompt(false)}
+      />
+      
+      <ConfirmationModal
+        isOpen={confirmationModal.isOpen}
+        onClose={() => setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' })}
+        onConfirm={
+          confirmationModal.type === 'discussion' ? confirmDeleteDiscussion :
+          confirmationModal.type === 'comment' ? confirmDeleteComment :
+          confirmationModal.type === 'user-question' ? confirmDeleteUserQuestion :
+          confirmationModal.type === 'user-answer' ? confirmDeleteUserAnswer :
+          confirmDeleteComment
+        }
+        title={confirmationModal.title}
+        message={confirmationModal.message}
+        confirmText={
+          confirmationModal.type === 'discussion' ? 'Leave Discussion' :
+          confirmationModal.type === 'comment' ? 'Delete Comment' :
+          confirmationModal.type === 'user-question' ? 'Delete Question' :
+          confirmationModal.type === 'user-answer' ? 'Delete Reply' :
+          'Delete'
+        }
+        cancelText="Cancel"
+        variant="danger"
+        loading={isDeleting}
+      />
+
+      {/* Report Modal */}
+      {showReportModal && reportData && (
+            <div className="fixed bg-black bg-opacity-50 flex items-center justify-center z-50" style={{ top: -50, left: -10, right: -10, bottom: -10, width: 'calc(100vw + 20px)', height: 'calc(100vh + 60px)' }}>
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <h3 className="text-lg font-semibold mb-4">Report Comment</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              Reporting comment by <strong>{reportData.username}</strong>
+            </p>
+            <p className="text-xs text-gray-500 mb-4 p-2 bg-gray-50 rounded">
+              "{reportData.content}"
+            </p>
+            <form onSubmit={handleSubmitReport} className="space-y-4">
+              <div>
+                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+                  Your Email
+                </label>
+                <input
+                  type="email"
+                  id="email"
+                  required
+                  value={reportForm.email}
+                  onChange={(e) => setReportForm(prev => ({ ...prev, email: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="your@email.com"
+                />
+              </div>
+              <div>
+                <label htmlFor="message" className="block text-sm font-medium text-gray-700 mb-1">
+                  Report Reason
+                </label>
+                <textarea
+                  id="message"
+                  required
+                  value={reportForm.message}
+                  onChange={(e) => setReportForm(prev => ({ ...prev, message: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSubmitReport(e);
+                    }
+                  }}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  rows={3}
+                  placeholder="Please explain why you're reporting this comment..."
+                />
+              </div>
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowReportModal(false);
+                    setReportData(null);
+                    setReportForm({ email: '', message: '' });
+                  }}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReport || !reportForm.email || !reportForm.message}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:bg-gray-400 rounded-md transition-colors"
+                >
+                  {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Credits and Attribution Footer */}
+      <footer className="bg-gray-50 border-t border-gray-200 py-8 mt-16">
+        <div className="max-w-6xl mx-auto px-4">
+          <div className="text-center">
+            <h3 className="text-lg font-semibold text-gray-800 mb-4">Data Sources & Credits</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 text-sm text-gray-600">
+              <div>
+                <h4 className="font-medium text-gray-800 mb-2">News Sources</h4>
+                <p>News data provided by various news APIs and RSS feeds. Content is sourced from reputable news organizations and is used for informational purposes only.</p>
+              </div>
+              <div>
+                <h4 className="font-medium text-gray-800 mb-2">Stock Data</h4>
+                <p>Stock market data and financial information is provided by third-party financial data providers for educational and informational purposes.</p>
+              </div>
+              <div>
+                <h4 className="font-medium text-gray-800 mb-2">User Authentication</h4>
+                <p>User authentication and account management powered by Clerk. All user data is handled in accordance with our privacy policy.</p>
+              </div>
+            </div>
+            <div className="mt-6 pt-4 border-t border-gray-200">
+              <p className="text-xs text-gray-500">
+                © 2024 Politix. All rights reserved. This platform aggregates news and facilitates political discussions. 
+                We do not claim ownership of the news content displayed. All trademarks and copyrights belong to their respective owners.
+              </p>
+              <p className="text-xs text-gray-500 mt-2">
+                <strong>Disclaimer:</strong> The information provided on this platform is for educational and discussion purposes only. 
+                It should not be considered as financial, legal, or professional advice. Users are encouraged to verify information from original sources.
+              </p>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </>
+  );
+}
+
+// User Discussions Tab Component
+function UserDiscussionsTab({
+  onDeleteQuestion, 
+  onDeleteAnswer
+}: { 
+  onDeleteQuestion: (questionId: string) => void;
+  onDeleteAnswer: (answerId: string) => void;
+}) {
+  const [userQuestions, setUserQuestions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newQuestion, setNewQuestion] = useState('');
+  const [newQuestionTitle, setNewQuestionTitle] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const { isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
+
+  // Filter questions based on search term
+  const filteredQuestions = userQuestions.filter(question => {
+    if (!searchTerm.trim()) return true;
+    const searchLower = searchTerm.toLowerCase();
+    return (
+      question.title.toLowerCase().includes(searchLower) ||
+      question.content.toLowerCase().includes(searchLower) ||
+      question.user?.username?.toLowerCase().includes(searchLower)
+    );
+  });
+
+
+  useEffect(() => {
+    fetchUserQuestions();
+    
+    // Listen for refresh events from parent component
+    const handleRefresh = () => {
+      fetchUserQuestions();
+    };
+    
+    window.addEventListener('refreshUserQuestions', handleRefresh);
+    
+    return () => {
+      window.removeEventListener('refreshUserQuestions', handleRefresh);
+    };
+  }, []);
+
+  const fetchUserQuestions = async () => {
+    try {
+      setLoading(true);
+      const response = await fetch('/api/discussions/user-questions');
+      if (response.ok) {
+        const data = await response.json();
+        setUserQuestions(data.questions || []);
+      }
+    } catch (error) {
+      console.error('Error fetching user questions:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmitQuestion = async () => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    setHasAttemptedSubmit(true);
+
+    if (!newQuestionTitle.trim()) {
+      toast.error('Please enter a title for your discussion');
+      return;
+    }
+
+    if (!newQuestion.trim()) {
+      toast.error('Please enter a discussion');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const token = await getToken();
+      const response = await fetch('/api/discussions/user-questions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: newQuestionTitle.trim(),
+          content: newQuestion.trim(),
+        }),
+      });
+
+      if (response.ok) {
+        setNewQuestion('');
+        setNewQuestionTitle('');
+        setHasAttemptedSubmit(false);
+        toast.success('Discussion posted successfully!');
+        fetchUserQuestions();
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to post discussion');
+      }
+    } catch (error) {
+      toast.error('Error posting discussion');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        {[...Array(3)].map((_, i) => (
+          <div key={i} className="bg-white rounded-lg p-6 border border-gray-200">
+            <div className="animate-pulse">
+              <div className="h-4 bg-gray-200 rounded w-3/4 mb-3"></div>
+              <div className="h-3 bg-gray-200 rounded w-1/4 mb-4"></div>
+              <div className="h-4 bg-gray-200 rounded w-full mb-2"></div>
+              <div className="h-4 bg-gray-200 rounded w-5/6"></div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Start Discussion Form */}
+      <div className="bg-white rounded-lg p-6 border border-gray-200">
+        <h3 className="text-lg font-semibold mb-4">Start a Discussion</h3>
+        <div className="space-y-4">
+          <div>
+            <input
+              type="text"
+              value={newQuestionTitle}
+              onChange={(e) => setNewQuestionTitle(e.target.value)}
+              placeholder="Discussion title (required)"
+              className={`w-full p-3 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                hasAttemptedSubmit && !newQuestionTitle.trim() ? 'border-red-300' : 'border-gray-300'
+              }`}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSubmitQuestion();
+                }
+              }}
+            />
+            {hasAttemptedSubmit && !newQuestionTitle.trim() && (
+              <p className="text-red-500 text-xs mt-1">Title is required</p>
+            )}
+          </div>
+          <textarea
+            value={newQuestion}
+            onChange={(e) => setNewQuestion(e.target.value)}
+            placeholder="What's on your mind? Start a discussion with the community..."
+            className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+            rows={3}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSubmitQuestion();
+              }
+            }}
+          />
+          <div className="flex justify-end">
+            <button
+              onClick={handleSubmitQuestion}
+              disabled={isSubmitting || !newQuestionTitle.trim() || !newQuestion.trim()}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isSubmitting ? 'Posting...' : 'Start Discussion'}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Search Bar */}
+      {userQuestions.length > 0 && (
+        <div className="mb-6">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+            <input
+              type="text"
+              placeholder="Search discussions by title, content, or author..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            />
+            {searchTerm && (
+              <button
+                onClick={() => setSearchTerm('')}
+                className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {searchTerm && (
+            <p className="text-sm text-gray-600 mt-2">
+              {filteredQuestions.length} of {userQuestions.length} discussions match "{searchTerm}"
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Discussions List */}
+      <div className="space-y-4">
+        {loading ? (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground">Loading discussions...</p>
+          </div>
+        ) : filteredQuestions.length > 0 ? (
+          filteredQuestions.map((question) => (
+            <UserQuestionCard 
+              key={question.id} 
+              question={question} 
+              onDeleteQuestion={onDeleteQuestion}
+              onDeleteAnswer={onDeleteAnswer}
+            />
+          ))
+        ) : userQuestions.length > 0 ? (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground mb-2">No discussions match your search.</p>
+            <p className="text-sm text-gray-500">Try different keywords or clear your search.</p>
+          </div>
+        ) : (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground mb-4">No discussions yet.</p>
+            <p className="text-sm text-gray-500">Be the first to start a discussion!</p>
+          </div>
+        )}
+      </div>
+
+      <SignInPrompt
+        action="interact"
+        isOpen={showSignInPrompt}
+        onClose={() => setShowSignInPrompt(false)}
+      />
+    </div>
+  );
+}
+
+// User Question Card Component
+function UserQuestionCard({ 
+  question, 
+  onDeleteQuestion, 
+  onDeleteAnswer
+}: { 
+  question: any;
+  onDeleteQuestion: (questionId: string) => void;
+  onDeleteAnswer: (answerId: string) => void;
+}) {
+  const [answers, setAnswers] = useState<any[]>([]);
+  const [showAnswers, setShowAnswers] = useState(false);
+  const [newAnswer, setNewAnswer] = useState('');
+  const [isSubmittingAnswer, setIsSubmittingAnswer] = useState(false);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const [answerCount, setAnswerCount] = useState(question.answerCount || 0);
+  const [answerFilter, setAnswerFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
+  const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
+  const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});
+  const [nestedReplies, setNestedReplies] = useState<{ [answerId: string]: any[] }>({});
+  const [newNestedReply, setNewNestedReply] = useState<{ [answerId: string]: string }>({});
+  const [isSubmittingNestedReply, setIsSubmittingNestedReply] = useState<{ [answerId: string]: boolean }>({});
+  const { isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
+
+  // Sort answers based on filter
+  const sortedAnswers = [...answers].sort((a, b) => {
+    if (answerFilter === 'popular') {
+      const aUpvotes = a.upvotes || 0;
+      const bUpvotes = b.upvotes || 0;
+      return bUpvotes - aUpvotes; // Most upvoted first
+    } else if (answerFilter === 'recent') {
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(); // Most recent first
+    } else {
+      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(); // Oldest first
+    }
+  });
+
+  useEffect(() => {
+    if (showAnswers) {
+      fetchAnswers();
+    }
+  }, [showAnswers, question.id]);
+
+  const fetchAnswers = async () => {
+    try {
+      const response = await fetch(`/api/discussions/user-questions/${question.id}/answers`);
+      if (response.ok) {
+        const data = await response.json();
+        setAnswers(data.answers || []);
+      }
+    } catch (error) {
+      console.error('Error fetching answers:', error);
+    }
+  };
+
+  const handleSubmitAnswer = async () => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    if (!newAnswer.trim()) {
+      toast.error('Please enter a reply');
+      return;
+    }
+
+    try {
+      setIsSubmittingAnswer(true);
+      const token = await getToken();
+      const response = await fetch(`/api/discussions/user-questions/${question.id}/answers`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          content: newAnswer.trim(),
+        }),
+      });
+
+      if (response.ok) {
+        setNewAnswer('');
+        toast.success('Reply posted successfully!');
+        fetchAnswers();
+        // Update local answer count
+        setAnswerCount((prev: number) => prev + 1);
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to post reply');
+      }
+    } catch (error) {
+      toast.error('Error posting reply');
+    } finally {
+      setIsSubmittingAnswer(false);
+    }
+  };
+
+  const handleVoteQuestion = async (questionId: string, value: number) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    try {
+      const token = await getToken();
+      const response = await fetch(`/api/discussions/user-questions/${questionId}/vote`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ value }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setQuestionVotes({ upvotes: data.upvotes, downvotes: data.downvotes });
+        toast.success(value === 1 ? 'Question upvoted!' : 'Question downvoted!');
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to vote');
+      }
+    } catch (error) {
+      toast.error('Error voting on question');
+    }
+  };
+
+  const handleVoteAnswer = async (answerId: string, value: number) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    try {
+      const token = await getToken();
+      const response = await fetch(`/api/discussions/user-answers/${answerId}/vote`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ value }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        // Update the specific answer's votes in the answers array
+        setAnswers(prevAnswers => 
+          prevAnswers.map(answer => 
+            answer.id === answerId 
+              ? { ...answer, upvotes: data.upvotes, downvotes: data.downvotes }
+              : answer
+          )
+        );
+        toast.success(value === 1 ? 'Reply upvoted!' : 'Reply downvoted!');
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to vote');
+      }
+    } catch (error) {
+      toast.error('Error voting on reply');
+    }
+  };
+
+  const toggleReplyForm = (answerId: string) => {
+    setShowReplyForm(prev => ({
+      ...prev,
+      [answerId]: !prev[answerId]
+    }));
+  };
+
+  const handleSubmitNestedReply = async (answerId: string) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    const replyText = newNestedReply[answerId]?.trim();
+    if (!replyText) return;
+
+    setIsSubmittingNestedReply(prev => ({ ...prev, [answerId]: true }));
+
+    try {
+      const token = await getToken();
+      const response = await fetch(`/api/discussions/user-answers/${answerId}/reply`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ content: replyText })
+      });
+
+      if (response.ok) {
+        // Clear the reply text
+        setNewNestedReply(prev => ({ ...prev, [answerId]: '' }));
+        // Hide the reply form
+        setShowReplyForm(prev => ({ ...prev, [answerId]: false }));
+        // Refresh nested replies for this answer
+        fetchNestedReplies(answerId);
+      }
+    } catch (error) {
+      console.error('Error submitting nested reply:', error);
+    } finally {
+      setIsSubmittingNestedReply(prev => ({ ...prev, [answerId]: false }));
+    }
+  };
+
+  const fetchNestedReplies = async (answerId: string) => {
+    try {
+      const response = await fetch(`/api/discussions/user-answers/${answerId}/replies`);
+      if (response.ok) {
+        const replies = await response.json();
+        setNestedReplies(prev => ({ ...prev, [answerId]: replies }));
+      }
+    } catch (error) {
+      console.error('Error fetching nested replies:', error);
+    }
+  };
+
+
+
+  return (
+    <div className="bg-white rounded-lg p-6 border border-gray-200">
+      <div className="flex items-start justify-between mb-3">
+        <div className="flex-1">
+          <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
+          <p className="text-sm text-gray-500 mb-3">
+            Asked by {question.user?.username || 'Anonymous'}
+            {renderPoliticalAffiliation(question.user?.politicalAffiliation)}
+            <span className="ml-2">• {formatTimeAgo(new Date(question.createdAt))}</span>
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {isSignedIn && question.userId === user?.id && (
+            <>
+              <button
+                onClick={() => onDeleteQuestion(question.id)}
+                className="p-1 hover:bg-gray-100 rounded transition-colors group"
+                aria-label="Delete question"
+              >
+                <Trash2 size={16} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      
+      <p className="text-gray-700 mb-4">{question.content}</p>
+      
+      <div className="flex items-center justify-end mb-4">
+        <div className="flex items-center space-x-4 text-sm text-gray-500">
+          <button
+            onClick={() => handleVoteQuestion(question.id, 1)}
+            className="flex items-center space-x-1 hover:text-green-600 transition-colors font-mono text-sm"
+          >
+            <span>↑</span>
+            <span>{questionVotes.upvotes}</span>
+          </button>
+          <button
+            onClick={() => handleVoteQuestion(question.id, -1)}
+            className="flex items-center space-x-1 hover:text-red-600 transition-colors font-mono text-sm"
+          >
+            <span>↓</span>
+            <span>{questionVotes.downvotes}</span>
+          </button>
+        </div>
+      </div>
+      
+      {/* Reply Form - Always visible */}
+      <div className="mt-4 pt-4 border-t border-gray-200">
+        <div className="mb-4">
+            <textarea
+              value={newAnswer}
+              onChange={(e) => setNewAnswer(e.target.value)}
+              placeholder="Write your reply..."
+              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
+              rows={3}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSubmitAnswer();
+                }
+              }}
+            />
+            <div className="flex justify-end mt-2">
+              <button
+                onClick={handleSubmitAnswer}
+                disabled={isSubmittingAnswer || !newAnswer.trim()}
+                className="px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmittingAnswer ? 'Posting...' : 'Post Reply'}
+              </button>
+            </div>
+          </div>
+
+      <div className="mb-4">
+        <button
+          onClick={() => setShowAnswers(!showAnswers)}
+          className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+        >
+          {showAnswers ? 'Hide' : 'View'} Replies ({answerCount})
+        </button>
+      </div>
+
+        {/* Replies List - Only shown when showAnswers is true */}
+        {showAnswers && (
+          <div className="space-y-3">
+            {/* Minimal divider */}
+            <div className="border-t border-gray-100 my-2"></div>
+            {/* Answer Filter */}
+            {answers.length > 0 && (
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-sm font-medium text-gray-700">Replies ({answers.length})</h4>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="answer-filter" className="text-xs text-gray-600">Sort by:</label>
+                  <select
+                    id="answer-filter"
+                    value={answerFilter}
+                    onChange={(e) => setAnswerFilter(e.target.value as 'popular' | 'recent' | 'oldest')}
+                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    <option value="popular">Most Popular</option>
+                    <option value="recent">Most Recent</option>
+                    <option value="oldest">Oldest</option>
+                  </select>
+                </div>
+              </div>
+            )}
+            {sortedAnswers.map((answer) => (
+              <div key={answer.id} className="bg-gray-50 rounded-lg p-4">
+                <div className="flex items-start justify-between mb-2">
+                  <div className="flex items-center">
+                    <span className="font-medium text-sm text-gray-900">
+                      {answer.user?.username || 'Anonymous'}
+                    </span>
+                    {renderPoliticalAffiliation(answer.user?.politicalAffiliation)}
+                    <span className="text-xs text-gray-500 ml-2">
+                      {formatTimeAgo(new Date(answer.createdAt))}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center space-x-2 text-xs text-gray-500">
+                      <button
+                        onClick={() => handleVoteAnswer(answer.id, 1)}
+                        className="flex items-center space-x-1 hover:text-green-600 transition-colors font-mono text-xs"
+                      >
+                        <span>↑</span>
+                        <span>{answer.upvotes || 0}</span>
+                      </button>
+                      <button
+                        onClick={() => handleVoteAnswer(answer.id, -1)}
+                        className="flex items-center space-x-1 hover:text-red-600 transition-colors font-mono text-xs"
+                      >
+                        <span>↓</span>
+                        <span>{answer.downvotes || 0}</span>
+                      </button>
+                    </div>
+                    {isSignedIn && answer.userId === user?.id && (
+                      <button
+                        onClick={() => {
+                          onDeleteAnswer(answer.id);
+                          setAnswerCount((prev: number) => Math.max(0, prev - 1));
+                        }}
+                        className="p-1 hover:bg-gray-100 rounded transition-colors group"
+                        aria-label="Delete reply"
+                      >
+                        <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <p className="text-gray-700 text-sm">{answer.content}</p>
+                
+                {/* Reply to Answer Button */}
+                <div className="mt-3 flex items-center gap-4">
+                  <button
+                    onClick={() => toggleReplyForm(answer.id)}
+                    className="text-blue-600 hover:text-blue-800 text-xs font-medium"
+                  >
+                    {showReplyForm[answer.id] ? 'Cancel Reply' : 'Reply'}
+                  </button>
+                </div>
+
+                {/* Reply Form */}
+                {showReplyForm[answer.id] && (
+                  <div className="mt-3 pt-3 border-t border-gray-200">
+                    <textarea
+                      value={newNestedReply[answer.id] || ''}
+                      onChange={(e) => setNewNestedReply(prev => ({ ...prev, [answer.id]: e.target.value }))}
+                      placeholder="Write a reply..."
+                      className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-blue-500 focus:border-transparent resize-none"
+                      rows={2}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSubmitNestedReply(answer.id);
+                        }
+                      }}
+                    />
+                    <div className="flex justify-end mt-2">
+                      <button
+                        onClick={() => handleSubmitNestedReply(answer.id)}
+                        disabled={isSubmittingNestedReply[answer.id] || !newNestedReply[answer.id]?.trim()}
+                        className="px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {isSubmittingNestedReply[answer.id] ? 'Posting...' : 'Post Reply'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Nested Replies */}
+                {nestedReplies[answer.id] && nestedReplies[answer.id].length > 0 && (
+                  <div className="mt-3 ml-4 space-y-2">
+                    {nestedReplies[answer.id].map((reply, index) => (
+                      <div key={reply.id || index} className="bg-white rounded p-3 border border-gray-100">
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center">
+                            <span className="font-medium text-xs text-gray-900">
+                              {reply.user?.username || 'Anonymous'}
+                            </span>
+                            {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
+                            <span className="text-xs text-gray-500 ml-2">
+                              {formatTimeAgo(new Date(reply.createdAt))}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="text-gray-700 text-xs">{reply.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <SignInPrompt
+        action="interact"
+        isOpen={showSignInPrompt}
+        onClose={() => setShowSignInPrompt(false)}
+      />
+    </div>
+  );
+}
+
+function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
+  const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes);
+  const { isSignedIn } = useAuth();
+  const [flash, setFlash] = useState<null | 'up' | 'down'>(null);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+
+  const handleVoteClick = async (value: number) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+    
+    const newCounts = await handleVote(value);
+    if (newCounts) {
+      onVoteUpdate(newCounts);
+      setFlash(value === 1 ? 'up' : 'down');
+      setTimeout(() => setFlash(null), 350);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <motion.button
+          type="button"
+          disabled={loading}
+          onClick={() => handleVoteClick(1)}
+          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
+          transition={{ color: { duration: 0.3 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
+          style={{ background: 'none' }}
+        >
+          ↑ {upvotes}
+        </motion.button>
+        <motion.button
+          type="button"
+          disabled={loading}
+          onClick={() => handleVoteClick(-1)}
+          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
+          transition={{ color: { duration: 0.3 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
+          style={{ background: 'none' }}
+        >
+          ↓ {downvotes}
+        </motion.button>
+      </div>
+      
+      <SignInPrompt 
+        action="vote"
+        isOpen={showSignInPrompt}
+        onClose={() => setShowSignInPrompt(false)}
+      />
+    </>
+  );
+}
+
+function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { postId: string, initialUpvotes: number, initialDownvotes: number }) {
+  const { upvotes, downvotes, loading, handleVote } = useVote({ postId, initialUpvotes, initialDownvotes });
+  const { isSignedIn } = useAuth();
+  const [flash, setFlash] = useState<null | 'up' | 'down'>(null);
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+
+  const handleVoteClick = async (value: number) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    setFlash(value === 1 ? 'up' : 'down');
+    await handleVote(value);
+    setTimeout(() => setFlash(null), 200);
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <motion.button
+          type="button"
+          disabled={loading}
+          onClick={() => handleVoteClick(1)}
+          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
+          transition={{ color: { duration: 0.3 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
+          style={{ background: 'none' }}
+        >
+          ↑ {upvotes}
+        </motion.button>
+        <motion.button
+          type="button"
+          disabled={loading}
+          onClick={() => handleVoteClick(-1)}
+          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
+          transition={{ color: { duration: 0.3 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
+          style={{ background: 'none' }}
+        >
+          ↓ {downvotes}
+        </motion.button>
+      </div>
+      
+      <SignInPrompt 
+        action="vote"
+        isOpen={showSignInPrompt}
+        onClose={() => setShowSignInPrompt(false)}
+      />
+    </>
+  );
+} 

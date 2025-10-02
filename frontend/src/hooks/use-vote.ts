@@ -1,33 +1,43 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '@clerk/nextjs'
 import toast from 'react-hot-toast'
 
 interface UseVoteProps {
+  postId: string
   initialUpvotes: number
   initialDownvotes: number
-  postId: string
 }
 
-export function useVote({ initialUpvotes, initialDownvotes, postId }: UseVoteProps) {
+export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVoteProps) {
+  const { isSignedIn, getToken } = useAuth()
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
-  const [isVoting, setIsVoting] = useState(false)
-  const { getToken } = useAuth()
+  const [loading, setLoading] = useState(false)
 
-  const handleVote = async (type: 'up' | 'down') => {
+  // Sync local state with props
+  useEffect(() => {
+    setUpvotes(initialUpvotes)
+    setDownvotes(initialDownvotes)
+  }, [initialUpvotes, initialDownvotes])
+
+  const handleVote = async (value: number) => {
+    if (!isSignedIn) {
+      toast.error('Please sign in to vote')
+      return null
+    }
+
+    setLoading(true)
     try {
-      setIsVoting(true)
       const token = await getToken()
-
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/votes`, {
+      const response = await fetch('/api/vote', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           postId,
-          value: type === 'up' ? 1 : -1,
+          value,
         }),
       })
 
@@ -38,19 +48,20 @@ export function useVote({ initialUpvotes, initialDownvotes, postId }: UseVotePro
       const data = await response.json()
       setUpvotes(data.upvotes)
       setDownvotes(data.downvotes)
-      toast.success('Vote recorded!')
+      return data
     } catch (error) {
-      toast.error('Failed to record vote')
-      console.error('Vote error:', error)
+      console.error('Error voting:', error)
+      toast.error('Failed to vote. Please try again.')
+      return null
     } finally {
-      setIsVoting(false)
+      setLoading(false)
     }
   }
 
   return {
     upvotes,
     downvotes,
-    isVoting,
+    loading,
     handleVote,
   }
 } 

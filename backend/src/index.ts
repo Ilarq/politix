@@ -1,57 +1,45 @@
-import express from 'express';
-import cors from 'cors';
-import helmet from 'helmet';
-import morgan from 'morgan';
+import { createServer } from 'http';
 import dotenv from 'dotenv';
-import { PrismaClient } from '@prisma/client';
+import app from './app';
+import { DebateWebSocketService } from './services/debate-websocket';
+import { SchedulerService } from './services/scheduler';
+import { NewsCacheService } from './services/news-cache';
 
 // Load environment variables
 dotenv.config();
 
-// Initialize Express app
-const app = express();
-const prisma = new PrismaClient();
+// Verify Clerk environment variables
+if (!process.env.CLERK_SECRET_KEY) {
+  console.error('Missing CLERK_SECRET_KEY environment variable');
+  process.exit(1);
+}
 
-// Middleware
-app.use(cors());
-app.use(helmet());
-app.use(morgan('dev'));
-app.use(express.json());
+console.log('CLERK_SECRET_KEY loaded:', !!process.env.CLERK_SECRET_KEY);
 
-// Health check endpoint
-app.get('/health', (req, res) => {
-  res.json({ status: 'ok' });
-});
+// Create HTTP server
+const server = createServer(app);
 
-// Import routes
-import postRoutes from './routes/posts';
-import newsRoutes from './routes/news.routes';
-import voteRoutes from './routes/vote.routes';
-import userRoutes from './routes/user.routes';
-// import commentRoutes from './routes/comments';
-// import notificationRoutes from './routes/notifications';
+// Initialize WebSocket service
+const debateWebSocket = new DebateWebSocketService(server);
 
-// Use routes
-app.use('/api/posts', postRoutes);
-app.use('/api/news', newsRoutes);
-app.use('/api/votes', voteRoutes);
-app.use('/api/users', userRoutes);
-// app.use('/api/comments', commentRoutes);
-// app.use('/api/notifications', notificationRoutes);
+// Start the scheduler
+const scheduler = SchedulerService.getInstance();
+scheduler.start();
 
-// Error handling middleware
-app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error(err.stack);
-  res.status(500).json({
-    error: 'Internal Server Error',
-    message: process.env.NODE_ENV === 'development' ? err.message : undefined,
-  });
+// Initialize news cache with initial data
+const newsCache = NewsCacheService.getInstance();
+newsCache.updateNewsCache().catch(error => {
+  console.error('Failed to initialize news cache:', error);
 });
 
 // Start server
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+  console.log('Environment:', process.env.NODE_ENV);
+  console.log('CORS enabled for: [ \'http://localhost:3000\', \'http://localhost:3001\' ]');
+  console.log('Scheduler started - Hot topics will refresh every Monday at 6 AM EST');
 });
 
+export { debateWebSocket };
 export default app; 

@@ -11,6 +11,18 @@ interface NewsArticle {
   publishedAt: string;
 }
 
+interface NewsApiResponse {
+  articles: Array<{
+    title: string;
+    description: string;
+    url: string;
+    source: {
+      name: string;
+    };
+    publishedAt: string;
+  }>;
+}
+
 export class NewsService {
   private apiKey: string;
   private baseUrl: string;
@@ -22,7 +34,7 @@ export class NewsService {
 
   async fetchPoliticalNews(): Promise<NewsArticle[]> {
     try {
-      const response = await axios.get(`${this.baseUrl}/everything`, {
+      const response = await axios.get<NewsApiResponse>(`${this.baseUrl}/everything`, {
         params: {
           q: 'president OR politics OR government',
           language: 'en',
@@ -31,7 +43,7 @@ export class NewsService {
         },
       });
 
-      return response.data.articles.map((article: any) => ({
+      return response.data.articles.map((article) => ({
         title: article.title,
         description: article.description,
         url: article.url,

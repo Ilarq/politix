@@ -1,30 +1,39 @@
 "use client";
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
+import { UserButton, useAuth } from '@clerk/nextjs';
+import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut } from 'lucide-react';
+import { FeedbackModal } from './feedback-modal';
 
 const navLinks = [
   { href: '/', label: 'Home', icon: (
     <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9.5L10 4l7 5.5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z" /><path d="M9 22V12h2v10" /></svg>
   ) },
-  { href: '/news', label: 'News', icon: (
-    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="14" height="14" rx="2" /><path d="M16 3v2M8 3v2M3 9h14" /></svg>
+  { href: '/discussions', label: 'Discussions', icon: (
+    <MessageSquare size={20} />
   ) },
   { href: '/presidents', label: 'Presidents', icon: (
     <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="7" r="4" /><path d="M2 19a8 8 0 0 1 16 0" /></svg>
   ) },
-  { href: '/discussions', label: 'Discussions', icon: (
-    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z" /></svg>
-  ) },
-  { href: '/profile', label: 'Profile', icon: (
-    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="7" r="4" /><path d="M2 19a8 8 0 0 1 16 0" /></svg>
+  { href: '/stocks', label: 'Stocks', icon: (
+    <LineChart size={20} />
   ) },
 ];
 
 export function Sidebar() {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const pathname = usePathname();
+  const { isSignedIn } = useAuth();
+
+  // Hide sidebar on the sign-up redirect page (homepage for unauthenticated users)
+  if (pathname === '/' && !isSignedIn) {
+    return null;
+  }
 
   return (
     <>
@@ -48,7 +57,7 @@ export function Sidebar() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'sticky top-0 left-0 z-40 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-300 ease-in-out flex flex-col gap-2 md:translate-x-0 md:static md:shadow-none md:block',
+          'fixed top-0 left-0 z-40 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-300 ease-in-out flex flex-col gap-2 md:translate-x-0 md:static md:shadow-none md:block',
           open ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
           collapsed ? 'w-20 md:w-20 p-2' : 'w-64 md:w-64 p-6'
         )}
@@ -76,7 +85,7 @@ export function Sidebar() {
             )}
           </button>
         </div>
-        <nav className="flex flex-col gap-2">
+        <nav className="flex flex-col gap-2 flex-1">
           {navLinks.map((link) => (
             <Link
               key={link.href}
@@ -91,8 +100,70 @@ export function Sidebar() {
               {!collapsed && <span className="truncate">{link.label}</span>}
             </Link>
           ))}
+          {/* Settings link above Profile */}
+          <Link
+            href="/settings"
+            className={cn(
+              "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
+              collapsed && 'justify-center px-2 text-base'
+            )}
+          >
+            <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
+              <SettingsIcon size={20} />
+            </span>
+            {!collapsed && <span className="truncate">User Settings</span>}
+          </Link>
         </nav>
+        {/* Profile/UserButton or Sign Up/In styled as a sidebar link */}
+        {isSignedIn ? (
+          <div
+            className={cn(
+              "relative flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
+              collapsed && 'justify-center px-2 text-base'
+            )}
+          >
+            <div className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
+              <UserButton 
+                afterSignOutUrl="/" 
+                appearance={{ 
+                  elements: { 
+                    userButtonTrigger: "w-full h-full",
+                    userButtonAvatarBox: "w-full h-full",
+                    userButtonAvatar: "w-full h-full"
+                  } 
+                }} 
+              />
+            </div>
+              {!collapsed && <span className="truncate">Clerk</span>}
+          </div>
+        ) : (
+          <Link
+            href="/"
+            className={cn(
+              "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
+              collapsed && 'justify-center px-2 text-base'
+            )}
+            onClick={() => setOpen(false)}
+          >
+            <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
+              <LogIn size={20} />
+            </span>
+            {!collapsed && <span className="truncate">Sign Up</span>}
+          </Link>
+        )}
       </aside>
+      {/* Feedback Button absolutely at the bottom */}
+      {!collapsed && (
+        <button
+          className="fixed left-0 bottom-0 w-64 md:w-64 p-4 bg-primary text-black font-medium flex items-center justify-center hover:bg-gray-200 transition z-50"
+          style={{ borderTopLeftRadius: '1rem' }}
+          onClick={() => setFeedbackOpen(true)}
+        >
+          <MessageCircle className="mr-2" size={20} />
+          Submit Feedback
+        </button>
+      )}
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </>
   );
 } 

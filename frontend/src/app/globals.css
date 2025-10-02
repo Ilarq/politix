@@ -53,6 +53,10 @@
   * {
     @apply border-border;
   }
+  html, body {
+    margin: 0;
+    padding: 0;
+  }
   body {
     @apply bg-background text-foreground;
   }
@@ -89,4 +93,21 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--primary));
+}
+
+/* Font size classes */
+.font-small {
+  font-size: 0.875rem; /* 14px */
+}
+
+.font-medium {
+  font-size: 1rem; /* 16px */
+}
+
+.font-large {
+  font-size: 1.125rem; /* 18px */
+}
+
+.font-xlarge {
+  font-size: 1.25rem; /* 20px */
 } 

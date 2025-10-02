@@ -11,49 +11,72 @@ datasource db {
 }
 
 model User {
-  id                String    @id @default(cuid())
-  clerkId          String    @unique
-  username         String    @unique
-  email            String    @unique
+  id                   String         @id // Clerk user ID, e.g., 'user_abc123'
+  clerkId              String         @unique
+  username             String         @unique
+  email                String         @unique
   politicalAffiliation String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-  votes            Vote[]
-  comments         Comment[]
-  notifications    Notification[]
+  isVerified           Boolean        @default(false)
+  phoneVerified        Boolean        @default(false)
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+  votes                Vote[]
+  comments             Comment[]
+  notifications        Notification[]
+  discussions          Discussion[]
+  discussionParticipants DiscussionParticipant[]
+  debateSubmissions    DebateSubmission[]
+  debateVotes          DebateVote[]
+  debateFeedback       DebateFeedback[]
+  debateReputation     DebateReputation?
+  voteKicks            VoteKick[]
+  voteKickVotes        VoteKickVote[]
+  debateMessages       DebateMessage[]
+  debateReactions      DebateReaction[]
+  debateSpotlightDebaters DebateSpotlightDebater[]
+  debateUserRoles      DebateUserRole[]
+  userQuestions        UserQuestion[]
+  userAnswers          UserAnswer[]
+  userQuestionVotes    UserQuestionVote[]
+  userAnswerVotes      UserAnswerVote[]
+  userAnswerReplies    UserAnswerReply[]
 }
 
 model Post {
-  id          String    @id @default(cuid())
-  title       String
-  content     String
-  type        PostType
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  votes       Vote[]
-  comments    Comment[]
-  newsSource  String?
-  newsUrl     String?
+  id         String    @id @default(cuid())
+  title      String
+  content    String
+  type       PostType
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  votes      Vote[]
+  comments   Comment[]
+  newsSource String?
+  newsUrl    String?   @unique
+  debates    Debate[]
+  hasBeenDebated Boolean @default(false)
 }
 
 model Comment {
-  id        String    @id @default(cuid())
-  content   String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  userId    String
-  postId    String
-  user      User      @relation(fields: [userId], references: [id])
-  post      Post      @relation(fields: [postId], references: [id])
-  votes     Vote[]
-  parentId  String?
-  parent    Comment?  @relation("CommentToComment", fields: [parentId], references: [id])
-  replies   Comment[] @relation("CommentToComment")
+  id           String       @id @default(cuid())
+  content      String
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  userId       String
+  postId       String
+  discussionId String?
+  user         User         @relation(fields: [userId], references: [id])
+  post         Post         @relation(fields: [postId], references: [id])
+  discussion   Discussion?  @relation(fields: [discussionId], references: [id])
+  votes        Vote[]
+  parentId     String?
+  parent       Comment?     @relation("CommentToComment", fields: [parentId], references: [id])
+  replies      Comment[]    @relation("CommentToComment")
 }
 
 model Vote {
   id        String   @id @default(cuid())
-  value     Int      // 1 for upvote, -1 for downvote
+  value     Int // 1 for upvote, -1 for downvote
   createdAt DateTime @default(now())
   userId    String
   postId    String?
@@ -67,14 +90,42 @@ model Vote {
 }
 
 model Notification {
-  id        String   @id @default(cuid())
+  id        String           @id @default(cuid())
   title     String
   content   String
   type      NotificationType
-  read      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
   userId    String
-  user      User     @relation(fields: [userId], references: [id])
+  user      User             @relation(fields: [userId], references: [id])
+}
+
+model Discussion {
+  id           String                    @id @default(cuid())
+  title        String
+  description  String?
+  type         DiscussionType
+  articleId    String?                   // For article discussions
+  postId       String?                   // For post discussions
+  pinned       Boolean                   @default(false)
+  createdAt    DateTime                  @default(now())
+  updatedAt    DateTime                  @updatedAt
+  userId       String
+  user         User                      @relation(fields: [userId], references: [id])
+  comments     Comment[]
+  participants DiscussionParticipant[]
+}
+
+model DiscussionParticipant {
+  id           String     @id @default(cuid())
+  discussionId String
+  discussion   Discussion @relation(fields: [discussionId], references: [id])
+  userId       String
+  user         User       @relation(fields: [userId], references: [id])
+  joinedAt     DateTime   @default(now())
+
+  @@unique([discussionId, userId])
+  @@map("discussion_participants")
 }
 
 enum PostType {
@@ -83,9 +134,366 @@ enum PostType {
   POLICY
 }
 
+enum DiscussionType {
+  ARTICLE
+  POST
+}
+
 enum NotificationType {
   NEWS_ALERT
   VOTE_UPDATE
   COMMENT_REPLY
   SYSTEM
-} 
+  DEBATE_START
+  DEBATE_ROUND_START
+  DEBATE_ROUND_END
+  DEBATE_SUBMISSION_OPEN
+  DEBATE_VOTING_OPEN
+}
+
+// Debate System Models
+model Debate {
+  id                String            @id @default(cuid())
+  articleId         String
+  articleTitle      String
+  article           Post?             @relation(fields: [articleId], references: [id])
+  startTime         DateTime
+  endTime           DateTime
+  state             DebateState       @default(PRE_DEBATE)
+  phase             DebatePhase       @default(SUBMISSION_DRAFTING)
+  currentRound      Int               @default(0)
+  maxRounds         Int               @default(3)
+  timeRemaining     Int               // seconds remaining in current phase
+  slotsRemainingGood Int             @default(250)
+  slotsRemainingBad  Int             @default(250)
+  totalSlotsGood    Int               @default(250)
+  totalSlotsBad     Int               @default(250)
+  currentSpeaker    String?           // User ID of current speaker
+  currentTurnOrder  String[]          // Array of user IDs in turn order [A1, B1, A2, B2]
+  turnPhase         String?           // "reading", "typing", "posting"
+  turnTimeRemaining Int?              // seconds remaining in current turn
+  activeViewers     Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  submissions       DebateSubmission[]
+  votes             DebateVote[]
+  rounds            DebateRound[]
+  spotlightDebaters DebateSpotlightDebater[]
+  messages          DebateMessage[]
+  reactions         DebateReaction[]
+  feedback          DebateFeedback[]
+  voteKicks         VoteKick[]
+  userRoles         DebateUserRole[]
+}
+
+model DebateSubmission {
+  id            String        @id @default(cuid())
+  debateId      String
+  debate        Debate        @relation(fields: [debateId], references: [id])
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  side          DebateSide
+  text          String
+  wordCount     Int
+  slotNumber    Int?          // Atomic slot assignment (1-250 per side)
+  isValid       Boolean       @default(true)
+  isRejected    Boolean       @default(false)
+  rejectionReason String?
+  submittedAt   DateTime      @default(now())
+  votes         DebateVote[]
+  // If selected as debater, tracked in DebateRound fields
+}
+
+model DebateVote {
+  id            String            @id @default(cuid())
+  debateId      String
+  debate        Debate            @relation(fields: [debateId], references: [id])
+  submissionId  String?
+  submission    DebateSubmission? @relation(fields: [submissionId], references: [id])
+  userId        String
+  user          User              @relation(fields: [userId], references: [id])
+  type          DebateVoteType
+  value         Int               // 1 for upvote, -1 for downvote, 0 for neutral
+  createdAt     DateTime          @default(now())
+  
+  @@unique([userId, submissionId, type])
+  @@unique([userId, debateId, type]) // For keep/swap votes
+}
+
+model DebateRound {
+  id              String            @id @default(cuid())
+  debateId        String
+  debate          Debate            @relation(fields: [debateId], references: [id])
+  roundNumber     Int
+  startTime       DateTime
+  endTime         DateTime?
+  state           DebateRoundState  @default(READING)
+  currentDebater  String?           // User ID of current debater
+  turnOrder       String[]          // Array of user IDs in turn order
+  debaterA1       String?           // User ID
+  debaterA2       String?           // User ID  
+  debaterB1       String?           // User ID
+  debaterB2       String?           // User ID
+  messages        DebateMessage[]
+  keepVotes       Int               @default(0)
+  swapVotes       Int               @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  // Debater submissions tracked via debaterA1, debaterA2, debaterB1, debaterB2 fields
+}
+
+model DebateMessage {
+  id          String      @id @default(cuid())
+  debateId    String
+  debate      Debate      @relation(fields: [debateId], references: [id])
+  roundId     String
+  round       DebateRound @relation(fields: [roundId], references: [id])
+  userId      String
+  user        User        @relation(fields: [userId], references: [id])
+  content     String
+  wordCount   Int
+  turnNumber  Int
+  isLowEffort Boolean     @default(false)
+  reactions   DebateReaction[]
+  createdAt   DateTime    @default(now())
+}
+
+model DebateReaction {
+  id        String        @id @default(cuid())
+  debateId  String
+  debate    Debate        @relation(fields: [debateId], references: [id])
+  messageId String
+  message   DebateMessage @relation(fields: [messageId], references: [id])
+  userId    String
+  user      User          @relation(fields: [userId], references: [id])
+  type      ReactionType
+  createdAt DateTime      @default(now())
+  
+  @@unique([userId, messageId, type])
+}
+
+model DebateFeedback {
+  id        String   @id @default(cuid())
+  debateId  String
+  debate    Debate   @relation(fields: [debateId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  debaterId String   // User ID of the debater being rated
+  rating    Int      // 1-5 stars
+  comment   String?
+  createdAt DateTime @default(now())
+  
+  @@unique([userId, debateId, debaterId])
+}
+
+model DebateReputation {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  score       Float    @default(0.0)
+  totalRounds Int      @default(0)
+  totalVotes  Int      @default(0)
+  lastUpdate  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model VoteKick {
+  id            String        @id @default(cuid())
+  debateId      String
+  debate        Debate        @relation(fields: [debateId], references: [id])
+  targetUserId  String        // User ID being vote-kicked
+  initiatorId   String
+  initiator     User          @relation(fields: [initiatorId], references: [id])
+  reason        String?
+  votesFor      Int           @default(0)
+  votesAgainst  Int           @default(0)
+  threshold     Int           // Required votes to succeed
+  isActive      Boolean       @default(true)
+  isSuccessful  Boolean?
+  createdAt     DateTime      @default(now())
+  expiresAt     DateTime
+  votes         VoteKickVote[]
+}
+
+model VoteKickVote {
+  id        String   @id @default(cuid())
+  voteKickId String
+  voteKick  VoteKick @relation(fields: [voteKickId], references: [id])
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  isFor     Boolean  // true for kick, false for keep
+  createdAt DateTime @default(now())
+  
+  @@unique([userId, voteKickId])
+}
+
+model DebateSpotlightDebater {
+  id        String     @id @default(cuid())
+  debateId  String
+  debate    Debate     @relation(fields: [debateId], references: [id])
+  userId    String
+  user      User       @relation(fields: [userId], references: [id])
+  side      DebateSide
+  position  String     // "A1", "A2", "B1", "B2"
+  roundsUsed Int       @default(0)
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+  
+  @@unique([debateId, userId])
+}
+
+model DebateUserRole {
+  id        String     @id @default(cuid())
+  debateId  String
+  debate    Debate     @relation(fields: [debateId], references: [id])
+  userId    String
+  user      User       @relation(fields: [userId], references: [id])
+  role      String     // "DEBATE" or "WATCH"
+  side      DebateSide?
+  createdAt DateTime   @default(now())
+  
+  @@unique([debateId, userId])
+}
+
+// Enums for Debate System
+enum DebateState {
+  PRE_DEBATE
+  SUBMISSION_DRAFTING
+  SUBMISSION_OPEN
+  VOTING
+  SPOTLIGHT_DEBATE
+  KEEP_SWAP_VOTING
+  ROTATION_SUBMISSION
+  ROTATION_VOTING
+  POST_ROUND_FEEDBACK
+  ENDED
+}
+
+enum DebatePhase {
+  SUBMISSION_DRAFTING
+  SUBMISSION_OPEN
+  VOTING
+  SPOTLIGHT_DEBATE
+  KEEP_SWAP_VOTING
+  ROTATION_SUBMISSION
+  ROTATION_VOTING
+  POST_ROUND_FEEDBACK
+  ENDED
+}
+
+enum DebateSide {
+  GOOD
+  BAD
+}
+
+enum DebateVoteType {
+  SUBMISSION_UPVOTE
+  KEEP_SWAP
+  POST_ROUND_FEEDBACK
+  VOTE_KICK
+}
+
+enum DebateRoundState {
+  READING
+  TYPING
+  POSTING
+  VOTING
+  FEEDBACK
+  ENDED
+}
+
+enum ReactionType {
+  AGREE
+  DISAGREE
+  FACT_CHECK
+  CITE_SOURCE
+}
+
+// User Discussion Models
+model UserQuestion {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  pinned    Boolean  @default(false)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  answers   UserAnswer[]
+  votes     UserQuestionVote[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_questions")
+}
+
+model UserAnswer {
+  id         String   @id @default(cuid())
+  content    String
+  questionId String
+  question   UserQuestion @relation(fields: [questionId], references: [id])
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  votes      UserAnswerVote[]
+  replies    UserAnswerReply[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("user_answers")
+}
+
+model UserQuestionVote {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id])
+  questionId String
+  question   UserQuestion @relation(fields: [questionId], references: [id])
+  value      Int         // 1 for upvote, -1 for downvote
+  createdAt  DateTime    @default(now())
+
+  @@unique([userId, questionId])
+  @@map("user_question_votes")
+}
+
+model UserAnswerVote {
+  id       String     @id @default(cuid())
+  userId   String
+  user     User       @relation(fields: [userId], references: [id])
+  answerId String
+  answer   UserAnswer @relation(fields: [answerId], references: [id])
+  value    Int        // 1 for upvote, -1 for downvote
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, answerId])
+  @@map("user_answer_votes")
+}
+
+model UserAnswerReply {
+  id       String     @id @default(cuid())
+  content  String
+  answerId String
+  answer   UserAnswer @relation(fields: [answerId], references: [id])
+  userId   String
+  user     User       @relation(fields: [userId], references: [id])
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("user_answer_replies")
+}
+
+// News Cache Model
+model NewsCache {
+  id          String   @id @default(cuid())
+  title       String
+  source      String
+  url         String   @unique
+  publishedAt DateTime
+  description String?
+  imageUrl    String?
+  category    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([publishedAt])
+  @@index([category])
+  @@map("news_cache")
+}

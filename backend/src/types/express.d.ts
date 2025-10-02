@@ -1,11 +1,18 @@
-import { Request as ExpressRequest, Response as ExpressResponse } from 'express';
-import { User } from '@prisma/client';
-
 declare global {
   namespace Express {
     interface Request {
-      user?: User;
+      user?: {
+        id: string;
+        username?: string;
+        politicalAffiliation?: string | null;
+      };
+      auth?: {
+        userId: string;
+        sessionId?: string;
+      };
+      sessionID?: string;
     }
-    interface Response extends ExpressResponse {}
   }
-} 
+}
+
+export {};

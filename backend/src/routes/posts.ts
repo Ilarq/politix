@@ -1,9 +1,24 @@
-import express from 'express';
+import * as express from 'express';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { RealtimeTracker } from '../services/realtime-tracker';
+
+// Extend Express Request type
+declare global {
+  namespace Express {
+    interface Request {
+      user?: {
+        id: string;
+        username?: string;
+        politicalAffiliation?: string;
+      };
+    }
+  }
+}
 
 const router = express.Router();
 const prisma = new PrismaClient();
+const realtimeTracker = RealtimeTracker.getInstance();
 
 // Validation schemas
 const createPostSchema = z.object({
@@ -37,7 +52,7 @@ router.get('/', async (req, res) => {
 
     const total = await prisma.post.count();
 
-    res.json({
+    return res.json({
       posts,
       pagination: {
         total,
@@ -46,7 +61,7 @@ router.get('/', async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch posts' });
+    return res.status(500).json({ error: 'Failed to fetch posts' });
   }
 });
 
@@ -69,9 +84,15 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Post not found' });
     }
 
-    res.json(post);
+    // Track discussion activity
+    if (post.type === 'NEWS' || post.type === 'DISCUSSION') {
+      const participantCount = post._count.comments + 1; // +1 for the post author
+      realtimeTracker.trackDiscussionActivity(post.id, post.title, participantCount);
+    }
+
+    return res.json(post);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to fetch post' });
+    return res.status(500).json({ error: 'Failed to fetch post' });
   }
 });
 
@@ -80,14 +101,20 @@ router.post('/', async (req, res) => {
   try {
     const validatedData = createPostSchema.parse(req.body);
     const post = await prisma.post.create({
-      data: validatedData,
+      data: {
+        title: validatedData.title,
+        content: validatedData.content,
+        type: validatedData.type,
+        newsSource: validatedData.newsSource,
+        newsUrl: validatedData.newsUrl,
+      },
     });
-    res.status(201).json(post);
+    return res.status(201).json(post);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: error.errors });
     }
-    res.status(500).json({ error: 'Failed to create post' });
+    return res.status(500).json({ error: 'Failed to create post' });
   }
 });
 
@@ -99,12 +126,12 @@ router.put('/:id', async (req, res) => {
       where: { id: req.params.id },
       data: validatedData,
     });
-    res.json(post);
+    return res.json(post);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({ error: error.errors });
     }
-    res.status(500).json({ error: 'Failed to update post' });
+    return res.status(500).json({ error: 'Failed to update post' });
   }
 });
 
@@ -114,9 +141,9 @@ router.delete('/:id', async (req, res) => {
     await prisma.post.delete({
       where: { id: req.params.id },
     });
-    res.status(204).send();
+    return res.status(204).send();
   } catch (error) {
-    res.status(500).json({ error: 'Failed to delete post' });
+    return res.status(500).json({ error: 'Failed to delete post' });
   }
 });
 
