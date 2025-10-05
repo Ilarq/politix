@@ -52,7 +52,7 @@ function NewsReplyComponent({
         </span>
         {reply.parent && (
           <span className="text-xs text-gray-500 mr-2">
-            replied to {reply.parent.user.username}
+            replied to {reply.parent.user?.username || 'Unknown'}
           </span>
         )}
         <span className="text-xs text-gray-500">

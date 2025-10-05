@@ -116,7 +116,7 @@ function DiscussionReplyComponent({
           {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-3">
-              replied to {reply.parent.user.username}
+              replied to {reply.parent.user?.username || 'Unknown'}
             </span>
           )}
         </div>

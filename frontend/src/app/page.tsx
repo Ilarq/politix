@@ -1032,14 +1032,14 @@ export default function Home() {
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <div className="w-6 h-6 bg-gradient-to-br from-blue-600 to-blue-700 rounded-full flex items-center justify-center text-white font-bold text-xs border-2 border-white shadow-sm">
-                                {platformStats.topUsers[0].username.charAt(0).toUpperCase()}
+                                {platformStats.topUsers[0]?.username?.charAt(0).toUpperCase() || '?'}
                               </div>
                               <div>
                                 <div className="font-semibold text-foreground text-sm">
-                                  {platformStats.topUsers[0].username}
+                                  {platformStats.topUsers[0]?.username || 'Unknown User'}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  {platformStats.topUsers[0].totalActivity} activities
+                                  {platformStats.topUsers[0]?.totalActivity || 0} activities
                                 </div>
                               </div>
                             </div>

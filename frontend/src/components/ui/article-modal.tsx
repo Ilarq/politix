@@ -57,10 +57,10 @@ function ReplyComponent({
     <div className="p-2 bg-muted/50 rounded">
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
-          <span className="font-medium text-sm">{reply.user.username}</span>
+          <span className="font-medium text-sm">{reply.user?.username || 'Anonymous'}</span>
           {reply.parent && (
             <span className="text-xs text-muted-foreground">
-              replied to {reply.parent.user.username}
+              replied to {reply.parent.user?.username || 'Unknown'}
             </span>
           )}
           <span className="text-xs text-muted-foreground">
@@ -463,7 +463,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <span className="font-medium">{comment.user.username}</span>
+                            <span className="font-medium">{comment.user?.username || 'Anonymous'}</span>
                             <span className="text-sm text-muted-foreground">
                               {formatTimeAgo(comment.createdAt)}
                             </span>
