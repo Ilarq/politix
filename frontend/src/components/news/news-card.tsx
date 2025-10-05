@@ -254,7 +254,9 @@ export function NewsCard({
       const res = await fetch(`/api/comments/post/${id}`)
       if (!res.ok) throw new Error('Failed to fetch comments')
       const data = await res.json()
+      console.log('Fetched comments data:', data);
       const comments = data.comments || data || []
+      console.log('Processed comments:', comments);
       setComments(comments)
       // Fetch vote counts for each comment
       const votesObj: Record<string, { upvotes: number; downvotes: number }> = {}
@@ -333,6 +335,8 @@ export function NewsCard({
       
       // Get user info from the token or use fallback
       let username = 'Anonymous'
+      console.log('Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
+      
       if (user?.username) {
         username = user.username
       } else if (user?.firstName) {
@@ -355,8 +359,12 @@ export function NewsCard({
       console.log('Sending comment with author:', username);
       console.log('User object:', user);
       if (!res.ok) throw new Error('Failed to post comment')
+      
+      const responseData = await res.json();
+      console.log('Comment creation response:', responseData);
+      
       setNewComment('')
-      fetchComments()
+      await fetchComments()
       toast.success('Comment posted!')
       
       // Show discussion prompt after successful comment (if user hasn't opted out)
