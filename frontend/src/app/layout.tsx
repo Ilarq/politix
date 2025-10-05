@@ -30,6 +30,9 @@ export default function RootLayout({
     <ClerkProvider>
       <html lang="en" suppressHydrationWarning>
         <head>
+          <meta name="apple-mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+          <meta name="format-detection" content="telephone=no" />
           <script
             dangerouslySetInnerHTML={{
               __html: `
@@ -45,6 +48,17 @@ export default function RootLayout({
                     // Apply font size
                     root.className = root.className.replace(/font-\\w+/g, '');
                     root.classList.add('font-' + savedFontSize);
+                    
+                    // Safari iOS viewport fix
+                    if (window.navigator.userAgent.includes('Safari') && !window.navigator.userAgent.includes('Chrome')) {
+                      const setViewportHeight = () => {
+                        const vh = window.innerHeight * 0.01;
+                        document.documentElement.style.setProperty('--vh', vh + 'px');
+                      };
+                      setViewportHeight();
+                      window.addEventListener('resize', setViewportHeight);
+                      window.addEventListener('orientationchange', setViewportHeight);
+                    }
                   } catch (e) {
                     console.log('Font size initialization failed:', e);
                   }
@@ -53,7 +67,7 @@ export default function RootLayout({
             }}
           />
         </head>
-        <body className={`${inter.className} min-h-screen`}>
+        <body className={`${inter.className} min-h-screen mobile-full-height`}>
           <ThemeProvider
             attribute="class"
             defaultTheme="system"
