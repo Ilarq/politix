@@ -597,15 +597,29 @@ export default function DiscussionsPage() {
     
     // Get user info for optimistic comment
     let username = 'Anonymous';
+    console.log('Discussions - Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
+    console.log('Discussions - User object:', user);
+    console.log('Discussions - User firstName:', user?.firstName);
+    console.log('Discussions - User lastName:', user?.lastName);
+    console.log('Discussions - User emailAddresses:', user?.emailAddresses);
+    
     if (user?.firstName && user?.lastName) {
       username = `${user.firstName} ${user.lastName}`.trim();
+      console.log('Discussions - Using full name:', username);
     } else if (user?.firstName) {
       username = user.firstName;
+      console.log('Discussions - Using first name:', username);
     } else if (user?.emailAddresses?.[0]?.emailAddress) {
       username = user.emailAddresses[0].emailAddress.split('@')[0];
+      console.log('Discussions - Using email prefix:', username);
     } else if (user?.id) {
       username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
+      console.log('Discussions - Using user ID:', username);
+    } else {
+      console.log('Discussions - No user data available, using Anonymous');
     }
+    
+    console.log('Discussions - Final username:', username);
     
     // Optimistically add the comment with both structures for compatibility
     const optimisticComment = {

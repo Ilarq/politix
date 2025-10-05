@@ -337,16 +337,27 @@ export function NewsCard({
       let username = 'Anonymous'
       console.log('Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
       console.log('User object:', user);
+      console.log('User firstName:', user?.firstName);
+      console.log('User lastName:', user?.lastName);
+      console.log('User emailAddresses:', user?.emailAddresses);
       
       if (user?.firstName && user?.lastName) {
         username = `${user.firstName} ${user.lastName}`.trim()
+        console.log('Using full name:', username);
       } else if (user?.firstName) {
         username = user.firstName
+        console.log('Using first name:', username);
       } else if (user?.emailAddresses?.[0]?.emailAddress) {
         username = user.emailAddresses[0].emailAddress.split('@')[0]
+        console.log('Using email prefix:', username);
       } else if (user?.id) {
         username = `User_${user.id.slice(-6)}` // Use last 6 chars of user ID
+        console.log('Using user ID:', username);
+      } else {
+        console.log('No user data available, using Anonymous');
       }
+      
+      console.log('Final username:', username);
       
       const res = await fetch(`/api/comments/post/${id}`, {
         method: 'POST',
