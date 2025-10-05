@@ -355,32 +355,17 @@ export function NewsCard({
       // Get user info from the token or use fallback
       let username = 'Anonymous'
       
-      // Use preferred username if available, otherwise fall back to Clerk data
-      if (preferredUsername) {
+      // ONLY use preferred username from settings - NO Clerk data fallback
+      console.log('NewsCard - Preferred username state:', preferredUsername);
+      
+      if (preferredUsername && preferredUsername.trim() !== '') {
         username = preferredUsername;
-        console.log('NewsCard - Using preferred username:', username);
+        console.log('NewsCard - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
       } else {
-        console.log('Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
-        console.log('User object:', user);
-        console.log('User firstName:', user?.firstName);
-        console.log('User lastName:', user?.lastName);
-        console.log('User emailAddresses:', user?.emailAddresses);
-        
-        if (user?.firstName && user?.lastName) {
-          username = `${user.firstName} ${user.lastName}`.trim()
-          console.log('Using full name:', username);
-        } else if (user?.firstName) {
-          username = user.firstName
-          console.log('Using first name:', username);
-        } else if (user?.emailAddresses?.[0]?.emailAddress) {
-          username = user.emailAddresses[0].emailAddress.split('@')[0]
-          console.log('Using email prefix:', username);
-        } else if (user?.id) {
-          username = `User_${user.id.slice(-6)}` // Use last 6 chars of user ID
-          console.log('Using user ID:', username);
-        } else {
-          console.log('No user data available, using Anonymous');
-        }
+        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
+        username = 'Anonymous';
+        console.log('NewsCard - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
+        console.log('NewsCard - To set a username, go to Settings and update your username');
       }
       
       console.log('Final username:', username);
@@ -517,18 +502,16 @@ export function NewsCard({
       // Get user info from the token or use fallback
       let username = 'Anonymous'
       
-      // Use preferred username if available, otherwise fall back to Clerk data
-      if (preferredUsername) {
+      // ONLY use preferred username from settings - NO Clerk data fallback
+      console.log('NewsCard - Reply - Preferred username state:', preferredUsername);
+      
+      if (preferredUsername && preferredUsername.trim() !== '') {
         username = preferredUsername;
-        console.log('NewsCard - Reply using preferred username:', username);
+        console.log('NewsCard - Reply - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
       } else {
-        if (user?.username) {
-          username = user.username
-        } else if (user?.firstName) {
-          username = user.firstName
-        } else if (user?.emailAddresses?.[0]?.emailAddress) {
-          username = user.emailAddresses[0].emailAddress.split('@')[0]
-        }
+        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
+        username = 'Anonymous';
+        console.log('NewsCard - Reply - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
       }
       
       const res = await fetch(`/api/comments/reply/${replyingTo}`, {

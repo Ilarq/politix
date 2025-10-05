@@ -278,20 +278,17 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       // Get user info from the token or use fallback
       let username = 'Anonymous'
       
-      // Use preferred username if available, otherwise fall back to Clerk data
-      if (preferredUsername) {
+      // ONLY use preferred username from settings - NO Clerk data fallback
+      console.log('ArticleModal - Preferred username state:', preferredUsername);
+      
+      if (preferredUsername && preferredUsername.trim() !== '') {
         username = preferredUsername;
-        console.log('ArticleModal - Using preferred username:', username);
+        console.log('ArticleModal - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
       } else {
-        if (user?.firstName && user?.lastName) {
-          username = `${user.firstName} ${user.lastName}`.trim()
-        } else if (user?.firstName) {
-          username = user.firstName
-        } else if (user?.emailAddresses?.[0]?.emailAddress) {
-          username = user.emailAddresses[0].emailAddress.split('@')[0]
-        } else if (user?.id) {
-          username = `User_${user.id.slice(-6)}` // Use last 6 chars of user ID
-        }
+        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
+        username = 'Anonymous';
+        console.log('ArticleModal - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
+        console.log('ArticleModal - To set a username, go to Settings and update your username');
       }
       
       const response = await fetch(`/api/comments`, {
@@ -336,18 +333,16 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       // Get user info from the token or use fallback
       let username = 'Anonymous'
       
-      // Use preferred username if available, otherwise fall back to Clerk data
-      if (preferredUsername) {
+      // ONLY use preferred username from settings - NO Clerk data fallback
+      console.log('ArticleModal - Reply - Preferred username state:', preferredUsername);
+      
+      if (preferredUsername && preferredUsername.trim() !== '') {
         username = preferredUsername;
-        console.log('ArticleModal - Reply using preferred username:', username);
+        console.log('ArticleModal - Reply - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
       } else {
-        if (user?.username) {
-          username = user.username
-        } else if (user?.firstName) {
-          username = user.firstName
-        } else if (user?.emailAddresses?.[0]?.emailAddress) {
-          username = user.emailAddresses[0].emailAddress.split('@')[0]
-        }
+        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
+        username = 'Anonymous';
+        console.log('ArticleModal - Reply - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
       }
       
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {

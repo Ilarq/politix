@@ -625,37 +625,19 @@ export default function DiscussionsPage() {
     // Get user info for optimistic comment
     let username = 'Anonymous';
     
-    // Use preferred username if available, otherwise fall back to Clerk data
+    // ONLY use preferred username from settings - NO Clerk data fallback
     console.log('Discussions - Preferred username state:', preferredUsername);
     console.log('Discussions - Preferred username type:', typeof preferredUsername);
     console.log('Discussions - Preferred username truthy:', !!preferredUsername);
     
     if (preferredUsername && preferredUsername.trim() !== '') {
       username = preferredUsername;
-      console.log('Discussions - ✅ USING PREFERRED USERNAME:', username);
+      console.log('Discussions - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
     } else {
-      console.log('Discussions - ❌ NO PREFERRED USERNAME, falling back to Clerk data');
-      console.log('Discussions - Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
-      console.log('Discussions - User object:', user);
-      console.log('Discussions - User firstName:', user?.firstName);
-      console.log('Discussions - User lastName:', user?.lastName);
-      console.log('Discussions - User emailAddresses:', user?.emailAddresses);
-      
-      if (user?.firstName && user?.lastName) {
-        username = `${user.firstName} ${user.lastName}`.trim();
-        console.log('Discussions - Using full name:', username);
-      } else if (user?.firstName) {
-        username = user.firstName;
-        console.log('Discussions - Using first name:', username);
-      } else if (user?.emailAddresses?.[0]?.emailAddress) {
-        username = user.emailAddresses[0].emailAddress.split('@')[0];
-        console.log('Discussions - Using email prefix:', username);
-      } else if (user?.id) {
-        username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
-        console.log('Discussions - Using user ID:', username);
-      } else {
-        console.log('Discussions - No user data available, using Anonymous');
-      }
+      // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
+      username = 'Anonymous';
+      console.log('Discussions - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
+      console.log('Discussions - To set a username, go to Settings and update your username');
     }
     
     console.log('Discussions - Final username:', username);
@@ -771,21 +753,17 @@ export default function DiscussionsPage() {
       // Get user info for reply
       let username = 'Anonymous';
       
-      // Use preferred username if available, otherwise fall back to Clerk data
-      if (preferredUsername) {
-        username = preferredUsername;
-        console.log('Discussions - Reply using preferred username:', username);
-      } else {
-        if (user?.firstName && user?.lastName) {
-          username = `${user.firstName} ${user.lastName}`.trim();
-        } else if (user?.firstName) {
-          username = user.firstName;
-        } else if (user?.emailAddresses?.[0]?.emailAddress) {
-          username = user.emailAddresses[0].emailAddress.split('@')[0];
-        } else if (user?.id) {
-          username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
-        }
-      }
+    // ONLY use preferred username from settings - NO Clerk data fallback
+    console.log('Discussions - Reply - Preferred username state:', preferredUsername);
+    
+    if (preferredUsername && preferredUsername.trim() !== '') {
+      username = preferredUsername;
+      console.log('Discussions - Reply - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
+    } else {
+      // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
+      username = 'Anonymous';
+      console.log('Discussions - Reply - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
+    }
 
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
