@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { useAuth } from '@clerk/nextjs';
 import { supabase } from '@/lib/supabase';
+import crypto from 'crypto';
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,10 +47,18 @@ export async function POST(request: NextRequest) {
 
       console.log(`Found ${commentsToUpdate?.length || 0} comments to update:`, commentsToUpdate);
 
-      const { error: updateError } = await supabase
+      if (selectError) {
+        console.error('Error selecting comments to update:', selectError);
+        return NextResponse.json({ 
+          error: 'Failed to select comments for update' 
+        }, { status: 500 });
+      }
+
+      const { data: updatedComments, error: updateError } = await supabase
         .from('comments')
         .update({ author: username })
-        .eq('author', oldUsername);
+        .eq('author', oldUsername)
+        .select('id, author');
 
       if (updateError) {
         console.error('Error updating existing comments:', updateError);
@@ -58,9 +67,32 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
 
-      console.log(`Successfully updated comments from "${oldUsername}" to "${username}"`);
+      console.log(`Successfully updated ${updatedComments?.length || 0} comments from "${oldUsername}" to "${username}"`);
+      console.log('Updated comments:', updatedComments);
     } else {
       console.log('No oldUsername provided or username unchanged, skipping comment updates');
+    }
+
+    // Store the user's preferred username for future comments
+    // We'll use a simple key-value approach in the articles table
+    const usernameHash = crypto.createHash('md5').update(`username-${username}`).digest('hex');
+    const usernameId = `${usernameHash.substring(0, 8)}-${usernameHash.substring(8, 12)}-${usernameHash.substring(12, 16)}-${usernameHash.substring(16, 20)}-${usernameHash.substring(20, 32)}`;
+    
+    const { error: usernameStoreError } = await supabase
+      .from('articles')
+      .upsert({
+        id: usernameId,
+        title: 'USER_PREFERRED_USERNAME',
+        content: username,
+        source: 'Politix',
+        url: '#username-preference',
+        published_at: new Date().toISOString()
+      });
+
+    if (usernameStoreError) {
+      console.error('Error storing preferred username:', usernameStoreError);
+    } else {
+      console.log(`Stored preferred username "${username}" for future comments`);
     }
 
     return NextResponse.json({ 

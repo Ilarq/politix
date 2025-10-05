@@ -299,6 +299,7 @@ export default function DiscussionsPage() {
     message: ''
   });
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [preferredUsername, setPreferredUsername] = useState<string | null>(null);
 
   // Sort articles based on filter
   const sortedArticles = userDiscussions && Array.isArray(userDiscussions) ? [...userDiscussions].sort((a, b) => {
@@ -342,6 +343,24 @@ export default function DiscussionsPage() {
   // Also fetch discussions when component mounts
   useEffect(() => {
     fetchUserDiscussions();
+  }, []);
+
+  // Fetch preferred username on component mount
+  useEffect(() => {
+    const fetchPreferredUsername = async () => {
+      try {
+        const response = await fetch('/api/users/preferred-username');
+        if (response.ok) {
+          const data = await response.json();
+          setPreferredUsername(data.preferredUsername);
+          console.log('Discussions - Fetched preferred username:', data.preferredUsername);
+        }
+      } catch (error) {
+        console.error('Error fetching preferred username:', error);
+      }
+    };
+    
+    fetchPreferredUsername();
   }, []);
 
   const fetchPost = async () => {
@@ -597,26 +616,33 @@ export default function DiscussionsPage() {
     
     // Get user info for optimistic comment
     let username = 'Anonymous';
-    console.log('Discussions - Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
-    console.log('Discussions - User object:', user);
-    console.log('Discussions - User firstName:', user?.firstName);
-    console.log('Discussions - User lastName:', user?.lastName);
-    console.log('Discussions - User emailAddresses:', user?.emailAddresses);
     
-    if (user?.firstName && user?.lastName) {
-      username = `${user.firstName} ${user.lastName}`.trim();
-      console.log('Discussions - Using full name:', username);
-    } else if (user?.firstName) {
-      username = user.firstName;
-      console.log('Discussions - Using first name:', username);
-    } else if (user?.emailAddresses?.[0]?.emailAddress) {
-      username = user.emailAddresses[0].emailAddress.split('@')[0];
-      console.log('Discussions - Using email prefix:', username);
-    } else if (user?.id) {
-      username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
-      console.log('Discussions - Using user ID:', username);
+    // Use preferred username if available, otherwise fall back to Clerk data
+    if (preferredUsername) {
+      username = preferredUsername;
+      console.log('Discussions - Using preferred username:', username);
     } else {
-      console.log('Discussions - No user data available, using Anonymous');
+      console.log('Discussions - Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
+      console.log('Discussions - User object:', user);
+      console.log('Discussions - User firstName:', user?.firstName);
+      console.log('Discussions - User lastName:', user?.lastName);
+      console.log('Discussions - User emailAddresses:', user?.emailAddresses);
+      
+      if (user?.firstName && user?.lastName) {
+        username = `${user.firstName} ${user.lastName}`.trim();
+        console.log('Discussions - Using full name:', username);
+      } else if (user?.firstName) {
+        username = user.firstName;
+        console.log('Discussions - Using first name:', username);
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0];
+        console.log('Discussions - Using email prefix:', username);
+      } else if (user?.id) {
+        username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
+        console.log('Discussions - Using user ID:', username);
+      } else {
+        console.log('Discussions - No user data available, using Anonymous');
+      }
     }
     
     console.log('Discussions - Final username:', username);
@@ -731,14 +757,21 @@ export default function DiscussionsPage() {
 
       // Get user info for reply
       let username = 'Anonymous';
-      if (user?.firstName && user?.lastName) {
-        username = `${user.firstName} ${user.lastName}`.trim();
-      } else if (user?.firstName) {
-        username = user.firstName;
-      } else if (user?.emailAddresses?.[0]?.emailAddress) {
-        username = user.emailAddresses[0].emailAddress.split('@')[0];
-      } else if (user?.id) {
-        username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
+      
+      // Use preferred username if available, otherwise fall back to Clerk data
+      if (preferredUsername) {
+        username = preferredUsername;
+        console.log('Discussions - Reply using preferred username:', username);
+      } else {
+        if (user?.firstName && user?.lastName) {
+          username = `${user.firstName} ${user.lastName}`.trim();
+        } else if (user?.firstName) {
+          username = user.firstName;
+        } else if (user?.emailAddresses?.[0]?.emailAddress) {
+          username = user.emailAddresses[0].emailAddress.split('@')[0];
+        } else if (user?.id) {
+          username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
+        }
       }
 
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
