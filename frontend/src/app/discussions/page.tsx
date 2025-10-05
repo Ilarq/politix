@@ -589,14 +589,25 @@ export default function DiscussionsPage() {
     setSubmitting(true);
     setError('');
     
-    // Optimistically add the comment
+    // Get user info for optimistic comment
+    let username = 'Anonymous';
+    if (user?.username) {
+      username = user.username;
+    } else if (user?.firstName) {
+      username = user.firstName;
+    } else if (user?.emailAddresses?.[0]?.emailAddress) {
+      username = user.emailAddresses[0].emailAddress.split('@')[0];
+    }
+    
+    // Optimistically add the comment with both structures for compatibility
     const optimisticComment = {
       id: 'temp-' + Date.now(),
       content: commentInput,
       createdAt: new Date().toISOString(),
       userId: user?.id || '',
+      author: username, // Add author field
       user: {
-        username: user?.username || 'Anonymous',
+        username: username,
         politicalAffiliation: user?.publicMetadata?.politicalAffiliation as string || null,
       },
     };
@@ -617,7 +628,10 @@ export default function DiscussionsPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content: commentInput }),
+        body: JSON.stringify({ 
+          content: commentInput,
+          author: username // Send author field
+        }),
       });
       
       if (!res.ok) throw new Error('Failed to post comment');
@@ -626,17 +640,17 @@ export default function DiscussionsPage() {
       
       // Update the optimistic comment with the real one
       setComments(prev => Array.isArray(prev) ? prev.map(c => 
-        c.id === optimisticComment.id ? newComment : c
+        c.id === optimisticComment.id ? newComment.comment : c
       ) : []);
       
       // Fetch only the new comment's votes
-      if (newComment.id) {
-        const voteRes = await fetch(`/api/comments/${newComment.id}/votes`);
+      if (newComment.comment?.id) {
+        const voteRes = await fetch(`/api/comments/${newComment.comment.id}/votes`);
         if (voteRes.ok) {
           const votes = await voteRes.json();
           setCommentVotes(prev => ({
             ...prev,
-            [newComment.id]: votes
+            [newComment.comment.id]: votes.data || votes
           }));
         }
       }
@@ -693,11 +707,22 @@ export default function DiscussionsPage() {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
+      // Get user info for reply
+      let username = 'Anonymous';
+      if (user?.username) {
+        username = user.username;
+      } else if (user?.firstName) {
+        username = user.firstName;
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0];
+      }
+
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           content: replyContent,
+          author: username, // Send author field
         }),
       });
 
