@@ -7,7 +7,10 @@ export async function GET(request: NextRequest) {
   try {
     const { userId } = await auth();
     
+    console.log('Users/me API called, userId:', userId);
+    
     if (!userId) {
+      console.log('Users/me API: No userId found, returning 401');
       return NextResponse.json({ 
         success: false,
         error: 'Not authenticated' 
@@ -16,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     // In a real app, you would fetch the current user's data from the database
     // For now, we'll return a default user profile with the Clerk user ID
-    return NextResponse.json({ 
+    const userData = {
       success: true, 
       user: {
         id: userId,
@@ -24,7 +27,10 @@ export async function GET(request: NextRequest) {
         politicalAffiliation: 'Independent',
         createdAt: new Date().toISOString()
       }
-    });
+    };
+    
+    console.log('Users/me API: Returning user data:', userData);
+    return NextResponse.json(userData);
   } catch (error) {
     console.error('Error fetching user profile:', error);
     return NextResponse.json({ 

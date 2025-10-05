@@ -192,7 +192,7 @@ export default function SettingsPage() {
   const handleUsernameChange = (username: string) => {
     setNewUsername(username);
     setUsernameError(null);
-    setHasUsernameChanges(username.trim() !== '');
+    setHasUsernameChanges(username.trim() !== '' && username.trim() !== currentUsername);
     
     if (username.trim()) {
       const validation = validateUsername(username);
