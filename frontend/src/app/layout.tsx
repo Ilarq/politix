@@ -12,6 +12,7 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata = {
   title: 'Politix - Political Engagement Platform',
   description: 'Discuss, vote, and track presidential approval ratings in real-time',
+  viewport: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no',
 }
 
 export default function RootLayout({
@@ -46,7 +47,7 @@ export default function RootLayout({
             }}
           />
         </head>
-        <body className={inter.className}>
+        <body className={`${inter.className} min-h-screen`}>
           <ThemeProvider
             attribute="class"
             defaultTheme="system"
@@ -55,10 +56,10 @@ export default function RootLayout({
           >
             <DebateProvider>
               <Toaster position="bottom-right" />
-              <div className="flex flex-col h-screen">
-                <main className="flex-1 flex">
+              <div className="flex flex-col mobile-full-height w-full">
+                <main className="flex-1 flex w-full mobile-full-height">
                   <Sidebar />
-                  <div className="flex-1 h-screen overflow-y-auto">
+                  <div className="flex-1 mobile-full-height overflow-y-auto w-full bg-background">
                     {children}
                   </div>
                 </main>
