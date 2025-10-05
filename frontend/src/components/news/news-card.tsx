@@ -48,11 +48,11 @@ function NewsReplyComponent({
     <div className="bg-gray-50 rounded p-2 border-l-2 border-gray-300">
       <div className="flex items-center mb-1">
         <span className="font-semibold text-xs text-gray-600 mr-2">
-          {reply.user?.username || 'Anonymous'}
+          {reply.author || reply.user?.username || 'Anonymous'}
         </span>
         {reply.parent && (
           <span className="text-xs text-gray-500 mr-2">
-            replied to {reply.parent.user?.username || 'Unknown'}
+            replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
           </span>
         )}
         <span className="text-xs text-gray-500">
@@ -78,7 +78,7 @@ function NewsReplyComponent({
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
           />
           <button
-            onClick={() => handleReportComment(reply.id, reply.user?.username || 'Anonymous', reply.content)}
+            onClick={() => handleReportComment(reply.id, reply.author || reply.user?.username || 'Anonymous', reply.content)}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
@@ -789,7 +789,7 @@ export function NewsCard({
                     <div key={comment.id} className="bg-white rounded p-2 border border-gray-200 flex flex-col">
                       <div className="flex items-center mb-1">
                         <span className="font-semibold text-xs text-gray-700 mr-2">
-                          {comment.user?.username || 'Anonymous'}
+                          {comment.author || comment.author || comment.user?.username || 'Anonymous'}
                         </span>
                         {(() => {
                           let aff = comment.user?.politicalAffiliation;
@@ -822,7 +822,7 @@ export function NewsCard({
                             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                           />
                           <button
-                            onClick={() => handleReportComment(comment.id, comment.user?.username || 'Anonymous', comment.content)}
+                            onClick={() => handleReportComment(comment.id, comment.author || comment.user?.username || 'Anonymous', comment.content)}
                             className="p-1 hover:bg-red-50 rounded transition-colors group"
                             aria-label="Report comment"
                           >
@@ -976,7 +976,7 @@ export function NewsCard({
                             <div key={comment.id} className="bg-white rounded p-2 border border-gray-200 flex flex-col">
                               <div className="flex items-center mb-1">
                                 <span className="font-semibold text-xs text-gray-700 mr-2">
-                                  {comment.user?.username || 'Anonymous'}
+                                  {comment.author || comment.user?.username || 'Anonymous'}
                                 </span>
                                 {(() => {
                                   let aff = comment.user?.politicalAffiliation;
@@ -1020,7 +1020,7 @@ export function NewsCard({
                                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                                   />
                                   <button
-                                    onClick={() => handleReportComment(comment.id, comment.user?.username || 'Anonymous', comment.content)}
+                                    onClick={() => handleReportComment(comment.id, comment.author || comment.user?.username || 'Anonymous', comment.content)}
                                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                                     aria-label="Report comment"
                                   >
