@@ -27,7 +27,8 @@ function NewsReplyComponent({
   isSignedIn,
   user,
   handleDeleteComment,
-  handleReportComment
+  handleReportComment,
+  preferredUsername
 }: {
   reply: any;
   replyingTo: string | null;
@@ -43,6 +44,7 @@ function NewsReplyComponent({
   user: any;
   handleDeleteComment: (id: string) => void;
   handleReportComment: (commentId: string, username: string, content: string) => void;
+  preferredUsername: string | null;
 }) {
   return (
     <div className="bg-gray-50 rounded p-2 border-l-2 border-gray-300">
@@ -151,6 +153,7 @@ function NewsReplyComponent({
               user={user}
               handleDeleteComment={handleDeleteComment}
               handleReportComment={handleReportComment}
+              preferredUsername={preferredUsername}
             />
           ))}
         </div>
@@ -1086,6 +1089,7 @@ export function NewsCard({
                                       user={user}
                                       handleDeleteComment={handleDeleteComment}
                                       handleReportComment={handleReportComment}
+                                      preferredUsername={preferredUsername}
                                     />
                                   ))}
                                 </div>
