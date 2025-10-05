@@ -13,11 +13,14 @@ interface Stock {
 }
 
 interface StockNews {
+  id: string;
   title: string;
   description: string;
   url: string;
   publishedAt: string;
-  source: string;
+  source: { name: string };
+  category: string;
+  imageUrl: string;
   sentiment?: 'positive' | 'negative' | 'neutral';
 }
 
@@ -189,7 +192,7 @@ export default function StocksPage() {
                                       {article.description}
                                     </p>
                                     <div className="flex items-center justify-between text-xs text-gray-500">
-                                      <span>{article.source}</span>
+                                      <span>{article.source?.name || 'Unknown Source'}</span>
                                       <span>{new Date(article.publishedAt).toLocaleDateString()}</span>
                                     </div>
                                   </div>
