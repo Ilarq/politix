@@ -336,13 +336,16 @@ export function NewsCard({
       // Get user info from the token or use fallback
       let username = 'Anonymous'
       console.log('Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
+      console.log('User object:', user);
       
-      if (user?.username) {
-        username = user.username
+      if (user?.firstName && user?.lastName) {
+        username = `${user.firstName} ${user.lastName}`.trim()
       } else if (user?.firstName) {
         username = user.firstName
       } else if (user?.emailAddresses?.[0]?.emailAddress) {
         username = user.emailAddresses[0].emailAddress.split('@')[0]
+      } else if (user?.id) {
+        username = `User_${user.id.slice(-6)}` // Use last 6 chars of user ID
       }
       
       const res = await fetch(`/api/comments/post/${id}`, {

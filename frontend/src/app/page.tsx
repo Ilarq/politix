@@ -1051,23 +1051,23 @@ export default function Home() {
 
                       {/* Top Commenter */}
                       {platformStats?.topCommenter && (
-                        <div className="flex items-center justify-between p-3 bg-gradient-to-r from-purple-50 to-purple-100 rounded-lg border border-purple-200 hover:shadow-md transition-all duration-300">
+                        <div className="flex items-center justify-between p-3 bg-gradient-to-r from-yellow-50 to-amber-100 rounded-lg border border-yellow-200 hover:shadow-md transition-all duration-300">
                           <div className="flex items-center gap-2">
-                            <div className="p-1.5 bg-purple-200 rounded-full">
-                              <svg className="w-3.5 h-3.5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <div className="p-1.5 bg-yellow-200 rounded-full">
+                              <svg className="w-3.5 h-3.5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                               </svg>
                             </div>
                             <div>
-                              <div className="text-sm font-medium text-purple-800">Top Commenter</div>
-                              <div className="text-xs text-purple-600">Most active contributor</div>
+                              <div className="text-sm font-medium text-yellow-800">Top Commenter</div>
+                              <div className="text-xs text-yellow-600">Most active contributor</div>
                             </div>
                           </div>
                           <div className="text-right">
-                            <div className="text-lg font-bold text-purple-800">
+                            <div className="text-lg font-bold text-yellow-800">
                               {platformStats.topCommenter.username}
                             </div>
-                            <div className="text-xs text-purple-600 font-medium">
+                            <div className="text-xs text-yellow-600 font-medium">
                               {platformStats.topCommenter.commentCount} comments
                             </div>
                           </div>

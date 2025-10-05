@@ -597,12 +597,14 @@ export default function DiscussionsPage() {
     
     // Get user info for optimistic comment
     let username = 'Anonymous';
-    if (user?.username) {
-      username = user.username;
+    if (user?.firstName && user?.lastName) {
+      username = `${user.firstName} ${user.lastName}`.trim();
     } else if (user?.firstName) {
       username = user.firstName;
     } else if (user?.emailAddresses?.[0]?.emailAddress) {
       username = user.emailAddresses[0].emailAddress.split('@')[0];
+    } else if (user?.id) {
+      username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
     }
     
     // Optimistically add the comment with both structures for compatibility
@@ -715,12 +717,14 @@ export default function DiscussionsPage() {
 
       // Get user info for reply
       let username = 'Anonymous';
-      if (user?.username) {
-        username = user.username;
+      if (user?.firstName && user?.lastName) {
+        username = `${user.firstName} ${user.lastName}`.trim();
       } else if (user?.firstName) {
         username = user.firstName;
       } else if (user?.emailAddresses?.[0]?.emailAddress) {
         username = user.emailAddresses[0].emailAddress.split('@')[0];
+      } else if (user?.id) {
+        username = `User_${user.id.slice(-6)}`; // Use last 6 chars of user ID
       }
 
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
