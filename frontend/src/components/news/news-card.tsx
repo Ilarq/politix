@@ -341,6 +341,8 @@ export function NewsCard({
           author: user?.username || user?.firstName || 'Anonymous'
         }),
       })
+      console.log('Sending comment with author:', user?.username || user?.firstName || 'Anonymous');
+      console.log('User object:', user);
       if (!res.ok) throw new Error('Failed to post comment')
       setNewComment('')
       fetchComments()
@@ -463,6 +465,8 @@ export function NewsCard({
           author: user?.username || user?.firstName || 'Anonymous'
         }),
       });
+      console.log('Sending reply with author:', user?.username || user?.firstName || 'Anonymous');
+      console.log('User object:', user);
 
       if (res.ok) {
         const newReply = await res.json();

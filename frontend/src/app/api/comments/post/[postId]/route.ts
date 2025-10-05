@@ -56,6 +56,9 @@ export async function POST(
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
     
+    console.log('Comment creation request body:', body);
+    console.log('Extracted author:', author);
+    
     if (!content) {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
     }

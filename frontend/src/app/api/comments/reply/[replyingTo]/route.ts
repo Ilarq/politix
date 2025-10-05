@@ -11,6 +11,9 @@ export async function POST(
     const body = await request.json();
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
+    
+    console.log('Reply creation request body:', body);
+    console.log('Extracted author:', author);
 
     if (!content) {
       return NextResponse.json({ 
