@@ -254,6 +254,16 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
     setSubmitting(true);
     try {
+      // Get user info from the token or use fallback
+      let username = 'Anonymous'
+      if (user?.username) {
+        username = user.username
+      } else if (user?.firstName) {
+        username = user.firstName
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0]
+      }
+      
       const response = await fetch(`/api/comments`, {
         method: 'POST',
         headers: {
@@ -262,7 +272,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         body: JSON.stringify({
           content: newComment,
           postId: article.id,
-          author: user?.username || user?.firstName || 'Anonymous'
+          author: username
         }),
       });
 
@@ -293,6 +303,16 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
     setIsSubmittingReply(true);
     try {
+      // Get user info from the token or use fallback
+      let username = 'Anonymous'
+      if (user?.username) {
+        username = user.username
+      } else if (user?.firstName) {
+        username = user.firstName
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0]
+      }
+      
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
         headers: {
@@ -300,7 +320,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         },
         body: JSON.stringify({
           content: replyContent,
-          author: user?.username || user?.firstName || 'Anonymous'
+          author: username
         }),
       });
 

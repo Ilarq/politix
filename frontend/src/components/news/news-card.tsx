@@ -330,6 +330,17 @@ export function NewsCard({
     setCommentError('')
     try {
       const token = await getToken()
+      
+      // Get user info from the token or use fallback
+      let username = 'Anonymous'
+      if (user?.username) {
+        username = user.username
+      } else if (user?.firstName) {
+        username = user.firstName
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0]
+      }
+      
       const res = await fetch(`/api/comments/post/${id}`, {
         method: 'POST',
         headers: {
@@ -338,10 +349,10 @@ export function NewsCard({
         },
         body: JSON.stringify({ 
           content: newComment,
-          author: user?.username || user?.firstName || 'Anonymous'
+          author: username
         }),
       })
-      console.log('Sending comment with author:', user?.username || user?.firstName || 'Anonymous');
+      console.log('Sending comment with author:', username);
       console.log('User object:', user);
       if (!res.ok) throw new Error('Failed to post comment')
       setNewComment('')
@@ -454,6 +465,17 @@ export function NewsCard({
     setIsSubmittingReply(true);
     try {
       const token = await session?.getToken();
+      
+      // Get user info from the token or use fallback
+      let username = 'Anonymous'
+      if (user?.username) {
+        username = user.username
+      } else if (user?.firstName) {
+        username = user.firstName
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0]
+      }
+      
       const res = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
         headers: {
@@ -462,10 +484,10 @@ export function NewsCard({
         },
         body: JSON.stringify({ 
           content: replyContent,
-          author: user?.username || user?.firstName || 'Anonymous'
+          author: username
         }),
       });
-      console.log('Sending reply with author:', user?.username || user?.firstName || 'Anonymous');
+      console.log('Sending reply with author:', username);
       console.log('User object:', user);
 
       if (res.ok) {
