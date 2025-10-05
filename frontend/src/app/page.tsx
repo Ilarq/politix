@@ -24,7 +24,11 @@ interface DebateMessage {
 }
 
 function formatDateNoSeconds(dateString: string) {
+  if (!dateString) return 'Unknown date';
+  
   const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'Unknown date';
+  
   return date.toLocaleString(undefined, {
     year: 'numeric',
     month: 'numeric',
@@ -290,7 +294,7 @@ export default function Home() {
         const newIds = newArticles.map((a: any) => a.id).sort();
         const articlesChanged = JSON.stringify(currentIds) !== JSON.stringify(newIds);
         
-        if (articlesChanged) {
+        if (articlesChanged && currentIds.length > 0) {
           console.log('Top 3 articles have changed!');
           console.log('Previous articles:', currentIds);
           console.log('New articles:', newIds);
