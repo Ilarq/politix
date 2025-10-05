@@ -62,6 +62,7 @@ export async function POST(
     const userId = body.userId || 'anonymous-user';
 
     console.log(`Received vote for comment ${commentId}: ${value} from user ${userId}`);
+    console.log('Comment vote request body:', body);
 
     if (!supabase) {
       return NextResponse.json({
@@ -97,6 +98,8 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to record vote' }, { status: 500 });
     }
 
+    console.log(`Successfully inserted vote for comment ${commentId}`);
+
     // Get updated vote counts
     const { data: votes, error: fetchError } = await supabase
       .from('comment_votes')
@@ -108,6 +111,8 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to fetch updated votes' }, { status: 500 });
     }
 
+    console.log(`Fetched ${votes?.length || 0} votes for comment ${commentId}:`, votes);
+
     // Calculate totals
     let upvotes = 0;
     let downvotes = 0;
@@ -117,14 +122,19 @@ export async function POST(
       else if (vote.vote_type === 'downvote') downvotes++;
     });
 
-    return NextResponse.json({ 
+    console.log(`Calculated totals for comment ${commentId}: upvotes=${upvotes}, downvotes=${downvotes}`);
+
+    const response = { 
       success: true, 
       message: 'Vote recorded successfully.',
       commentId,
       upvotes,
       downvotes,
       totalVotes: upvotes + downvotes
-    });
+    };
+
+    console.log('Comment vote API response:', response);
+    return NextResponse.json(response);
   } catch (error) {
     console.error('Error processing comment vote:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
