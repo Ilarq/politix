@@ -354,6 +354,14 @@ export default function DiscussionsPage() {
           const data = await response.json();
           setPreferredUsername(data.preferredUsername);
           console.log('Discussions - Fetched preferred username:', data.preferredUsername);
+          console.log('Discussions - Has preferred username:', data.hasPreferredUsername);
+          console.log('Discussions - Last updated:', data.lastUpdated);
+          
+          if (data.preferredUsername) {
+            console.log('Discussions - WILL USE PREFERRED USERNAME:', data.preferredUsername);
+          } else {
+            console.log('Discussions - NO PREFERRED USERNAME, will fall back to Clerk data');
+          }
         }
       } catch (error) {
         console.error('Error fetching preferred username:', error);
@@ -618,10 +626,15 @@ export default function DiscussionsPage() {
     let username = 'Anonymous';
     
     // Use preferred username if available, otherwise fall back to Clerk data
-    if (preferredUsername) {
+    console.log('Discussions - Preferred username state:', preferredUsername);
+    console.log('Discussions - Preferred username type:', typeof preferredUsername);
+    console.log('Discussions - Preferred username truthy:', !!preferredUsername);
+    
+    if (preferredUsername && preferredUsername.trim() !== '') {
       username = preferredUsername;
-      console.log('Discussions - Using preferred username:', username);
+      console.log('Discussions - ✅ USING PREFERRED USERNAME:', username);
     } else {
+      console.log('Discussions - ❌ NO PREFERRED USERNAME, falling back to Clerk data');
       console.log('Discussions - Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
       console.log('Discussions - User object:', user);
       console.log('Discussions - User firstName:', user?.firstName);

@@ -78,7 +78,9 @@ export async function POST(request: NextRequest) {
     const usernameHash = crypto.createHash('md5').update(`username-${username}`).digest('hex');
     const usernameId = `${usernameHash.substring(0, 8)}-${usernameHash.substring(8, 12)}-${usernameHash.substring(12, 16)}-${usernameHash.substring(16, 20)}-${usernameHash.substring(20, 32)}`;
     
-    const { error: usernameStoreError } = await supabase
+    console.log(`Storing preferred username "${username}" with ID: ${usernameId}`);
+    
+    const { data: storedUsername, error: usernameStoreError } = await supabase
       .from('articles')
       .upsert({
         id: usernameId,
@@ -87,12 +89,13 @@ export async function POST(request: NextRequest) {
         source: 'Politix',
         url: '#username-preference',
         published_at: new Date().toISOString()
-      });
+      })
+      .select();
 
     if (usernameStoreError) {
       console.error('Error storing preferred username:', usernameStoreError);
     } else {
-      console.log(`Stored preferred username "${username}" for future comments`);
+      console.log(`Successfully stored preferred username "${username}" for future comments:`, storedUsername);
     }
 
     return NextResponse.json({ 
