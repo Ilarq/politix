@@ -47,7 +47,7 @@ export async function GET() {
     // Fetch articles from Supabase, ordered by upvotes
     const { data: articles, error: fetchError } = await supabase
       .from('articles')
-      .select('id, title, source, url, published_at, image_url, upvotes, downvotes, comments')
+      .select('id, title, source, url, published_at, upvotes, downvotes, comments')
       .order('upvotes', { ascending: false })
       .limit(50); // Fetch more to ensure we have enough for top 3 after filtering
 
@@ -74,7 +74,7 @@ export async function GET() {
         url: article.url,
         publishedAt: article.published_at,
         category: 'politics',
-        imageUrl: article.image_url,
+        imageUrl: null,
         upvotes: upvotes,
         downvotes: downvotes,
         totalVotes: upvotes + downvotes,
