@@ -121,6 +121,7 @@ export async function POST(
         upvotes: newComment.upvotes,
         downvotes: newComment.downvotes,
         created_at: newComment.created_at,
+        createdAt: newComment.created_at, // Add both formats for compatibility
         timestamp: newComment.created_at,
         replies: []
       }
@@ -144,8 +145,10 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       upvotes: comment.upvotes,
       downvotes: comment.downvotes,
       created_at: comment.created_at,
+      createdAt: comment.created_at, // Add both formats for compatibility
       timestamp: comment.created_at,
-      replies: []
+      replies: [],
+      parent_id: comment.parent_id
     });
   });
 
@@ -159,6 +162,11 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       // This is a reply, add it to its parent's replies array
       const parent = commentMap.get(comment.parent_id);
       if (parent) {
+        // Add parent information to the reply
+        commentObj.parent = {
+          id: parent.id,
+          author: parent.author
+        };
         parent.replies.push(commentObj);
       }
     } else {

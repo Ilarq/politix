@@ -24,10 +24,10 @@ export async function POST(
       }, { status: 500 });
     }
 
-    // First, find the parent comment to get its article_id
+    // First, find the parent comment to get its article_id and author
     const { data: parentComment, error: parentError } = await supabase
       .from('comments')
-      .select('id, article_id')
+      .select('id, article_id, author')
       .eq('id', replyingTo)
       .single();
 
@@ -66,20 +66,25 @@ export async function POST(
 
     console.log(`Created reply ${replyId} for parent comment ${replyingTo}`);
 
-    return NextResponse.json({ 
-      success: true, 
-      reply: {
-        id: newReply.id,
-        content: newReply.content,
-        replyingTo: replyingTo,
-        author: newReply.author,
-        upvotes: newReply.upvotes,
-        downvotes: newReply.downvotes,
-        created_at: newReply.created_at,
-        timestamp: newReply.created_at,
-        replies: []
-      }
-    });
+           return NextResponse.json({ 
+             success: true, 
+             reply: {
+               id: newReply.id,
+               content: newReply.content,
+               replyingTo: replyingTo,
+               author: newReply.author,
+               upvotes: newReply.upvotes,
+               downvotes: newReply.downvotes,
+               created_at: newReply.created_at,
+               createdAt: newReply.created_at, // Add both formats for compatibility
+               timestamp: newReply.created_at,
+               replies: [],
+               parent: {
+                 id: parentComment.id,
+                 author: parentComment.author
+               }
+             }
+           });
   } catch (error) {
     console.error('Error creating reply:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
