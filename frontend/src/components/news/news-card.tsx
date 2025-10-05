@@ -103,6 +103,12 @@ function NewsReplyComponent({
       {replyingTo === reply.id && (
         <div className="mt-2 p-2 bg-gray-50 rounded border">
           <textarea
+            ref={(el) => {
+              if (el && replyingTo === reply.id) {
+                el.focus();
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+            }}
             value={replyContent}
             onChange={(e) => setReplyContent(e.target.value)}
             onKeyDown={(e) => {
@@ -922,6 +928,12 @@ export function NewsCard({
                       {replyingTo === comment.id && (
                         <div className="mt-2 p-2 bg-gray-50 rounded border">
                           <textarea
+                            ref={(el) => {
+                              if (el && replyingTo === comment.id) {
+                                el.focus();
+                                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }
+                            }}
                             value={replyContent}
                             onChange={(e) => setReplyContent(e.target.value)}
                             onKeyDown={(e) => {
@@ -1103,6 +1115,12 @@ export function NewsCard({
                               {replyingTo === comment.id && (
                                 <div className="mt-2 p-2 bg-gray-50 rounded border">
                                   <textarea
+                                    ref={(el) => {
+                                      if (el && replyingTo === comment.id) {
+                                        el.focus();
+                                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                      }
+                                    }}
                                     value={replyContent}
                                     onChange={(e) => setReplyContent(e.target.value)}
                                     onKeyDown={(e) => {
