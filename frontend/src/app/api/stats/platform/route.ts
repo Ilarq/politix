@@ -69,12 +69,13 @@ export async function GET() {
     ];
     const activeUsers = new Set(allUsers).size;
 
-    // Get top commenter (user with most comments)
+    // Get top commenter (user with most comments) - exclude Anonymous
     const { data: topCommenterData } = await supabase
       .from('comments')
       .select('author')
       .not('author', 'is', null)
-      .not('author', 'eq', '');
+      .not('author', 'eq', '')
+      .not('author', 'eq', 'Anonymous');
 
     console.log('Platform stats - Top commenter data from database:', topCommenterData);
     console.log('Platform stats - Number of comments found:', topCommenterData?.length || 0);
