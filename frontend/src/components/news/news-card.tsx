@@ -279,36 +279,23 @@ export function NewsCard({
     setCommentLoading(true)
     setCommentError('')
     try {
-      console.log(`NewsCard - Fetching comments for article ID: ${id}`);
       const res = await fetch(`/api/comments/post/${id}`)
       if (!res.ok) throw new Error('Failed to fetch comments')
       const data = await res.json()
-      console.log('Fetched comments data:', data);
       const comments = data.comments || data || []
-      console.log('Processed comments:', comments);
       setComments(comments)
       // Fetch vote counts for each comment
       const votesObj: Record<string, { upvotes: number; downvotes: number }> = {}
       await Promise.all(
         comments.map(async (comment: any) => {
           // Get votes for the main comment
-          console.log(`NewsCard - Fetching votes for comment ${comment.id}`)
           const resp = await fetch(`/api/comments/${comment.id}/votes`)
           if (resp.ok) {
             const v = await resp.json()
-            console.log(`NewsCard - Vote data for comment ${comment.id}:`, v)
-            console.log(`NewsCard - Vote data success:`, v.success)
-            console.log(`NewsCard - Vote data data object:`, v.data)
-            
             // Extract the actual vote counts from the nested data object
             const voteCounts = v.data || { upvotes: 0, downvotes: 0 }
-            console.log(`NewsCard - Extracted vote counts:`, voteCounts)
-            console.log(`NewsCard - Upvotes:`, voteCounts.upvotes)
-            console.log(`NewsCard - Downvotes:`, voteCounts.downvotes)
-            
             votesObj[comment.id] = voteCounts
           } else {
-            console.log(`NewsCard - Failed to fetch votes for comment ${comment.id}`)
             votesObj[comment.id] = { upvotes: 0, downvotes: 0 }
           }
           
@@ -316,19 +303,13 @@ export function NewsCard({
           if (comment.replies) {
             await Promise.all(
               comment.replies.map(async (reply: any) => {
-                console.log(`NewsCard - Fetching votes for reply ${reply.id}`)
                 const resp = await fetch(`/api/comments/${reply.id}/votes`)
                 if (resp.ok) {
                   const v = await resp.json()
-                  console.log(`NewsCard - Reply vote data for ${reply.id}:`, v)
-                  
                   // Extract the actual vote counts from the nested data object (same as main comments)
                   const voteCounts = v.data || { upvotes: 0, downvotes: 0 }
-                  console.log(`NewsCard - Extracted reply vote counts for ${reply.id}:`, voteCounts)
-                  
                   votesObj[reply.id] = voteCounts
                 } else {
-                  console.log(`NewsCard - Failed to fetch votes for reply ${reply.id}`)
                   votesObj[reply.id] = { upvotes: 0, downvotes: 0 }
                 }
               })
@@ -1153,16 +1134,11 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
       return
     }
     
-    console.log(`CommentVoteButtons - Voting ${value} on comment ${commentId}`)
     const newCounts = await handleVote(value)
-    console.log('CommentVoteButtons - Received newCounts:', newCounts)
     if (newCounts) {
-      console.log('CommentVoteButtons - Calling onVoteUpdate with:', newCounts)
       onVoteUpdate(newCounts)
       setFlash(value === 1 ? 'up' : 'down')
       setTimeout(() => setFlash(null), 350)
-    } else {
-      console.log('CommentVoteButtons - No newCounts received, vote failed')
     }
   }
   return (

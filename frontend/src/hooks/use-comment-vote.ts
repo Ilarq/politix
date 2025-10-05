@@ -50,11 +50,6 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
       })
       if (!response.ok) throw new Error('Failed to vote')
       const data = await response.json()
-      console.log('Comment vote API response:', data)
-      console.log('Comment vote API response upvotes:', data.upvotes)
-      console.log('Comment vote API response downvotes:', data.downvotes)
-      console.log('Setting upvotes to:', data.upvotes)
-      console.log('Setting downvotes to:', data.downvotes)
       setUpvotes(data.upvotes)
       setDownvotes(data.downvotes)
       return { upvotes: data.upvotes, downvotes: data.downvotes }
