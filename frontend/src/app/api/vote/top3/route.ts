@@ -8,6 +8,7 @@ export async function GET() {
   try {
     // Check if we have cached articles in Supabase
     if (supabase) {
+      console.log('Checking for cached Top 3 articles...');
       const { data: cachedData, error } = await supabase
         .from('articles')
         .select('*')
@@ -15,12 +16,16 @@ export async function GET() {
         .single();
 
       if (!error && cachedData) {
+        console.log('Found cached data:', cachedData);
         const cacheTimestamp = new Date(cachedData.published_at).getTime();
         const now = Date.now();
         const cacheAge = now - cacheTimestamp;
         
+        console.log(`Cache age: ${cacheAge}ms, Cache duration: ${CACHE_DURATION}ms`);
+        
         // If cache is still fresh, return cached articles
         if (cacheAge < CACHE_DURATION) {
+          console.log('Using cached articles');
           try {
             const cachedArticles = JSON.parse(cachedData.content || '[]');
             return NextResponse.json({
@@ -30,7 +35,11 @@ export async function GET() {
           } catch (parseError) {
             console.error('Error parsing cached articles:', parseError);
           }
+        } else {
+          console.log('Cache expired, fetching new articles');
         }
+      } else {
+        console.log('No cached data found or error:', error);
       }
     }
 
@@ -59,33 +68,11 @@ export async function GET() {
     });
 
     if (!response.ok) {
-      // If rate limited, return cached data if available, otherwise return error
-      if (response.status === 429 && supabase) {
-        const { data: cachedData, error } = await supabase
-          .from('articles')
-          .select('*')
-          .eq('title', 'TOP3_CACHE')
-          .single();
-
-        if (!error && cachedData) {
-          try {
-            const cachedArticles = JSON.parse(cachedData.content || '[]');
-            return NextResponse.json({
-              success: true,
-              articles: cachedArticles,
-              cached: true,
-              message: 'Using cached data due to rate limiting'
-            });
-          } catch (parseError) {
-            console.error('Error parsing cached articles:', parseError);
-          }
-        }
-      }
-      
+      console.error(`NewsAPI error: ${response.status} ${response.statusText}`);
       return NextResponse.json({ 
         success: false, 
         error: `NewsAPI error: ${response.status} ${response.statusText}` 
-      }, { status: response.status });
+      }, { status: 500 });
     }
 
     const newsData = await response.json();
@@ -119,6 +106,7 @@ export async function GET() {
 
     // Cache the results in Supabase
     if (supabase) {
+      console.log('Caching Top 3 articles in Supabase...');
       // Generate a proper UUID for the cache entry
       const cacheHash = crypto.createHash('md5').update('top3-cache').digest('hex');
       const cacheId = `${cacheHash.substring(0, 8)}-${cacheHash.substring(8, 12)}-${cacheHash.substring(12, 16)}-${cacheHash.substring(16, 20)}-${cacheHash.substring(20, 32)}`;
@@ -136,6 +124,8 @@ export async function GET() {
 
       if (upsertError) {
         console.error('Error caching top 3 articles:', upsertError);
+      } else {
+        console.log('Successfully cached Top 3 articles');
       }
     }
 
@@ -147,7 +137,7 @@ export async function GET() {
     console.error('Error fetching top 3 articles:', error);
     return NextResponse.json({ 
       success: false, 
-      error: 'Failed to fetch top 3 articles' 
+      error: `Failed to fetch top 3 articles: ${error instanceof Error ? error.message : 'Unknown error'}` 
     }, { status: 500 });
   }
 }
