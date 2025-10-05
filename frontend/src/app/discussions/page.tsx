@@ -727,10 +727,25 @@ export default function DiscussionsPage() {
       });
 
       if (response.ok) {
+        const newReply = await response.json();
+        
+        // Add the new reply optimistically to the comments state
+        if (newReply.reply) {
+          setComments(prev => {
+            return prev.map(comment => {
+              if (comment.id === replyingTo) {
+                return {
+                  ...comment,
+                  replies: [...(comment.replies || []), newReply.reply]
+                };
+              }
+              return comment;
+            });
+          });
+        }
+        
         setReplyContent('');
         setReplyingTo(null);
-        // Don't refetch comments to avoid page scroll - the optimistic update should be enough
-        // The reply will appear when the page is refreshed or when comments are fetched again
         toast.success('Reply posted!');
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
