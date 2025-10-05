@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import crypto from 'crypto';
 
-const CACHE_DURATION = 20 * 1000; // 20 seconds for testing
+const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
 
 export async function GET() {
   try {

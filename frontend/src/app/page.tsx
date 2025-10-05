@@ -544,14 +544,14 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  // Refresh top 3 articles every 20 seconds (for testing)
+  // Refresh top 3 articles every 10 minutes
   useEffect(() => {
     // Initial fetch
     getTop3Articles();
     
     const interval = setInterval(() => {
       getTop3Articles();
-    }, 20 * 1000); // 20 seconds for testing
+    }, 10 * 60 * 1000); // 10 minutes
 
     return () => clearInterval(interval);
   }, []);
