@@ -292,11 +292,14 @@ export function NewsCard({
       await Promise.all(
         comments.map(async (comment: any) => {
           // Get votes for the main comment
+          console.log(`NewsCard - Fetching votes for comment ${comment.id}`)
           const resp = await fetch(`/api/comments/${comment.id}/votes`)
           if (resp.ok) {
             const v = await resp.json()
+            console.log(`NewsCard - Vote data for comment ${comment.id}:`, v)
             votesObj[comment.id] = v
           } else {
+            console.log(`NewsCard - Failed to fetch votes for comment ${comment.id}`)
             votesObj[comment.id] = { upvotes: 0, downvotes: 0 }
           }
           

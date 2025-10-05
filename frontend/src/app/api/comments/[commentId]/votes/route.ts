@@ -9,6 +9,8 @@ export async function GET(
   try {
     const { commentId } = params;
 
+    console.log(`GET - Fetching votes for comment ${commentId}`);
+
     if (!supabase) {
       return NextResponse.json({
         error: 'Database not configured'
@@ -26,6 +28,8 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
 
+    console.log(`GET - Found ${votes?.length || 0} votes for comment ${commentId}:`, votes);
+
     // Calculate totals
     let upvotes = 0;
     let downvotes = 0;
@@ -34,6 +38,8 @@ export async function GET(
       if (vote.vote_type === 'upvote') upvotes++;
       else if (vote.vote_type === 'downvote') downvotes++;
     });
+
+    console.log(`GET - Calculated totals for comment ${commentId}: upvotes=${upvotes}, downvotes=${downvotes}`);
     
     const result = {
       commentId,
@@ -44,6 +50,7 @@ export async function GET(
       lastUpdated: new Date(),
     };
 
+    console.log(`GET - Returning vote data for comment ${commentId}:`, result);
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
     console.error('Error fetching comment votes:', error);
