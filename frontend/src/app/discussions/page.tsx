@@ -122,7 +122,7 @@ function DiscussionReplyComponent({
         </div>
         <div className="flex items-center">
           <span className="text-xs text-gray-500 mr-2">
-            {formatTimeAgo(new Date(reply.createdAt))}
+            {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
           </span>
           {isSignedIn && reply.userId === user?.id && (
             <button
@@ -198,7 +198,7 @@ function DiscussionReplyComponent({
       )}
 
       {/* Nested replies */}
-      {reply.replies && reply.replies.length > 0 && (
+      {reply.replies && Array.isArray(reply.replies) && reply.replies.length > 0 && (
         <div className="ml-4 mt-3 space-y-3">
           {reply.replies.map((nestedReply: Comment) => (
             <DiscussionReplyComponent
@@ -245,17 +245,21 @@ export default function DiscussionsPage() {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
 
   // Sort comments based on filter
-  const sortedComments = [...comments].sort((a, b) => {
-    if (commentFilter === 'popular') {
-      const aUpvotes = commentVotes[a.id]?.upvotes || 0;
-      const bUpvotes = commentVotes[b.id]?.upvotes || 0;
-      return bUpvotes - aUpvotes; // Most upvoted first
-    } else if (commentFilter === 'recent') {
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(); // Most recent first
-    } else {
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(); // Oldest first
-    }
-  });
+        const sortedComments = Array.isArray(comments) ? [...comments].sort((a, b) => {
+          if (commentFilter === 'popular') {
+            const aUpvotes = commentVotes[a.id]?.upvotes || 0;
+            const bUpvotes = commentVotes[b.id]?.upvotes || 0;
+            return bUpvotes - aUpvotes; // Most upvoted first
+          } else if (commentFilter === 'recent') {
+            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return dateB - dateA; // Most recent first
+          } else {
+            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return dateA - dateB; // Oldest first
+          }
+        }) : [];
 
   const [replyContent, setReplyContent] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
@@ -289,15 +293,19 @@ export default function DiscussionsPage() {
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
   // Sort articles based on filter
-  const sortedArticles = userDiscussions ? [...userDiscussions].sort((a, b) => {
+  const sortedArticles = userDiscussions && Array.isArray(userDiscussions) ? [...userDiscussions].sort((a, b) => {
     if (articleFilter === 'popular') {
       const aUpvotes = commentVotes[a.topComment?.id]?.upvotes || a.topComment?.upvotes || 0;
       const bUpvotes = commentVotes[b.topComment?.id]?.upvotes || b.topComment?.upvotes || 0;
       return bUpvotes - aUpvotes; // Most upvoted first
     } else if (articleFilter === 'recent') {
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(); // Most recent first
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateB - dateA; // Most recent first
     } else {
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(); // Oldest first
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateA - dateB; // Oldest first
     }
   }) : [];
   const [activeTab, setActiveTab] = useState<'articles' | 'users'>('articles');
@@ -308,6 +316,7 @@ export default function DiscussionsPage() {
       fetchPost();
       fetchComments();
     } else if (articleId) {
+      // Try to fetch article details first
       fetchArticleDetails();
       fetchArticleComments();
     }
@@ -329,7 +338,7 @@ export default function DiscussionsPage() {
 
   const fetchPost = async () => {
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/posts/${postId}`);
+      const res = await fetch(`/api/posts/${postId}`);
       if (!res.ok) throw new Error('Failed to fetch post');
       const data = await res.json();
       setPost(data);
@@ -340,11 +349,20 @@ export default function DiscussionsPage() {
 
   const fetchArticleDetails = async () => {
     setLoading(true);
+    setError(''); // Clear any previous errors
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/posts/${articleId}`);
+      const res = await fetch(`/api/posts/${articleId}`);
       if (res.ok) {
         const data = await res.json();
         console.log('Article data fetched:', data); // Debug logging
+        
+        // Check if this is the "Article Not Found" response
+        if (data.title === 'Article Not Found' || data.content === 'This article could not be loaded.') {
+          console.log('Article not found, treating as standalone discussion');
+          setError('Article not found - this is a standalone discussion topic');
+          return;
+        }
+        
         setArticle({
           id: data.id,
           title: data.title,
@@ -371,20 +389,23 @@ export default function DiscussionsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${articleId}`);
+      const res = await fetch(`/api/comments/post/${articleId}`);
       if (!res.ok) throw new Error('Failed to fetch comments');
       const data = await res.json();
       
+      // Handle the new Supabase API response format
+      const commentsArray = Array.isArray(data) ? data : (data.comments || []);
+      
       // Fetch vote counts for each comment and reply in parallel
-      const allCommentIds = [...data.map((c: Comment) => c.id)];
-      data.forEach((comment: Comment) => {
+      const allCommentIds = [...commentsArray.map((c: Comment) => c.id)];
+      commentsArray.forEach((comment: Comment) => {
         if (comment.replies) {
           allCommentIds.push(...comment.replies.map((r: Comment) => r.id));
         }
       });
 
       const votesPromises = allCommentIds.map(async (commentId: string) => {
-        const resp = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${commentId}/votes`);
+        const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
           const v = await resp.json();
           return { commentId, votes: v };
@@ -398,7 +419,7 @@ export default function DiscussionsPage() {
         return acc;
       }, {} as Record<string, { upvotes: number; downvotes: number }>);
 
-      setComments(data);
+      setComments(commentsArray);
       setCommentVotes(votesObj);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch comments');
@@ -428,17 +449,21 @@ export default function DiscussionsPage() {
       console.log('Response ok:', res.ok);
       
       if (res.ok) {
-        const data = await res.json();
+        const response = await res.json();
+        const data = response.discussions || response || [];
         console.log('Fetched user discussions:', data);
         console.log('Setting userDiscussions to:', data);
         console.log('Data type:', typeof data, 'Array?', Array.isArray(data));
         
+        // Ensure data is an array before processing
+        const discussionsArray = Array.isArray(data) ? data : [];
+        
         // Fetch vote counts for top comments
         const discussionsWithVotes = await Promise.all(
-          data.map(async (discussion: any) => {
+          discussionsArray.map(async (discussion: any) => {
             if (discussion.topComment) {
               try {
-                const voteRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${discussion.topComment.id}/votes`);
+                const voteRes = await fetch(`/api/comments/${discussion.topComment.id}/votes`);
                 if (voteRes.ok) {
                   const votes = await voteRes.json();
                   // Update comment votes state for real-time updates
@@ -490,7 +515,7 @@ export default function DiscussionsPage() {
     setIsDeleting(true);
     try {
       const token = await getToken();
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/discussions/${confirmationModal.id}`, {
+      const res = await fetch(`/api/discussions/${confirmationModal.id}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -514,20 +539,23 @@ export default function DiscussionsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${postId}`);
+      const res = await fetch(`/api/comments/post/${postId}`);
       if (!res.ok) throw new Error('Failed to fetch comments');
       const data = await res.json();
       
+      // Handle the new Supabase API response format
+      const commentsArray = Array.isArray(data) ? data : (data.comments || []);
+      
       // Fetch vote counts for each comment and reply in parallel
-      const allCommentIds = [...data.map((c: Comment) => c.id)];
-      data.forEach((comment: Comment) => {
+      const allCommentIds = [...commentsArray.map((c: Comment) => c.id)];
+      commentsArray.forEach((comment: Comment) => {
         if (comment.replies) {
           allCommentIds.push(...comment.replies.map((r: Comment) => r.id));
         }
       });
 
       const votesPromises = allCommentIds.map(async (commentId: string) => {
-        const resp = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${commentId}/votes`);
+        const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
           const v = await resp.json();
           return { commentId, votes: v };
@@ -542,7 +570,7 @@ export default function DiscussionsPage() {
       }, {} as Record<string, { upvotes: number; downvotes: number }>);
 
       // Update state in a single batch
-      setComments(data);
+      setComments(commentsArray);
       setCommentVotes(votesObj);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch comments');
@@ -581,7 +609,7 @@ export default function DiscussionsPage() {
     
     try {
       const token = await getToken();
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${targetId}`, {
+      const res = await fetch(`/api/comments/post/${targetId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -595,12 +623,12 @@ export default function DiscussionsPage() {
       const newComment = await res.json();
       
       // Update the optimistic comment with the real one
-      setComments(prev => prev.map(c => 
+      setComments(prev => Array.isArray(prev) ? prev.map(c => 
         c.id === optimisticComment.id ? newComment : c
-      ));
+      ) : []);
       
       // Fetch only the new comment's votes
-      const voteRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${newComment.id}/votes`);
+      const voteRes = await fetch(`/api/comments/${newComment.id}/votes`);
       if (voteRes.ok) {
         const votes = await voteRes.json();
         setCommentVotes(prev => ({
@@ -637,17 +665,33 @@ export default function DiscussionsPage() {
 
   const handleSubmitReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyContent.trim() || !isSignedIn || !replyingTo) return;
+    if (!replyContent.trim() || !replyingTo) return;
 
     setIsSubmittingReply(true);
     try {
-      const token = await getToken();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/reply/${replyingTo}`, {
+      // Get token only if user is signed in
+      let token = null;
+      if (isSignedIn) {
+        try {
+          token = await getToken();
+        } catch (tokenError) {
+          console.warn('Failed to get token:', tokenError);
+          // Continue without token for anonymous users
+        }
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add authorization header only if we have a token
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({
           content: replyContent,
         }),
@@ -663,11 +707,13 @@ export default function DiscussionsPage() {
         }
         toast.success('Reply posted!');
       } else {
-        throw new Error('Failed to post reply');
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        throw new Error(errorData.error || 'Failed to post reply');
       }
     } catch (err: any) {
+      console.error('Error posting reply:', err);
       setError(err.message || 'Failed to post reply');
-      toast.error('Failed to post reply');
+      toast.error(err.message || 'Failed to post reply');
     } finally {
       setIsSubmittingReply(false);
     }
@@ -694,7 +740,7 @@ export default function DiscussionsPage() {
 
     setIsSubmittingReport(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/report/submit`, {
+      const response = await fetch(`/api/report/submit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -727,7 +773,7 @@ export default function DiscussionsPage() {
     setIsDeleting(true);
     try {
       const token = await getToken();
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${confirmationModal.id}`, {
+      const res = await fetch(`/api/comments/${confirmationModal.id}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -962,7 +1008,7 @@ export default function DiscussionsPage() {
                     </div>
                   </div>
                     <p className="text-sm text-gray-500 mb-2">
-                      {formatTimeAgo(new Date(discussion.createdAt))} • {discussion.commentCount} comments
+                      {formatTimeAgo(discussion.createdAt ? new Date(discussion.createdAt) : new Date())} • {discussion.commentCount} comments
                     </p>
                     <p className="text-gray-700 mb-3">{discussion.description}</p>
                     
@@ -975,7 +1021,7 @@ export default function DiscussionsPage() {
                           </span>
                           {renderPoliticalAffiliation(discussion.topComment.user?.politicalAffiliation)}
                           <span className="text-xs text-gray-500 ml-2">
-                            {formatTimeAgo(new Date(discussion.topComment.createdAt))}
+                            {formatTimeAgo(discussion.topComment.createdAt ? new Date(discussion.topComment.createdAt) : new Date())}
                           </span>
                           <div className="ml-auto flex items-center gap-1 text-xs text-gray-500">
                             <span>↑ {commentVotes[discussion.topComment.id]?.upvotes || discussion.topComment.upvotes || 0}</span>
@@ -1088,7 +1134,7 @@ export default function DiscussionsPage() {
                   <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-medium">
                     Discussion Post
                   </span>
-                  <span>{formatTimeAgo(new Date(post.createdAt))}</span>
+                  <span>{formatTimeAgo(post.createdAt ? new Date(post.createdAt) : new Date())}</span>
                 </div>
               </div>
               
@@ -1107,7 +1153,7 @@ export default function DiscussionsPage() {
                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
                     {article.source}
                   </span>
-                  <span>{formatTimeAgo(article.publishedAt)}</span>
+                  <span>{formatTimeAgo(article.publishedAt ? new Date(article.publishedAt) : new Date())}</span>
                 </div>
               </div>
               
@@ -1132,6 +1178,27 @@ export default function DiscussionsPage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                   </svg>
                 </a>
+              </div>
+            </div>
+          </div>
+        )}
+        {articleId && !article && !loading && error && (
+          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
+            <div className="space-y-4">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">Discussion Topic</h2>
+                <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
+                  <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs font-medium">
+                    Discussion
+                  </span>
+                  <span>Join the conversation below</span>
+                </div>
+              </div>
+              
+              <div className="prose max-w-none">
+                <p className="text-gray-700 leading-relaxed">
+                  This is a discussion topic. The original article may no longer be available, but you can still share your thoughts and engage with the community in the comments below.
+                </p>
               </div>
             </div>
           </div>
@@ -1173,7 +1240,7 @@ export default function DiscussionsPage() {
                 </span>
                 {renderPoliticalAffiliation(comment.user?.politicalAffiliation)}
                 <span className="text-xs text-gray-500 ml-2">
-                  {formatTimeAgo(new Date(comment.createdAt))}
+                  {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
                 {isSignedIn && comment.userId === user?.id && (
                   <button
@@ -1215,7 +1282,7 @@ export default function DiscussionsPage() {
               </div>
 
               {/* Replies */}
-              {comment.replies && comment.replies.length > 0 && (
+              {comment.replies && Array.isArray(comment.replies) && comment.replies.length > 0 && (
                 <div className="ml-4 mt-3 space-y-3">
                   {comment.replies.map((reply: Comment) => (
                     <DiscussionReplyComponent
@@ -1478,7 +1545,7 @@ function UserDiscussionsTab({
   const { user } = useUser();
 
   // Filter questions based on search term
-  const filteredQuestions = userQuestions.filter(question => {
+  const filteredQuestions = Array.isArray(userQuestions) ? userQuestions.filter(question => {
     if (!searchTerm.trim()) return true;
     const searchLower = searchTerm.toLowerCase();
     return (
@@ -1486,7 +1553,7 @@ function UserDiscussionsTab({
       question.content.toLowerCase().includes(searchLower) ||
       question.user?.username?.toLowerCase().includes(searchLower)
     );
-  });
+  }) : [];
 
 
   useEffect(() => {
@@ -1729,17 +1796,21 @@ function UserQuestionCard({
   const { user } = useUser();
 
   // Sort answers based on filter
-  const sortedAnswers = [...answers].sort((a, b) => {
+  const sortedAnswers = Array.isArray(answers) ? [...answers].sort((a, b) => {
     if (answerFilter === 'popular') {
       const aUpvotes = a.upvotes || 0;
       const bUpvotes = b.upvotes || 0;
       return bUpvotes - aUpvotes; // Most upvoted first
     } else if (answerFilter === 'recent') {
-      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(); // Most recent first
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateB - dateA; // Most recent first
     } else {
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(); // Oldest first
+      const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return dateA - dateB; // Oldest first
     }
-  });
+  }) : [];
 
   useEffect(() => {
     if (showAnswers) {
@@ -1934,7 +2005,7 @@ function UserQuestionCard({
           <p className="text-sm text-gray-500 mb-3">
             Asked by {question.user?.username || 'Anonymous'}
             {renderPoliticalAffiliation(question.user?.politicalAffiliation)}
-            <span className="ml-2">• {formatTimeAgo(new Date(question.createdAt))}</span>
+            <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -2042,7 +2113,7 @@ function UserQuestionCard({
                     </span>
                     {renderPoliticalAffiliation(answer.user?.politicalAffiliation)}
                     <span className="text-xs text-gray-500 ml-2">
-                      {formatTimeAgo(new Date(answer.createdAt))}
+                      {formatTimeAgo(answer.createdAt ? new Date(answer.createdAt) : new Date())}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -2117,7 +2188,7 @@ function UserQuestionCard({
                 )}
 
                 {/* Nested Replies */}
-                {nestedReplies[answer.id] && nestedReplies[answer.id].length > 0 && (
+                {nestedReplies[answer.id] && Array.isArray(nestedReplies[answer.id]) && nestedReplies[answer.id].length > 0 && (
                   <div className="mt-3 ml-4 space-y-2">
                     {nestedReplies[answer.id].map((reply, index) => (
                       <div key={reply.id || index} className="bg-white rounded p-3 border border-gray-100">
@@ -2128,7 +2199,7 @@ function UserQuestionCard({
                             </span>
                             {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
                             <span className="text-xs text-gray-500 ml-2">
-                              {formatTimeAgo(new Date(reply.createdAt))}
+                              {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
                             </span>
                           </div>
                         </div>

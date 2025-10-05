@@ -1,0 +1,67 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { voteStorage } from '@/lib/vote-storage';
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { articleId: string } }
+) {
+  try {
+    const { articleId } = params;
+    
+    // Get vote counts from shared storage
+    const articleVotes = await voteStorage.get(articleId);
+    
+    const voteCounts = {
+      upvotes: articleVotes.upvotes,
+      downvotes: articleVotes.downvotes,
+      totalVotes: articleVotes.upvotes + articleVotes.downvotes,
+      userVote: null, // null, 'upvote', or 'downvote'
+      lastUpdated: new Date(),
+      votePercentage: articleVotes.upvotes + articleVotes.downvotes > 0 
+        ? Math.round((articleVotes.upvotes / (articleVotes.upvotes + articleVotes.downvotes)) * 100) 
+        : 0
+    };
+    
+    return NextResponse.json({ success: true, ...voteCounts });
+  } catch (error) {
+    console.error('Error fetching vote counts for article:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: { articleId: string } }
+) {
+  try {
+    const { articleId } = params;
+    const body = await request.json();
+    const voteType = body.voteType || body.vote || body.value === 1 ? 'upvote' : body.value === -1 ? 'downvote' : null;
+    
+    if (!voteType) {
+      return NextResponse.json({ error: 'Invalid vote type' }, { status: 400 });
+    }
+    
+    console.log(`Received vote for article ${articleId}: ${voteType}`);
+    
+    // Use shared vote storage
+    const userId = 'anonymous-user';
+    const updatedVotes = await voteStorage.vote(articleId, userId, voteType);
+    
+    const voteCounts = {
+      upvotes: updatedVotes.upvotes,
+      downvotes: updatedVotes.downvotes,
+      totalVotes: updatedVotes.upvotes + updatedVotes.downvotes,
+      userVote: voteType,
+      lastUpdated: new Date(),
+      votePercentage: updatedVotes.upvotes + updatedVotes.downvotes > 0 
+        ? Math.round((updatedVotes.upvotes / (updatedVotes.upvotes + updatedVotes.downvotes)) * 100) 
+        : 0
+    };
+    
+    return NextResponse.json({ success: true, ...voteCounts });
+  } catch (error) {
+    console.error('Error processing article vote:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

@@ -88,20 +88,26 @@ export default function Home() {
     try {
       const response = await fetch('/api/vote/top3');
       if (response.ok) {
-        const data = await response.json();
-        // Transform the data to match the expected format
-        const transformedData = {
-          articles: data.articles.map((article: any) => ({
-            id: article.id,
-            title: article.title,
-            votes: article.upvotes || 0,
-            url: article.url || '#',
-            source: article.source || 'Unknown',
-            voters: [] // We don't have voter info from top3 endpoint
-          })),
-          totalVoters: data.articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
-        };
-        setLivePollData(transformedData);
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          const data = await response.json();
+          // Transform the data to match the expected format
+          const articles = data.articles || [];
+          const transformedData = {
+            articles: articles.map((article: any) => ({
+              id: article.id,
+              title: article.title,
+              votes: article.upvotes || 0,
+              url: article.url || '#',
+              source: article.source || 'Unknown',
+              voters: [] // We don't have voter info from top3 endpoint
+            })),
+            totalVoters: articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
+          };
+          setLivePollData(transformedData);
+        } else {
+          console.error('fetchLivePollData: Expected JSON but received non-JSON response');
+        }
       }
     } catch (error) {
       console.error('Error fetching live poll data:', error);
@@ -116,14 +122,34 @@ export default function Home() {
     fetchPlatformStats();
     // Fetch approval rating
     fetchApprovalRating();
+    // Fetch user's approval vote
+    fetchUserApprovalVote();
     
     setNewsLoading(true);
     setNewsError(null);
-    fetch('/api/news')
-      .then((res) => res.json())
+    fetch('/api/news-cache/cached')
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+        const contentType = res.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          return res.json();
+        } else {
+          const textContent = await res.text();
+          console.error('Expected JSON but received:', textContent);
+          throw new Error('Server returned non-JSON response');
+        }
+      })
       .then(async (data) => {
-        const sorted = (data.articles || []).sort(
-          (a: Article, b: Article) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+        // Handle the new API response format
+        const articles = data.data?.articles || data.articles || [];
+        const sorted = articles.sort(
+          (a: Article, b: Article) => {
+            const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+            const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+            return dateB - dateA;
+          }
         );
         setNewsArticles(sorted);
         setLatestNews(sorted.slice(0, 2)); // Show the 2 most recent
@@ -143,8 +169,9 @@ export default function Home() {
           if (livePollResponse.ok) {
             const livePollDataResult = await livePollResponse.json();
             // Transform the data to match the expected format
+            const articles = livePollDataResult.articles || [];
             const transformedData = {
-              articles: livePollDataResult.articles.map((article: any) => ({
+              articles: articles.map((article: any) => ({
                 id: article.id,
                 title: article.title,
                 votes: article.upvotes || 0,
@@ -152,7 +179,7 @@ export default function Home() {
                 source: article.source || 'Unknown',
                 voters: [] // We don't have voter info from top3 endpoint
               })),
-              totalVoters: livePollDataResult.articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
+              totalVoters: articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
             };
             setLivePollData(transformedData);
           }
@@ -173,7 +200,7 @@ export default function Home() {
       const response = await fetch('/api/vote/approval-rating');
       if (response.ok) {
         const data = await response.json();
-        setApprovalRating(data);
+        setApprovalRating(data.data);
       } else {
         // Fallback: calculate from all articles' votes
         const allVotes = { approve: 0, disapprove: 0 };
@@ -182,9 +209,16 @@ export default function Home() {
             try {
               const voteResponse = await fetch(`/api/vote/${article.id}`);
               if (voteResponse.ok) {
-                const voteData = await voteResponse.json();
-                allVotes.approve += voteData.upvotes || 0;
-                allVotes.disapprove += voteData.downvotes || 0;
+                const contentType = voteResponse.headers.get('content-type');
+                if (contentType && contentType.includes('application/json')) {
+                  const voteData = await voteResponse.json();
+                  allVotes.approve += voteData.upvotes || 0;
+                  allVotes.disapprove += voteData.downvotes || 0;
+                } else {
+                  console.error('Non-JSON response for article vote:', article.id);
+                }
+              } else {
+                console.error('Failed to fetch votes for article:', article.id, voteResponse.status);
               }
             } catch (error) {
               console.error('Error fetching votes for article:', article.id, error);
@@ -205,11 +239,22 @@ export default function Home() {
 
   // Fetch user's current approval vote
   const fetchUserApprovalVote = async () => {
-    if (!isSignedIn) return;
-    
     try {
       const token = await session?.getToken();
-      const response = await fetch('/api/vote/user-approval-vote', {
+      
+      // Generate a consistent anonymous user ID if not signed in
+      let userId = 'anonymous-user';
+      if (!isSignedIn && typeof window !== 'undefined') {
+        // Try to get or create a consistent anonymous user ID
+        let anonymousId = localStorage.getItem('politix_anonymous_id');
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          localStorage.setItem('politix_anonymous_id', anonymousId);
+        }
+        userId = anonymousId;
+      }
+      
+      const response = await fetch(`/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -217,7 +262,15 @@ export default function Home() {
       
       if (response.ok) {
         const data = await response.json();
-        setUserApprovalVote(data.vote);
+        const vote = data.data?.vote;
+        // Convert string vote to numeric value for button highlighting
+        if (vote === 'approve') {
+          setUserApprovalVote(1);
+        } else if (vote === 'disapprove') {
+          setUserApprovalVote(-1);
+        } else {
+          setUserApprovalVote(null);
+        }
       }
     } catch (error) {
       console.error('Error fetching user approval vote:', error);
@@ -438,11 +491,11 @@ export default function Home() {
     return () => clearInterval(interval);
   }, [newsArticles]);
 
-  // Refresh community metrics more frequently for real-time feel
+  // Refresh community metrics every 30 minutes
   useEffect(() => {
     const interval = setInterval(() => {
       fetchPlatformStats();
-    }, 10000); // Refresh every 10 seconds for real-time stats
+    }, 30 * 60 * 1000); // Refresh every 30 minutes
 
     return () => clearInterval(interval);
   }, []);
@@ -478,11 +531,11 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  // Refresh top 3 articles every 1 minute (for testing)
+  // Refresh top 3 articles every 30 minutes (matching cache duration)
   useEffect(() => {
     const interval = setInterval(() => {
       getTop3Articles();
-    }, 60 * 1000); // 1 minute for testing
+    }, 30 * 60 * 1000); // 30 minutes to match cache duration
 
     return () => clearInterval(interval);
   }, []);
@@ -531,24 +584,35 @@ export default function Home() {
 
   // Handle approval rating vote
   const handleApprovalVote = async (value: number) => {
-    if (!isSignedIn) {
-      toast.error('Please sign in to vote');
-      return;
-    }
-
     // Update UI immediately to prevent brief appearance of unselected state
     setUserApprovalVote(value);
     setApprovalVoting(true);
     
     try {
       const token = await session?.getToken();
+      
+      // Generate a consistent anonymous user ID if not signed in
+      let userId = 'anonymous-user';
+      if (!isSignedIn && typeof window !== 'undefined') {
+        // Try to get or create a consistent anonymous user ID
+        let anonymousId = localStorage.getItem('politix_anonymous_id');
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          localStorage.setItem('politix_anonymous_id', anonymousId);
+        }
+        userId = anonymousId;
+      }
+      
       const response = await fetch('/api/vote/approval-rating', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ value }),
+        body: JSON.stringify({ 
+          vote: value === 1 ? 'approve' : 'disapprove',
+          userId: userId
+        }),
       });
 
       if (!response.ok) {
@@ -556,7 +620,7 @@ export default function Home() {
       }
 
       const data = await response.json();
-      setApprovalRating(data);
+      setApprovalRating(data.data);
       toast.success('Approval vote recorded!');
     } catch (error) {
       console.error('Error voting on approval:', error);
@@ -755,7 +819,7 @@ export default function Home() {
               <div className="absolute bottom-0 left-0 w-16 h-16 bg-accent/10 rounded-full translate-y-8 -translate-x-8"></div>
               
               <div className="relative z-10">
-                <h2 className="text-2xl font-semibold mb-4 text-center">Live Approval Rating</h2>
+                <h2 className="text-2xl font-semibold mb-4 text-center">Community Approval Rating</h2>
                 {approvalLoading ? (
                   <div className="text-center py-8">
                     <div className="text-muted-foreground">Loading approval data...</div>
@@ -777,8 +841,8 @@ export default function Home() {
                         ></div>
                       </div>
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>{approvalRating.approve.toLocaleString()} votes</span>
-                        <span>{approvalRating.disapprove.toLocaleString()} votes</span>
+                        <span>{(approvalRating.approve || 0).toLocaleString()} votes</span>
+                        <span>{(approvalRating.disapprove || 0).toLocaleString()} votes</span>
                       </div>
                       <div className="text-xs text-muted-foreground text-center mb-4">
                         Based on Politix users • Updated just now
@@ -855,7 +919,7 @@ export default function Home() {
                     <div className="border-b pb-4" key={article.title}>
                       <h3 className="font-medium mb-2">{article.title}</h3>
                       <p className="text-sm text-muted-foreground mb-2">
-                        {format(new Date(article.publishedAt), "MMMM do, yyyy, h:mm a")}
+                        {article.publishedAt ? format(new Date(article.publishedAt), "MMMM do, yyyy, h:mm a") : 'Date not available'}
                       </p>
                       <a 
                         href={article.url} 
@@ -920,7 +984,7 @@ export default function Home() {
                         </div>
                         <div className="text-right">
                           <div className="text-2xl font-bold text-primary tabular-nums">
-                            {platformStats.activeUsers.toLocaleString()}
+                            {(platformStats.activeUsers || 0).toLocaleString()}
                           </div>
                           <div className="text-xs text-green-600 font-medium">Users</div>
                         </div>
@@ -941,7 +1005,7 @@ export default function Home() {
                         </div>
                         <div className="text-right">
                           <div className="text-2xl font-bold text-secondary-foreground tabular-nums">
-                            {platformStats.totalComments.toLocaleString()}
+                            {(platformStats.totalComments || 0).toLocaleString()}
                           </div>
                           <div className="text-xs text-purple-600 font-medium">Posts</div>
                         </div>

@@ -728,26 +728,26 @@ export default function SettingsPage() {
                       <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-4">
                           <div className="text-center">
-                            <div className="text-2xl font-bold text-primary">{platformStats.activeUsers.toLocaleString()}</div>
+                            <div className="text-2xl font-bold text-primary">{(platformStats.activeUsers || 0).toLocaleString()}</div>
                             <div className="text-sm text-muted-foreground">Active Users</div>
                           </div>
                           <div className="text-center">
-                            <div className="text-2xl font-bold text-primary">{platformStats.totalDiscussions.toLocaleString()}</div>
+                            <div className="text-2xl font-bold text-primary">{(platformStats.totalDiscussions || 0).toLocaleString()}</div>
                             <div className="text-sm text-muted-foreground">Discussions</div>
                           </div>
                           <div className="text-center">
-                            <div className="text-2xl font-bold text-primary">{platformStats.totalComments.toLocaleString()}</div>
+                            <div className="text-2xl font-bold text-primary">{(platformStats.totalComments || 0).toLocaleString()}</div>
                             <div className="text-sm text-muted-foreground">Comments</div>
                           </div>
                           <div className="text-center">
-                            <div className="text-2xl font-bold text-primary">{platformStats.totalVotes.toLocaleString()}</div>
+                            <div className="text-2xl font-bold text-primary">{(platformStats.totalVotes || 0).toLocaleString()}</div>
                             <div className="text-sm text-muted-foreground">Votes Cast</div>
                           </div>
                         </div>
                         
                         {platformStats.totalDebates > 0 && (
                           <div className="text-center pt-2 border-t">
-                            <div className="text-lg font-bold text-primary">{platformStats.totalDebates.toLocaleString()}</div>
+                            <div className="text-lg font-bold text-primary">{(platformStats.totalDebates || 0).toLocaleString()}</div>
                             <div className="text-sm text-muted-foreground">Live Debates</div>
                           </div>
                         )}

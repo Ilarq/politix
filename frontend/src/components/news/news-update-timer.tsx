@@ -31,7 +31,11 @@ export const NewsUpdateTimer: React.FC = () => {
   };
 
   const formatTimeAgo = (dateString: string): string => {
+    if (!dateString) return 'Unknown date';
+    
     const date = new Date(dateString);
+    if (isNaN(date.getTime())) return 'Unknown date';
+    
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
     const diffMinutes = Math.floor(diffMs / (1000 * 60));
@@ -50,7 +54,11 @@ export const NewsUpdateTimer: React.FC = () => {
   };
 
   const formatTimeUntil = (dateString: string): string => {
+    if (!dateString) return 'Unknown date';
+    
     const targetDate = new Date(dateString);
+    if (isNaN(targetDate.getTime())) return 'Unknown date';
+    
     const now = new Date();
     const diffMs = targetDate.getTime() - now.getTime();
     

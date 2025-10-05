@@ -43,7 +43,7 @@ export default function StocksPage() {
     
     try {
       // Build URL with stock performance parameters
-      const url = new URL(`http://localhost:3001/api/stocks/${symbol}/news`);
+      const url = new URL(`/api/stocks/${symbol}/news`, window.location.origin);
       if (change !== undefined) {
         url.searchParams.append('change', change.toString());
       }
@@ -88,7 +88,7 @@ export default function StocksPage() {
   useEffect(() => {
     const fetchStocks = async () => {
       try {
-        const response = await fetch('http://localhost:3001/api/stocks');
+        const response = await fetch('/api/stocks');
         if (!response.ok) throw new Error('Failed to fetch stocks');
         const data = await response.json();
         setStocks(data);

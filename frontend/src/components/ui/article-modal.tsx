@@ -205,7 +205,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
     setCommentVoting(true);
     try {
       const token = await getToken();
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${commentId}/vote`, {
+      const response = await fetch(`/api/comments/${commentId}/vote`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -235,7 +235,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
   const fetchComments = async () => {
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${article.id}`);
+      const response = await fetch(`/api/comments/post/${article.id}`);
       if (response.ok) {
         const data = await response.json();
         setComments(data || []);
@@ -253,7 +253,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
     setSubmitting(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments`, {
+      const response = await fetch(`/api/comments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -291,7 +291,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
     setIsSubmittingReply(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/reply/${replyingTo}`, {
+      const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

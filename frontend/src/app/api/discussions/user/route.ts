@@ -1,44 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+// In-memory storage for user discussions
+let userDiscussions: any[] = [];
+
 export async function GET(request: NextRequest) {
   try {
-    const backendUrl = process.env.BACKEND_URL || 'http://localhost:3001';
-    const authHeader = request.headers.get('authorization');
-    
-    console.log('API proxy - authHeader:', authHeader ? 'present' : 'missing');
-    
-    const response = await fetch(`${backendUrl}/api/discussions/user`, {
-      method: 'GET',
-      headers: {
-        'Authorization': authHeader || '',
-        'Content-Type': 'application/json'
-      }
+    // In a real app, you would fetch user discussions from the database
+    // For now, we'll return empty array wrapped in an object for consistency
+    return NextResponse.json({
+      success: true,
+      discussions: userDiscussions
     });
-
-    if (!response.ok) {
-      let errorData;
-      try {
-        errorData = await response.json();
-      } catch {
-        errorData = { error: 'Failed to fetch discussions from backend' };
-      }
-      return NextResponse.json({ error: errorData.error || 'Failed to fetch discussions from backend' }, { status: response.status });
-    }
-
-    let data;
-    try {
-      const responseText = await response.text();
-      console.log('Backend response text:', responseText);
-      data = JSON.parse(responseText);
-    } catch (error) {
-      console.error('Error parsing JSON response:', error);
-      return NextResponse.json({ error: 'Invalid response from backend' }, { status: 500 });
-    }
-    
-    console.log('API proxy returning data:', data);
-    return NextResponse.json(data);
   } catch (error) {
-    console.error('Error in API proxy for discussions:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    console.error('Error fetching user discussions:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { title, content } = body;
+    
+    if (!title || !content) {
+      return NextResponse.json({ 
+        error: 'Title and content are required' 
+      }, { status: 400 });
+    }
+
+    // Create new user discussion
+    const newDiscussion = {
+      id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      title,
+      content,
+      author: 'Anonymous User',
+      createdAt: new Date().toISOString(),
+      upvotes: 0,
+      downvotes: 0,
+      commentCount: 0,
+      topComment: null
+    };
+
+    // Store the discussion
+    userDiscussions.push(newDiscussion);
+
+    return NextResponse.json({ 
+      success: true, 
+      discussion: newDiscussion 
+    });
+  } catch (error) {
+    console.error('Error creating user discussion:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

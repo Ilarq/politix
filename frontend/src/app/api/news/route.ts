@@ -1,49 +1,87 @@
 import { NextResponse } from 'next/server';
+import { articleStorage } from '@/lib/article-storage';
 
 export async function GET() {
   try {
-    // Return mock news data
-    const mockNews = {
-      success: true,
-      articles: [
-        {
-          id: '1',
-          title: 'Breaking: Major Political Development in Washington',
-          description: 'Significant political developments are shaping policy discussions across the nation as lawmakers debate key legislation...',
-          source: { name: 'Political News Network' },
-          url: 'https://example.com/news/1',
-          publishedAt: new Date().toISOString(),
-          category: 'politics'
-        },
-        {
-          id: '2',
-          title: 'Economic Policy Update: New Measures Announced',
-          description: 'Economic officials announce new measures aimed at addressing current market conditions and supporting growth...',
-          source: { name: 'Economic Times' },
-          url: 'https://example.com/news/2',
-          publishedAt: new Date(Date.now() - 3600000).toISOString(),
-          category: 'economics'
-        },
-        {
-          id: '3',
-          title: 'International Relations: Diplomatic Progress',
-          description: 'Diplomatic developments on the global stage show promising signs of international cooperation...',
-          source: { name: 'Global News' },
-          url: 'https://example.com/news/3',
-          publishedAt: new Date(Date.now() - 7200000).toISOString(),
-          category: 'international'
-        }
-      ],
-      total: 3,
-      hasMore: false
-    };
+    const newsApiKey = process.env.NEWS_API_KEY;
     
-    return NextResponse.json(mockNews);
+    if (!newsApiKey) {
+      console.warn('NEWS_API_KEY not configured');
+      return NextResponse.json({
+        status: 'error',
+        totalResults: 0,
+        articles: [],
+        error: 'News API key not configured'
+      });
+    }
+
+    // Fetch real news from NewsAPI.org
+    const params = new URLSearchParams({
+      q: 'president OR politics OR government OR congress OR senate OR election OR policy',
+      language: 'en',
+      sortBy: 'publishedAt',
+      pageSize: '50',
+    });
+    
+    const response = await fetch(`https://newsapi.org/v2/everything?${params.toString()}`, {
+      method: 'GET',
+      headers: {
+        'X-API-Key': newsApiKey,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`NewsAPI error: ${response.status} ${response.statusText}`);
+    }
+
+    const newsData = await response.json();
+
+    // Transform the data to match our frontend format
+    const transformedArticles = newsData.articles
+      .filter((article: any) => article.title && article.url && article.publishedAt)
+      .map((article: any, index: number) => {
+        // Create a consistent ID based on article content (same as posts API)
+        const articleHash = Buffer.from(article.title + article.url).toString('base64').substring(0, 16).replace(/[^a-zA-Z0-9]/g, '');
+        const articleId = `news-${articleHash}-${index}`;
+        const transformedArticle = {
+          id: articleId,
+          title: article.title,
+          description: article.description || 'No description available',
+          source: { name: article.source.name },
+          url: article.url,
+          publishedAt: article.publishedAt,
+          category: 'politics',
+          imageUrl: article.urlToImage,
+          // Store additional data for posts API
+          content: article.description || article.title,
+          newsSource: article.source.name,
+          newsUrl: article.url,
+          createdAt: article.publishedAt
+        };
+        
+        // Store in articles cache for posts API
+        articleStorage.set(articleId, transformedArticle);
+        console.log(`Cached article ${articleId}:`, transformedArticle.title);
+        
+        return transformedArticle;
+      });
+
+    return NextResponse.json({
+      status: 'ok',
+      totalResults: transformedArticles.length,
+      articles: transformedArticles,
+      source: 'NewsAPI.org'
+    });
+
   } catch (error) {
-    console.error('Error in news API route:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch news' },
-      { status: 500 }
-    );
+    console.error('Error fetching news:', error);
+    
+    // Return error if real API fails
+    return NextResponse.json({
+      status: 'error',
+      totalResults: 0,
+      articles: [],
+      error: 'Failed to fetch news'
+    });
   }
 }

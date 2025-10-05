@@ -1,15 +1,20 @@
-// Temporarily disabled for initial deployment
-// import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
+// Temporarily disabled for Vercel deployment
+// import { authMiddleware } from '@clerk/nextjs';
 
-// const isPublicRoute = createRouteMatcher([
-//   '/',
-//   '/sign-in(.*)',
-//   '/sign-up(.*)',
-//   '/api/webhooks(.*)'
-// ]);
-
-// export default clerkMiddleware((auth, req) => {
-//   if (!isPublicRoute(req)) auth().protect();
+// export default authMiddleware({
+//   publicRoutes: [
+//     '/',
+//     '/sign-in(.*)',
+//     '/sign-up(.*)',
+//     '/api/webhooks(.*)',
+//     '/api/news-cache(.*)',
+//     '/api/community(.*)',
+//     '/api/discussions(.*)',
+//     '/api/vote(.*)',
+//     '/api/users(.*)',
+//     '/api/stats(.*)',
+//     '/api/debate(.*)'
+//   ]
 // });
 
 // export const config = {

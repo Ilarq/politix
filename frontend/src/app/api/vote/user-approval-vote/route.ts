@@ -1,40 +1,130 @@
 import { NextResponse } from 'next/server';
+import { supabase } from '@/lib/supabase';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    // Return mock user's previous vote (or null if no vote)
-    const mockUserVote = {
-      hasVoted: Math.random() > 0.5, // Randomly determine if user has voted
-      vote: Math.random() > 0.5 ? 'approve' : 'disapprove', // Random previous vote
-      votedAt: new Date(Date.now() - Math.random() * 86400000).toISOString() // Random time in last 24h
-    };
+    if (!supabase) {
+      return NextResponse.json({
+        success: true,
+        data: {
+          hasVoted: false,
+          vote: null,
+          lastVoted: null
+        }
+      });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get('userId') || 'anonymous-user';
     
-    return NextResponse.json(mockUserVote);
+    // Create a UUID-compatible hash for the article ID
+    const crypto = require('crypto');
+    const hash = crypto.createHash('md5').update('approval-rating').digest('hex');
+    const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+
+    // Check if user has voted on approval rating
+    const { data: userVote } = await supabase
+      .from('votes')
+      .select('vote_type, created_at')
+      .eq('article_id', uuidArticleId)
+      .eq('user_id', userId)
+      .single();
+
+    const userVoteData = {
+      hasVoted: !!userVote,
+      vote: userVote ? userVote.vote_type : null,
+      lastVoted: userVote ? new Date(userVote.created_at) : null
+    };
+
+    return NextResponse.json({
+      success: true,
+      data: userVoteData
+    });
   } catch (error) {
-    console.error('Error in user approval vote API route:', error);
-    return NextResponse.json(
-      { error: 'Failed to fetch user vote' },
-      { status: 500 }
-    );
+    console.error('Error fetching user approval vote:', error);
+    return NextResponse.json({ 
+      success: false, 
+      error: 'Failed to fetch user vote status' 
+    }, { status: 500 });
   }
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
-    // Mock vote submission response
-    const mockResponse = {
+    if (!supabase) {
+      return NextResponse.json({
+        success: false,
+        error: 'Database not configured'
+      }, { status: 500 });
+    }
+
+    const body = await request.json();
+    const { vote, userId = 'anonymous-user' } = body; // 'approve' or 'disapprove'
+    
+    if (vote !== 'approve' && vote !== 'disapprove') {
+      return NextResponse.json({
+        success: false,
+        error: 'Invalid vote type. Must be "approve" or "disapprove"'
+      }, { status: 400 });
+    }
+    
+    // Create a UUID-compatible hash for the article ID
+    const crypto = require('crypto');
+    const hash = crypto.createHash('md5').update('approval-rating').digest('hex');
+    const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+    
+    const voteType = vote; // Use 'approve' or 'disapprove' directly
+
+    // Check if user already voted
+    const { data: existingVote } = await supabase
+      .from('votes')
+      .select('*')
+      .eq('article_id', uuidArticleId)
+      .eq('user_id', userId)
+      .single();
+
+    if (existingVote) {
+      // Update existing vote
+      const { error } = await supabase
+        .from('votes')
+        .update({ vote_type: voteType })
+        .eq('id', existingVote.id);
+
+      if (error) {
+        console.error('Error updating user approval vote:', error);
+        return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
+      }
+    } else {
+      // Create new vote
+      const { error } = await supabase
+        .from('votes')
+        .insert({
+          article_id: uuidArticleId,
+          user_id: userId,
+          vote_type: voteType
+        });
+
+      if (error) {
+        console.error('Error creating user approval vote:', error);
+        return NextResponse.json({ error: 'Failed to create vote' }, { status: 500 });
+      }
+    }
+    
+    return NextResponse.json({
       success: true,
       message: 'Vote recorded successfully',
-      vote: 'approve', // This would come from request body
-      votedAt: new Date().toISOString()
-    };
-    
-    return NextResponse.json(mockResponse);
+      data: {
+        hasVoted: true,
+        vote: vote,
+        lastVoted: new Date()
+      }
+    });
   } catch (error) {
-    console.error('Error in user approval vote submission API route:', error);
-    return NextResponse.json(
-      { error: 'Failed to record vote' },
-      { status: 500 }
-    );
+    console.error('Error in user approval vote API:', error);
+    return NextResponse.json({ 
+      success: false, 
+      error: 'Failed to record vote' 
+    }, { status: 500 });
   }
 }
+

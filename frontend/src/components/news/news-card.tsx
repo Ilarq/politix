@@ -251,16 +251,17 @@ export function NewsCard({
     setCommentLoading(true)
     setCommentError('')
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${id}`)
+      const res = await fetch(`/api/comments/post/${id}`)
       if (!res.ok) throw new Error('Failed to fetch comments')
       const data = await res.json()
-      setComments(data)
+      const comments = data.comments || data || []
+      setComments(comments)
       // Fetch vote counts for each comment
       const votesObj: Record<string, { upvotes: number; downvotes: number }> = {}
       await Promise.all(
-        data.map(async (comment: any) => {
+        comments.map(async (comment: any) => {
           // Get votes for the main comment
-          const resp = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${comment.id}/votes`)
+          const resp = await fetch(`/api/comments/${comment.id}/votes`)
           if (resp.ok) {
             const v = await resp.json()
             votesObj[comment.id] = v
@@ -298,7 +299,7 @@ export function NewsCard({
     setCommentError('')
     try {
       const token = await getToken()
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${id}`, {
+      const res = await fetch(`/api/comments/post/${id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -329,7 +330,7 @@ export function NewsCard({
     setCommentError('')
     try {
       const token = await getToken()
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/post/${id}`, {
+      const res = await fetch(`/api/comments/post/${id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -363,7 +364,7 @@ export function NewsCard({
       if (!token) return
 
       // First, try to create a discussion for this article
-      const discussionResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/discussions`, {
+      const discussionResponse = await fetch(`/api/discussions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -448,7 +449,7 @@ export function NewsCard({
     setIsSubmittingReply(true);
     try {
       const token = await session?.getToken();
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/reply/${replyingTo}`, {
+      const res = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -517,7 +518,7 @@ export function NewsCard({
 
     setIsSubmittingReport(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/report/submit`, {
+      const response = await fetch(`/api/report/submit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -550,7 +551,7 @@ export function NewsCard({
     setIsDeleting(true);
     try {
       const token = await getToken();
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${confirmationModal.commentId}`, {
+      const res = await fetch(`/api/comments/${confirmationModal.commentId}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -584,7 +585,7 @@ export function NewsCard({
               {source.charAt(0)}
             </div>
             <p className="text-sm text-muted-foreground">
-              {source} • {formatTimeAgo(new Date(publishedAt))}
+              {source} • {publishedAt ? formatTimeAgo(publishedAt) : 'Unknown date'}
             </p>
           </div>
         </div>

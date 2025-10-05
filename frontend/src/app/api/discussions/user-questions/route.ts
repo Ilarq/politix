@@ -1,50 +1,58 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-export async function GET() {
-  try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/user-discussions/questions`);
-    
-    if (!response.ok) {
-      return NextResponse.json({ error: 'Failed to fetch user questions' }, { status: response.status });
-    }
+// In-memory storage for user questions
+let userQuestions: any[] = [];
 
-    const data = await response.json();
-    return NextResponse.json(data);
+export async function GET(request: NextRequest) {
+  try {
+    // In a real app, you would fetch user questions from the database
+    // For now, we'll return empty array
+    return NextResponse.json({ 
+      success: true, 
+      questions: userQuestions 
+    });
   } catch (error) {
-    console.error('Error in user questions API route:', error);
+    console.error('Error fetching user questions:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    // Get the authorization header from the request
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const body = await request.json();
+    const { title, content } = body;
     
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/user-discussions/questions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authHeader,
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      return NextResponse.json({ error: errorData.error || 'Failed to create question' }, { status: response.status });
+    if (!title || !content) {
+      return NextResponse.json({ 
+        error: 'Title and content are required' 
+      }, { status: 400 });
     }
 
-    const data = await response.json();
-    return NextResponse.json(data);
+    // Create new user question
+    const newQuestion = {
+      id: `user-q-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      title,
+      content,
+      user: {
+        username: 'Anonymous User',
+        politicalAffiliation: 'Independent'
+      },
+      createdAt: new Date().toISOString(),
+      upvotes: 0,
+      downvotes: 0,
+      answerCount: 0
+    };
+
+    // Store the question
+    userQuestions.push(newQuestion);
+
+    return NextResponse.json({ 
+      success: true, 
+      question: newQuestion 
+    });
   } catch (error) {
-    console.error('Error in create user question API route:', error);
+    console.error('Error creating user question:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
+

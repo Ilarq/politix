@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs';
+
+// In-memory storage for answers
+let answers: Record<string, any[]> = {};
 
 export async function GET(
   request: NextRequest,
@@ -8,16 +10,15 @@ export async function GET(
   try {
     const { questionId } = params;
     
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/user-discussions/questions/${questionId}/answers`);
+    // Get answers for this question
+    const questionAnswers = answers[questionId] || [];
     
-    if (!response.ok) {
-      return NextResponse.json({ error: 'Failed to fetch answers' }, { status: response.status });
-    }
-
-    const data = await response.json();
-    return NextResponse.json(data);
+    return NextResponse.json({ 
+      success: true, 
+      answers: questionAnswers 
+    });
   } catch (error) {
-    console.error('Error in fetch answers API route:', error);
+    console.error('Error fetching answers:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -27,34 +28,45 @@ export async function POST(
   { params }: { params: { questionId: string } }
 ) {
   try {
-    // Get the authorization header from the request
-    const authHeader = request.headers.get('authorization');
-    
-    if (!authHeader) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const { questionId } = params;
     const body = await request.json();
+    const { content } = body;
     
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/user-discussions/questions/${questionId}/answers`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authHeader,
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      return NextResponse.json({ error: errorData.error || 'Failed to create answer' }, { status: response.status });
+    if (!content) {
+      return NextResponse.json({ 
+        error: 'Content is required' 
+      }, { status: 400 });
     }
 
-    const data = await response.json();
-    return NextResponse.json(data);
+    // Initialize answers array for this question if not exists
+    if (!answers[questionId]) {
+      answers[questionId] = [];
+    }
+
+    // Create new answer
+    const newAnswer = {
+      id: `answer-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      questionId,
+      content,
+      user: {
+        username: 'Anonymous User',
+        politicalAffiliation: 'Independent'
+      },
+      createdAt: new Date().toISOString(),
+      upvotes: 0,
+      downvotes: 0
+    };
+
+    // Add answer to storage
+    answers[questionId].unshift(newAnswer);
+
+    return NextResponse.json({ 
+      success: true, 
+      answer: newAnswer 
+    });
   } catch (error) {
-    console.error('Error in create answer API route:', error);
+    console.error('Error creating answer:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
+

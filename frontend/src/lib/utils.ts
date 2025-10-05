@@ -16,6 +16,12 @@ export function formatDate(date: Date): string {
 export function formatTimeAgo(date: Date | string): string {
   const now = new Date()
   const dateObj = typeof date === 'string' ? new Date(date) : date
+  
+  // Check if the date is valid
+  if (isNaN(dateObj.getTime())) {
+    return 'Unknown date'
+  }
+  
   const diffInSeconds = Math.floor((now.getTime() - dateObj.getTime()) / 1000)
 
   if (diffInSeconds < 60) {

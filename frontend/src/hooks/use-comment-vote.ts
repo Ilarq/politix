@@ -9,20 +9,44 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
   const [loading, setLoading] = useState(false)
 
   const handleVote = async (value: number) => {
-    if (!isSignedIn) {
-      toast.error('Please sign in to vote')
-      return null
-    }
     setLoading(true)
     try {
-      const token = await getToken()
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/comments/${commentId}/vote`, {
+      // Get token only if user is signed in
+      let token = null;
+      if (isSignedIn) {
+        try {
+          token = await getToken();
+        } catch (tokenError) {
+          console.warn('Failed to get token:', tokenError);
+          // Continue without token for anonymous users
+        }
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add authorization header only if we have a token
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      // Generate a consistent anonymous user ID if not signed in
+      let userId = 'anonymous-user';
+      if (!isSignedIn && typeof window !== 'undefined') {
+        // Try to get or create a consistent anonymous user ID
+        let anonymousId = localStorage.getItem('politix_anonymous_id');
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          localStorage.setItem('politix_anonymous_id', anonymousId);
+        }
+        userId = anonymousId;
+      }
+
+      const response = await fetch(`/api/comments/${commentId}/votes`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ value }),
+        headers,
+        body: JSON.stringify({ value, userId }),
       })
       if (!response.ok) throw new Error('Failed to vote')
       const data = await response.json()
