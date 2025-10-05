@@ -279,6 +279,7 @@ export function NewsCard({
     setCommentLoading(true)
     setCommentError('')
     try {
+      console.log(`NewsCard - Fetching comments for article ID: ${id}`);
       const res = await fetch(`/api/comments/post/${id}`)
       if (!res.ok) throw new Error('Failed to fetch comments')
       const data = await res.json()

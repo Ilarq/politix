@@ -9,6 +9,8 @@ export async function GET(
   try {
     const { postId } = params;
     
+    console.log(`Fetching comments for postId: ${postId}`);
+    
     if (!supabase) {
       return NextResponse.json({
         error: 'Database not configured'
@@ -18,6 +20,8 @@ export async function GET(
     // Generate UUID for the article_id (same as we do for articles)
     const hash = crypto.createHash('md5').update(postId).digest('hex');
     const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+
+    console.log(`Generated UUID for article_id: ${uuidArticleId}`);
 
     // Fetch all comments for this article (including replies)
     const { data: comments, error } = await supabase
@@ -31,8 +35,13 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch comments' }, { status: 500 });
     }
 
+    console.log(`Found ${comments?.length || 0} comments for article_id: ${uuidArticleId}`);
+    console.log('Raw comments from database:', comments);
+
     // Structure comments with nested replies
     const structuredComments = structureCommentsWithReplies(comments || []);
+    
+    console.log(`Structured ${structuredComments.length} comments with replies`);
     
     return NextResponse.json({ 
       success: true, 
