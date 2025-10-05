@@ -3,7 +3,7 @@ import { UserButton } from '@clerk/nextjs'
 import Link from 'next/link'
 import { NewsFeed } from '@/components/news/news-feed'
 import { SearchModal } from '@/components/ui/search'
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { Article } from '@/types/article';
 import { useVote } from '@/hooks/use-vote';
@@ -87,6 +87,12 @@ export default function Home() {
   } | null>(null);
   const { isSignedIn, isLoaded, getToken } = useAuth();
   const { session } = useClerk();
+
+  // Ref to track the timer interval
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // State for timer display (separate from refresh logic)
+  const [timerDisplay, setTimerDisplay] = useState<Date | null>(null);
 
   // Fetch live poll data with voter information
   const fetchLivePollData = async () => {
@@ -554,20 +560,38 @@ export default function Home() {
   useEffect(() => {
     if (!nextRefresh) return;
     
-    const interval = setInterval(() => {
+    // Clear any existing timer
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
+    
+    // Set initial timer display
+    setTimerDisplay(nextRefresh);
+    
+    timerRef.current = setInterval(() => {
       const now = Date.now();
       const timeUntilRefresh = nextRefresh.getTime() - now;
       
       if (timeUntilRefresh <= 0) {
         // Timer reached 0, trigger refresh
         getTop3Articles();
+        // Clear the timer since we're refreshing
+        if (timerRef.current) {
+          clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
       } else {
         // Update timer display
-        setNextRefresh(prev => prev ? new Date(prev.getTime()) : null);
+        setTimerDisplay(new Date(nextRefresh.getTime()));
       }
     }, 1000);
 
-    return () => clearInterval(interval);
+    return () => {
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
   }, [nextRefresh]);
 
   // Show sign-up redirect for unauthenticated users who haven't chosen guest mode
@@ -703,10 +727,10 @@ export default function Home() {
                       </div>
                       <div className="text-right">
                         <div className="text-sm text-gray-500">
-                          {nextRefresh && (
+                          {timerDisplay && (
                             <div className="flex items-center gap-2">
                               <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                              <span>Next refresh in: {Math.max(0, Math.floor((nextRefresh.getTime() - Date.now()) / 1000 / 60))}m {Math.max(0, Math.floor(((nextRefresh.getTime() - Date.now()) / 1000) % 60))}s</span>
+                              <span>Next refresh in: {Math.max(0, Math.floor((timerDisplay.getTime() - Date.now()) / 1000 / 60))}m {Math.max(0, Math.floor(((timerDisplay.getTime() - Date.now()) / 1000) % 60))}s</span>
                             </div>
                           )}
                           {lastUpdated && (
