@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { useAuth } from '@clerk/nextjs';
+import { supabase } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { username } = body;
+    const { username, oldUsername } = body;
     
     if (!username) {
       return NextResponse.json({ 
@@ -25,8 +26,31 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // In a real app, you would update the user's profile in the database
-    // For now, we'll just return success
+    if (!supabase) {
+      return NextResponse.json({ 
+        error: 'Database not configured' 
+      }, { status: 500 });
+    }
+
+    // If oldUsername is provided, update all existing comments with the old username
+    if (oldUsername && oldUsername !== username) {
+      console.log(`Updating comments from "${oldUsername}" to "${username}"`);
+      
+      const { error: updateError } = await supabase
+        .from('comments')
+        .update({ author: username })
+        .eq('author', oldUsername);
+
+      if (updateError) {
+        console.error('Error updating existing comments:', updateError);
+        return NextResponse.json({ 
+          error: 'Failed to update existing comments' 
+        }, { status: 500 });
+      }
+
+      console.log(`Successfully updated comments from "${oldUsername}" to "${username}"`);
+    }
+
     return NextResponse.json({ 
       success: true, 
       message: 'Username updated successfully',
