@@ -336,7 +336,10 @@ export function NewsCard({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content: newComment }),
+        body: JSON.stringify({ 
+          content: newComment,
+          author: user?.username || user?.firstName || 'Anonymous'
+        }),
       })
       if (!res.ok) throw new Error('Failed to post comment')
       setNewComment('')
@@ -455,7 +458,10 @@ export function NewsCard({
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ content: replyContent }),
+        body: JSON.stringify({ 
+          content: replyContent,
+          author: user?.username || user?.firstName || 'Anonymous'
+        }),
       });
 
       if (res.ok) {

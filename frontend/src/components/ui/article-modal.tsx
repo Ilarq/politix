@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { formatTimeAgo } from '@/lib/utils';
-import { useAuth } from '@clerk/nextjs';
+import { useAuth, useUser } from '@clerk/nextjs';
 import { useVote } from '@/hooks/use-vote';
 import toast from 'react-hot-toast';
 
@@ -190,6 +190,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
   const [replyContent, setReplyContent] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const { isSignedIn, getToken } = useAuth();
+  const { user } = useUser();
   const { upvotes, downvotes, loading: voting, handleVote } = useVote({ 
     postId: article.id, 
     initialUpvotes: article.upvotes || 0, 
@@ -261,6 +262,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         body: JSON.stringify({
           content: newComment,
           postId: article.id,
+          author: user?.username || user?.firstName || 'Anonymous'
         }),
       });
 
@@ -298,6 +300,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         },
         body: JSON.stringify({
           content: replyContent,
+          author: user?.username || user?.firstName || 'Anonymous'
         }),
       });
 
