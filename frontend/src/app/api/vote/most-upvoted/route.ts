@@ -37,6 +37,13 @@ export async function GET() {
       }
     }
 
+    if (!supabase) {
+      return NextResponse.json({
+        success: false,
+        error: 'Database not configured'
+      }, { status: 500 });
+    }
+
     // Fetch articles from Supabase, ordered by upvotes
     const { data: articles, error: fetchError } = await supabase
       .from('articles')
