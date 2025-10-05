@@ -822,7 +822,7 @@ export function NewsCard({
                     <div key={comment.id} className="bg-white rounded p-2 border border-gray-200 flex flex-col">
                       <div className="flex items-center mb-1">
                         <span className="font-semibold text-xs text-gray-700 mr-2">
-                          {comment.author || comment.author || comment.user?.username || 'Anonymous'}
+                          {comment.author || comment.user?.username || 'Anonymous'}
                         </span>
                         {(() => {
                           let aff = comment.user?.politicalAffiliation;
@@ -885,8 +885,13 @@ export function NewsCard({
                             <div className="bg-gray-50 rounded p-2 border-l-2 border-gray-300">
                               <div className="flex items-center mb-1">
                                 <span className="font-semibold text-xs text-gray-600 mr-2">
-                                  {topReply.user?.username || 'Anonymous'}
+                                  {topReply.author || topReply.user?.username || 'Anonymous'}
                                 </span>
+                                {topReply.parent && (
+                                  <span className="text-xs text-gray-500 mr-2">
+                                    replied to {topReply.parent.author || topReply.parent.user?.username || 'Unknown'}
+                                  </span>
+                                )}
                                 <span className="text-xs text-gray-500">
                                   {formatTimeAgo(topReply.createdAt)}
                                 </span>
