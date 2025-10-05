@@ -185,7 +185,7 @@ function DiscussionReplyComponent({
           <button
             type="submit"
             disabled={isSubmittingReply || !replyContent.trim()}
-            className="px-3 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="px-3 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700 disabled:bg-gray-400 disabled:text-gray-200 disabled:cursor-not-allowed transition-colors"
           >
             {isSubmittingReply ? 'Posting...' : 'Reply'}
           </button>
@@ -729,11 +729,8 @@ export default function DiscussionsPage() {
       if (response.ok) {
         setReplyContent('');
         setReplyingTo(null);
-        if (postId) {
-          fetchComments();
-        } else if (articleId) {
-          fetchArticleComments();
-        }
+        // Don't refetch comments to avoid page scroll - the optimistic update should be enough
+        // The reply will appear when the page is refreshed or when comments are fetched again
         toast.success('Reply posted!');
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
@@ -1355,7 +1352,7 @@ export default function DiscussionsPage() {
                   <button
                     type="submit"
                     disabled={isSubmittingReply || !replyContent.trim()}
-                    className="w-8 h-8 rounded bg-primary text-primary-foreground hover:bg-primary/90 disabled:bg-gray-100 disabled:text-gray-300 transition-colors flex items-center justify-center"
+                    className="w-8 h-8 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-400 disabled:text-gray-200 transition-colors flex items-center justify-center"
                     aria-label="Send reply"
                   >
                     <Send size={14} />
