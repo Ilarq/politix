@@ -281,13 +281,18 @@ export default function Home() {
     }
   };
 
-  // Get top 3 most voted articles
+  // Get top 3 most upvoted articles
   const getTop3Articles = async () => {
     try {
-      const response = await fetch('/api/vote/top3');
+      const response = await fetch('/api/vote/most-upvoted');
       if (response.ok) {
         const data = await response.json();
         const newArticles = data.articles || [];
+        
+        // Update refresh timer
+        if (data.nextRefresh) {
+          setNextRefresh(new Date(data.nextRefresh));
+        }
         
         // Check if articles have changed
         const currentIds = top3Articles.map(a => a.id).sort();
@@ -295,7 +300,7 @@ export default function Home() {
         const articlesChanged = JSON.stringify(currentIds) !== JSON.stringify(newIds);
         
         if (articlesChanged && currentIds.length > 0) {
-          console.log('Top 3 articles have changed!');
+          console.log('Top 3 most upvoted articles have changed!');
           console.log('Previous articles:', currentIds);
           console.log('New articles:', newIds);
           // Reset voting state when articles change
@@ -305,10 +310,11 @@ export default function Home() {
         }
         
         setTop3Articles(newArticles);
+        setLastUpdated(new Date());
         return newArticles;
       }
     } catch (error) {
-      console.error('Error fetching top 3 articles:', error);
+      console.error('Error fetching top 3 most upvoted articles:', error);
     }
     return [];
   };
@@ -535,14 +541,26 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  // Refresh top 3 articles every 30 minutes (matching cache duration)
+  // Refresh top 3 articles every 10 minutes
   useEffect(() => {
     const interval = setInterval(() => {
       getTop3Articles();
-    }, 30 * 60 * 1000); // 30 minutes to match cache duration
+    }, 10 * 60 * 1000); // 10 minutes
 
     return () => clearInterval(interval);
   }, []);
+
+  // Update refresh timer every second
+  useEffect(() => {
+    if (!nextRefresh) return;
+    
+    const interval = setInterval(() => {
+      // Force re-render to update timer display
+      setNextRefresh(prev => prev ? new Date(prev.getTime()) : null);
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [nextRefresh]);
 
   // Show sign-up redirect for unauthenticated users who haven't chosen guest mode
   if (isLoaded && !isSignedIn) {
@@ -674,6 +692,21 @@ export default function Home() {
                         <p className="text-sm text-gray-600 mt-1 font-medium">
                           Most upvoted articles from the community
                         </p>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-sm text-gray-500">
+                          {nextRefresh && (
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                              <span>Next refresh in: {Math.max(0, Math.floor((nextRefresh.getTime() - Date.now()) / 1000 / 60))}m {Math.max(0, Math.floor(((nextRefresh.getTime() - Date.now()) / 1000) % 60))}s</span>
+                            </div>
+                          )}
+                          {lastUpdated && (
+                            <div className="text-xs text-gray-400 mt-1">
+                              Last updated: {formatDateNoSeconds(lastUpdated.toISOString())}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <p className="text-gray-600 mb-6 text-center font-medium">
