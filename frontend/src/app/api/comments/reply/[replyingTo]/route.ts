@@ -11,9 +11,6 @@ export async function POST(
     const body = await request.json();
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
-    
-    console.log('Reply creation request body:', body);
-    console.log('Extracted author:', author);
 
     if (!content) {
       return NextResponse.json({ 
@@ -67,27 +64,25 @@ export async function POST(
       }, { status: 500 });
     }
 
-    console.log(`Created reply ${replyId} for parent comment ${replyingTo}`);
-
-           return NextResponse.json({ 
-             success: true, 
-             reply: {
-               id: newReply.id,
-               content: newReply.content,
-               replyingTo: replyingTo,
-               author: newReply.author,
-               upvotes: newReply.upvotes,
-               downvotes: newReply.downvotes,
-               created_at: newReply.created_at,
-               createdAt: newReply.created_at, // Add both formats for compatibility
-               timestamp: newReply.created_at,
-               replies: [],
-               parent: {
-                 id: parentComment.id,
-                 author: parentComment.author
-               }
-             }
-           });
+    return NextResponse.json({ 
+      success: true, 
+      reply: {
+        id: newReply.id,
+        content: newReply.content,
+        replyingTo: replyingTo,
+        author: newReply.author,
+        upvotes: newReply.upvotes,
+        downvotes: newReply.downvotes,
+        created_at: newReply.created_at,
+        createdAt: newReply.created_at, // Add both formats for compatibility
+        timestamp: newReply.created_at,
+        replies: [],
+        parent: {
+          id: parentComment.id,
+          author: parentComment.author
+        }
+      }
+    });
   } catch (error) {
     console.error('Error creating reply:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

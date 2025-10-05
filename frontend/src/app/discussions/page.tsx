@@ -750,15 +750,33 @@ export default function DiscussionsPage() {
         // Add the new reply optimistically to the comments state
         if (newReply.reply) {
           setComments(prev => {
-            return prev.map(comment => {
-              if (comment.id === replyingTo) {
-                return {
-                  ...comment,
-                  replies: [...(comment.replies || []), newReply.reply]
-                };
-              }
-              return comment;
-            });
+            // Helper function to recursively find and update the parent comment
+            const updateCommentReplies = (comments: Comment[]): Comment[] => {
+              return comments.map(comment => {
+                // Check if this comment is the direct parent
+                if (comment.id === replyingTo) {
+                  return {
+                    ...comment,
+                    replies: [...(comment.replies || []), newReply.reply]
+                  };
+                }
+                
+                // Recursively check replies for nested replies
+                if (comment.replies && comment.replies.length > 0) {
+                  const updatedReplies = updateCommentReplies(comment.replies);
+                  if (updatedReplies !== comment.replies) {
+                    return {
+                      ...comment,
+                      replies: updatedReplies
+                    };
+                  }
+                }
+                
+                return comment;
+              });
+            };
+            
+            return updateCommentReplies(prev);
           });
         }
         

@@ -146,11 +146,12 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       createdAt: comment.created_at, // Add both formats for compatibility
       timestamp: comment.created_at,
       replies: [],
-      parent_id: comment.parent_id
+      parent_id: comment.parent_id,
+      userId: comment.user_id // Add user_id for delete functionality
     });
   });
 
-  // Build the tree structure
+  // Build the tree structure recursively
   const rootComments: any[] = [];
   
   comments.forEach(comment => {
@@ -172,6 +173,20 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       rootComments.push(commentObj);
     }
   });
+
+  // Sort replies by creation time within each level
+  function sortRepliesRecursively(comment: any) {
+    if (comment.replies && comment.replies.length > 0) {
+      comment.replies.sort((a: any, b: any) => 
+        new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
+      // Recursively sort nested replies
+      comment.replies.forEach(sortRepliesRecursively);
+    }
+  }
+
+  // Sort all root comments and their nested replies
+  rootComments.forEach(sortRepliesRecursively);
 
   return rootComments;
 }
