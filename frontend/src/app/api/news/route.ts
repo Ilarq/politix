@@ -31,7 +31,13 @@ export async function GET() {
     });
 
     if (!response.ok) {
-      throw new Error(`NewsAPI error: ${response.status} ${response.statusText}`);
+      console.error(`NewsAPI error: ${response.status} ${response.statusText}`);
+      return NextResponse.json({
+        status: 'error',
+        totalResults: 0,
+        articles: [],
+        error: `NewsAPI error: ${response.status} ${response.statusText}`
+      });
     }
 
     const newsData = await response.json();
@@ -81,7 +87,7 @@ export async function GET() {
       status: 'error',
       totalResults: 0,
       articles: [],
-      error: 'Failed to fetch news'
+      error: `Failed to fetch news: ${error instanceof Error ? error.message : 'Unknown error'}`
     });
   }
 }
