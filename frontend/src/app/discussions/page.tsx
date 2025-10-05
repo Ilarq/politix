@@ -404,7 +404,7 @@ export default function DiscussionsPage() {
         }
       });
 
-      const votesPromises = allCommentIds.map(async (commentId: string) => {
+      const votesPromises = allCommentIds.filter(commentId => commentId).map(async (commentId: string) => {
         const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
           const v = await resp.json();
@@ -429,15 +429,15 @@ export default function DiscussionsPage() {
   };
 
   const fetchUserDiscussions = async () => {
-    if (!isSignedIn) {
-      console.log('User not signed in, skipping fetchUserDiscussions');
-      return;
-    }
-    
     try {
       console.log('Fetching user discussions...');
       const token = await getToken();
       console.log('Got token:', token ? 'yes' : 'no');
+      
+      if (!token) {
+        console.log('No token available, skipping fetchUserDiscussions');
+        return;
+      }
       
       const res = await fetch(`/api/discussions/user`, {
         headers: {
@@ -461,7 +461,7 @@ export default function DiscussionsPage() {
         // Fetch vote counts for top comments
         const discussionsWithVotes = await Promise.all(
           discussionsArray.map(async (discussion: any) => {
-            if (discussion.topComment) {
+            if (discussion.topComment && discussion.topComment.id) {
               try {
                 const voteRes = await fetch(`/api/comments/${discussion.topComment.id}/votes`);
                 if (voteRes.ok) {
@@ -554,7 +554,7 @@ export default function DiscussionsPage() {
         }
       });
 
-      const votesPromises = allCommentIds.map(async (commentId: string) => {
+      const votesPromises = allCommentIds.filter(commentId => commentId).map(async (commentId: string) => {
         const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
           const v = await resp.json();
@@ -628,13 +628,15 @@ export default function DiscussionsPage() {
       ) : []);
       
       // Fetch only the new comment's votes
-      const voteRes = await fetch(`/api/comments/${newComment.id}/votes`);
-      if (voteRes.ok) {
-        const votes = await voteRes.json();
-        setCommentVotes(prev => ({
-          ...prev,
-          [newComment.id]: votes
-        }));
+      if (newComment.id) {
+        const voteRes = await fetch(`/api/comments/${newComment.id}/votes`);
+        if (voteRes.ok) {
+          const votes = await voteRes.json();
+          setCommentVotes(prev => ({
+            ...prev,
+            [newComment.id]: votes
+          }));
+        }
       }
       
       toast.success('Comment posted!');
