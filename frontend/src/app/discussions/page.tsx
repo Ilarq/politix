@@ -41,7 +41,8 @@ interface Comment {
   content: string;
   createdAt: string;
   userId: string;
-  user: {
+  author?: string;
+  user?: {
     username: string;
     politicalAffiliation: string | null;
   };
@@ -49,7 +50,8 @@ interface Comment {
   votes?: { value: number }[];
   parent?: {
     id: string;
-    user: {
+    author?: string;
+    user?: {
       username: string;
     };
   };
@@ -111,12 +113,12 @@ function DiscussionReplyComponent({
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center">
           <span className="font-semibold text-xs text-gray-600 mr-2">
-            {reply.user?.username || 'Anonymous'}
+            {reply.author || reply.user?.username || 'Anonymous'}
           </span>
           {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-3">
-              replied to {reply.parent.user?.username || 'Unknown'}
+              replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
             </span>
           )}
         </div>
@@ -145,7 +147,7 @@ function DiscussionReplyComponent({
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
           />
           <button
-            onClick={() => handleReportComment(reply.id, reply.user?.username || 'Anonymous', reply.content)}
+            onClick={() => handleReportComment(reply.id, reply.author || reply.user?.username || 'Anonymous', reply.content)}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
@@ -1019,7 +1021,7 @@ export default function DiscussionsPage() {
                       <div className="bg-gray-50 rounded-lg p-3 mb-3 border-l-4 border-blue-500">
                         <div className="flex items-center mb-1">
                           <span className="font-medium text-sm text-gray-700 mr-2">
-                            {discussion.topComment.user?.username || 'Anonymous'}
+                            {discussion.topComment.author || discussion.topComment.user?.username || 'Anonymous'}
                           </span>
                           {renderPoliticalAffiliation(discussion.topComment.user?.politicalAffiliation)}
                           <span className="text-xs text-gray-500 ml-2">
@@ -1238,7 +1240,7 @@ export default function DiscussionsPage() {
             <div key={comment.id} className="bg-white rounded-lg p-4 border border-gray-200">
               <div className="flex items-center mb-2">
                 <span className="font-semibold text-sm text-gray-700 mr-2">
-                  {comment.user?.username || 'Anonymous'}
+                  {comment.author || comment.user?.username || 'Anonymous'}
                 </span>
                 {renderPoliticalAffiliation(comment.user?.politicalAffiliation)}
                 <span className="text-xs text-gray-500 ml-2">
@@ -1264,7 +1266,7 @@ export default function DiscussionsPage() {
                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                   />
                   <button
-                    onClick={() => handleReportComment(comment.id, comment.user?.username || 'Anonymous', comment.content)}
+                    onClick={() => handleReportComment(comment.id, comment.author || comment.user?.username || 'Anonymous', comment.content)}
                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                     aria-label="Report comment"
                   >
@@ -2005,7 +2007,7 @@ function UserQuestionCard({
         <div className="flex-1">
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
-            Asked by {question.user?.username || 'Anonymous'}
+            Asked by {question.author || question.user?.username || 'Anonymous'}
             {renderPoliticalAffiliation(question.user?.politicalAffiliation)}
             <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
@@ -2111,7 +2113,7 @@ function UserQuestionCard({
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center">
                     <span className="font-medium text-sm text-gray-900">
-                      {answer.user?.username || 'Anonymous'}
+                      {answer.author || answer.user?.username || 'Anonymous'}
                     </span>
                     {renderPoliticalAffiliation(answer.user?.politicalAffiliation)}
                     <span className="text-xs text-gray-500 ml-2">
@@ -2197,7 +2199,7 @@ function UserQuestionCard({
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center">
                             <span className="font-medium text-xs text-gray-900">
-                              {reply.user?.username || 'Anonymous'}
+                              {reply.author || reply.user?.username || 'Anonymous'}
                             </span>
                             {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
                             <span className="text-xs text-gray-500 ml-2">
