@@ -1296,11 +1296,16 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
       return
     }
     
+    console.log(`CommentVoteButtons - Voting ${value} on comment ${commentId}`)
     const newCounts = await handleVote(value)
+    console.log('CommentVoteButtons - Received newCounts:', newCounts)
     if (newCounts) {
+      console.log('CommentVoteButtons - Calling onVoteUpdate with:', newCounts)
       onVoteUpdate(newCounts)
       setFlash(value === 1 ? 'up' : 'down')
       setTimeout(() => setFlash(null), 350)
+    } else {
+      console.log('CommentVoteButtons - No newCounts received, vote failed')
     }
   }
   return (
