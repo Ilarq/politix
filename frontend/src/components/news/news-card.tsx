@@ -316,11 +316,19 @@ export function NewsCard({
           if (comment.replies) {
             await Promise.all(
               comment.replies.map(async (reply: any) => {
+                console.log(`NewsCard - Fetching votes for reply ${reply.id}`)
                 const resp = await fetch(`/api/comments/${reply.id}/votes`)
                 if (resp.ok) {
                   const v = await resp.json()
-                  votesObj[reply.id] = v
+                  console.log(`NewsCard - Reply vote data for ${reply.id}:`, v)
+                  
+                  // Extract the actual vote counts from the nested data object (same as main comments)
+                  const voteCounts = v.data || { upvotes: 0, downvotes: 0 }
+                  console.log(`NewsCard - Extracted reply vote counts for ${reply.id}:`, voteCounts)
+                  
+                  votesObj[reply.id] = voteCounts
                 } else {
+                  console.log(`NewsCard - Failed to fetch votes for reply ${reply.id}`)
                   votesObj[reply.id] = { upvotes: 0, downvotes: 0 }
                 }
               })
