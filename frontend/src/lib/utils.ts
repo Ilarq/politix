@@ -6,14 +6,31 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatDate(date: Date): string {
+  // Check if date is null or undefined
+  if (!date) {
+    return 'Unknown date'
+  }
+  
+  const dateObj = typeof date === 'string' ? new Date(date) : date
+  
+  // Check if the date is valid
+  if (isNaN(dateObj.getTime())) {
+    return 'Unknown date'
+  }
+  
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',
     day: 'numeric',
     year: 'numeric',
-  }).format(date)
+  }).format(dateObj)
 }
 
 export function formatTimeAgo(date: Date | string): string {
+  // Check if date is null or undefined
+  if (!date) {
+    return 'Unknown date'
+  }
+  
   const now = new Date()
   const dateObj = typeof date === 'string' ? new Date(date) : date
   
