@@ -301,13 +301,9 @@ export default function Home() {
         const articlesChanged = JSON.stringify(currentIds) !== JSON.stringify(newIds);
         
         if (articlesChanged && currentIds.length > 0) {
-          console.log('Top 3 most upvoted articles have changed!');
-          console.log('Previous articles:', currentIds);
-          console.log('New articles:', newIds);
           // Reset voting state when articles change
           setUserVotedFor(null);
           localStorage.removeItem('userVotedFor');
-          console.log('Voting state reset due to article change');
         }
         
         setTop3Articles(newArticles);
@@ -544,6 +540,9 @@ export default function Home() {
 
   // Refresh top 3 articles every 10 minutes
   useEffect(() => {
+    // Initial fetch
+    getTop3Articles();
+    
     const interval = setInterval(() => {
       getTop3Articles();
     }, 10 * 60 * 1000); // 10 minutes
@@ -551,13 +550,21 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
-  // Update refresh timer every second
+  // Update refresh timer every second and trigger refresh when timer reaches 0
   useEffect(() => {
     if (!nextRefresh) return;
     
     const interval = setInterval(() => {
-      // Force re-render to update timer display
-      setNextRefresh(prev => prev ? new Date(prev.getTime()) : null);
+      const now = Date.now();
+      const timeUntilRefresh = nextRefresh.getTime() - now;
+      
+      if (timeUntilRefresh <= 0) {
+        // Timer reached 0, trigger refresh
+        getTop3Articles();
+      } else {
+        // Update timer display
+        setNextRefresh(prev => prev ? new Date(prev.getTime()) : null);
+      }
     }, 1000);
 
     return () => clearInterval(interval);
