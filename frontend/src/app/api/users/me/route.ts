@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { auth } from '@clerk/nextjs/server';
 
 export async function GET(request: NextRequest) {
   try {
+    const { userId } = await auth();
+    
+    if (!userId) {
+      return NextResponse.json({ 
+        success: false,
+        error: 'Not authenticated' 
+      }, { status: 401 });
+    }
+
     // In a real app, you would fetch the current user's data from the database
-    // For now, we'll return a default user profile
+    // For now, we'll return a default user profile with the Clerk user ID
     return NextResponse.json({ 
       success: true, 
       user: {
-        id: 'anonymous-user',
-        username: 'Anonymous',
+        id: userId,
+        username: 'Anonymous', // This will be overridden by the frontend using Clerk data
         politicalAffiliation: 'Independent',
         createdAt: new Date().toISOString()
       }
@@ -16,6 +26,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error fetching user profile:', error);
     return NextResponse.json({ 
+      success: false,
       error: 'Internal server error' 
     }, { status: 500 });
   }

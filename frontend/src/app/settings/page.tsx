@@ -90,13 +90,30 @@ export default function SettingsPage() {
     if (!isSignedIn) {
       router.push('/sign-in');
     } else {
-      // Fetch current party and username
+      // Get username from Clerk user data
+      if (user) {
+        let username = '';
+        if (user.firstName && user.lastName) {
+          username = `${user.firstName} ${user.lastName}`.trim();
+        } else if (user.firstName) {
+          username = user.firstName;
+        } else if (user.emailAddresses?.[0]?.emailAddress) {
+          username = user.emailAddresses[0].emailAddress.split('@')[0];
+        } else if (user.id) {
+          username = `User_${user.id.slice(-6)}`;
+        } else {
+          username = 'Anonymous';
+        }
+        setCurrentUsername(username);
+        console.log('Settings - Current username from Clerk:', username);
+      }
+      
+      // Fetch current party
       fetch('/api/users/me').then(async (res) => {
         if (res.ok) {
           const data = await res.json();
           setPoliticalAffiliation(data.politicalAffiliation || '');
           setOriginalPoliticalAffiliation(data.politicalAffiliation || '');
-          setCurrentUsername(data.username || '');
         }
       });
     }
@@ -122,7 +139,7 @@ export default function SettingsPage() {
     return () => {
       clearInterval(statsInterval);
     };
-  }, [isSignedIn, router]);
+  }, [isSignedIn, router, user]);
 
   // Clear success message when component unmounts or when user navigates away
   useEffect(() => {
