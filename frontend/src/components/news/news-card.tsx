@@ -301,11 +301,17 @@ export function NewsCard({
           
           // Get votes for replies
           if (comment.replies) {
-            comment.replies.forEach((reply: any) => {
-              const upvotes = reply.votes?.filter((v: any) => v.value === 1).length || 0
-              const downvotes = reply.votes?.filter((v: any) => v.value === -1).length || 0
-              votesObj[reply.id] = { upvotes, downvotes }
-            })
+            await Promise.all(
+              comment.replies.map(async (reply: any) => {
+                const resp = await fetch(`/api/comments/${reply.id}/votes`)
+                if (resp.ok) {
+                  const v = await resp.json()
+                  votesObj[reply.id] = v
+                } else {
+                  votesObj[reply.id] = { upvotes: 0, downvotes: 0 }
+                }
+              })
+            )
           }
         })
       )
