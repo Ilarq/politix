@@ -735,7 +735,7 @@ export function NewsCard({
         <div className="mb-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
           <div className="flex items-center mb-1">
             <span className="font-semibold text-xs text-gray-700 mr-2">
-              {topComment.user?.username || 'Anonymous'}
+              {topComment.author || topComment.user?.username || 'Anonymous'}
             </span>
             {(() => {
               let aff = topComment.user?.politicalAffiliation;
@@ -764,7 +764,7 @@ export function NewsCard({
             <div className="flex items-center gap-2">
               <CommentVoteButtons commentId={topComment.id} initialUpvotes={commentVotes[topComment.id]?.upvotes || 0} initialDownvotes={commentVotes[topComment.id]?.downvotes || 0} onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [topComment.id]: newCounts }))} />
               <button
-                onClick={() => handleReportComment(topComment.id, topComment.user?.username || 'Anonymous', topComment.content)}
+                onClick={() => handleReportComment(topComment.id, topComment.author || topComment.user?.username || 'Anonymous', topComment.content)}
                 className="p-1 hover:bg-red-50 rounded transition-colors group"
                 aria-label="Report comment"
               >
