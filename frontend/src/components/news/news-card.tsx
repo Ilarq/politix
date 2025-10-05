@@ -297,7 +297,16 @@ export function NewsCard({
           if (resp.ok) {
             const v = await resp.json()
             console.log(`NewsCard - Vote data for comment ${comment.id}:`, v)
-            votesObj[comment.id] = v
+            console.log(`NewsCard - Vote data success:`, v.success)
+            console.log(`NewsCard - Vote data data object:`, v.data)
+            
+            // Extract the actual vote counts from the nested data object
+            const voteCounts = v.data || { upvotes: 0, downvotes: 0 }
+            console.log(`NewsCard - Extracted vote counts:`, voteCounts)
+            console.log(`NewsCard - Upvotes:`, voteCounts.upvotes)
+            console.log(`NewsCard - Downvotes:`, voteCounts.downvotes)
+            
+            votesObj[comment.id] = voteCounts
           } else {
             console.log(`NewsCard - Failed to fetch votes for comment ${comment.id}`)
             votesObj[comment.id] = { upvotes: 0, downvotes: 0 }
