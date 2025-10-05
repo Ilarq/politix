@@ -353,15 +353,6 @@ export default function DiscussionsPage() {
         if (response.ok) {
           const data = await response.json();
           setPreferredUsername(data.preferredUsername);
-          console.log('Discussions - Fetched preferred username:', data.preferredUsername);
-          console.log('Discussions - Has preferred username:', data.hasPreferredUsername);
-          console.log('Discussions - Last updated:', data.lastUpdated);
-          
-          if (data.preferredUsername) {
-            console.log('Discussions - WILL USE PREFERRED USERNAME:', data.preferredUsername);
-          } else {
-            console.log('Discussions - NO PREFERRED USERNAME, will fall back to Clerk data');
-          }
         }
       } catch (error) {
         console.error('Error fetching preferred username:', error);
@@ -389,11 +380,9 @@ export default function DiscussionsPage() {
       const res = await fetch(`/api/posts/${articleId}`);
       if (res.ok) {
         const data = await res.json();
-        console.log('Article data fetched:', data); // Debug logging
         
         // Check if this is the "Article Not Found" response
         if (data.title === 'Article Not Found' || data.content === 'This article could not be loaded.') {
-          console.log('Article not found, treating as standalone discussion');
           setError('Article not found - this is a standalone discussion topic');
           return;
         }
@@ -465,12 +454,9 @@ export default function DiscussionsPage() {
 
   const fetchUserDiscussions = async () => {
     try {
-      console.log('Fetching user discussions...');
       const token = await getToken();
-      console.log('Got token:', token ? 'yes' : 'no');
       
       if (!token) {
-        console.log('No token available, skipping fetchUserDiscussions');
         return;
       }
       
@@ -480,15 +466,10 @@ export default function DiscussionsPage() {
         },
       });
       
-      console.log('Response status:', res.status);
-      console.log('Response ok:', res.ok);
       
       if (res.ok) {
         const response = await res.json();
         const data = response.discussions || response || [];
-        console.log('Fetched user discussions:', data);
-        console.log('Setting userDiscussions to:', data);
-        console.log('Data type:', typeof data, 'Array?', Array.isArray(data));
         
         // Ensure data is an array before processing
         const discussionsArray = Array.isArray(data) ? data : [];
@@ -524,7 +505,6 @@ export default function DiscussionsPage() {
         );
         
         setUserDiscussions(discussionsWithVotes);
-        console.log('State updated, userDiscussions should now be:', discussionsWithVotes);
       } else {
         const errorText = await res.text();
         console.error('Failed to fetch discussions:', res.status, res.statusText, errorText);
@@ -626,21 +606,14 @@ export default function DiscussionsPage() {
     let username = 'Anonymous';
     
     // ONLY use preferred username from settings - NO Clerk data fallback
-    console.log('Discussions - Preferred username state:', preferredUsername);
-    console.log('Discussions - Preferred username type:', typeof preferredUsername);
-    console.log('Discussions - Preferred username truthy:', !!preferredUsername);
     
     if (preferredUsername && preferredUsername.trim() !== '') {
       username = preferredUsername;
-      console.log('Discussions - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
     } else {
       // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
       username = 'Anonymous';
-      console.log('Discussions - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
-      console.log('Discussions - To set a username, go to Settings and update your username');
     }
     
-    console.log('Discussions - Final username:', username);
     
     // Optimistically add the comment with both structures for compatibility
     const optimisticComment = {
@@ -754,15 +727,12 @@ export default function DiscussionsPage() {
       let username = 'Anonymous';
       
     // ONLY use preferred username from settings - NO Clerk data fallback
-    console.log('Discussions - Reply - Preferred username state:', preferredUsername);
     
     if (preferredUsername && preferredUsername.trim() !== '') {
       username = preferredUsername;
-      console.log('Discussions - Reply - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
     } else {
       // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
       username = 'Anonymous';
-      console.log('Discussions - Reply - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
     }
 
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
