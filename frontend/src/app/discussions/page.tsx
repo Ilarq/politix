@@ -170,6 +170,12 @@ function DiscussionReplyComponent({
       {replyingTo === reply.id && (
         <form onSubmit={handleSubmitReply} className="mt-3 flex gap-2 items-center">
           <input
+            ref={(el) => {
+              if (el && replyingTo === reply.id) {
+                el.focus();
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }
+            }}
             type="text"
             className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:border-gray-400 transition-colors"
             placeholder="Write a reply..."
@@ -1351,6 +1357,12 @@ export default function DiscussionsPage() {
               {replyingTo === comment.id && (
                 <form onSubmit={handleSubmitReply} className="mt-3 flex gap-2 items-center">
                   <input
+                    ref={(el) => {
+                      if (el && replyingTo === comment.id) {
+                        el.focus();
+                        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }
+                    }}
                     type="text"
                     className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:border-gray-400 transition-colors"
                     placeholder="Write a reply..."
