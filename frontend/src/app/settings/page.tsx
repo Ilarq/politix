@@ -229,6 +229,12 @@ export default function SettingsPage() {
 
       // Save username if there are changes
       if (hasUsernameChanges) {
+        console.log('Sending username update request:', { 
+          newUsername, 
+          currentUsername, 
+          hasUsernameChanges 
+        });
+        
         const usernameRes = await fetch('/api/users/profile', {
           method: 'POST',
           headers: {
@@ -241,10 +247,16 @@ export default function SettingsPage() {
           }),
         });
         
+        console.log('Username update response status:', usernameRes.status);
+        
         if (!usernameRes.ok) {
           const errorData = await usernameRes.json();
+          console.error('Username update failed:', errorData);
           throw new Error(errorData.error || 'Failed to update username');
         }
+        
+        const successData = await usernameRes.json();
+        console.log('Username update success:', successData);
         
         setCurrentUsername(newUsername);
         setNewUsername('');

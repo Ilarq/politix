@@ -7,7 +7,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { username, oldUsername } = body;
     
+    console.log('Username update request received:', { username, oldUsername, body });
+    
     if (!username) {
+      console.log('Username update failed: Username is required');
       return NextResponse.json({ 
         error: 'Username is required' 
       }, { status: 400 });
@@ -36,6 +39,13 @@ export async function POST(request: NextRequest) {
     if (oldUsername && oldUsername !== username) {
       console.log(`Updating comments from "${oldUsername}" to "${username}"`);
       
+      const { data: commentsToUpdate, error: selectError } = await supabase
+        .from('comments')
+        .select('id, author')
+        .eq('author', oldUsername);
+
+      console.log(`Found ${commentsToUpdate?.length || 0} comments to update:`, commentsToUpdate);
+
       const { error: updateError } = await supabase
         .from('comments')
         .update({ author: username })
@@ -49,6 +59,8 @@ export async function POST(request: NextRequest) {
       }
 
       console.log(`Successfully updated comments from "${oldUsername}" to "${username}"`);
+    } else {
+      console.log('No oldUsername provided or username unchanged, skipping comment updates');
     }
 
     return NextResponse.json({ 
