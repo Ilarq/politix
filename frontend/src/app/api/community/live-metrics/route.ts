@@ -70,6 +70,35 @@ export async function GET() {
     ];
     const activeUsers = new Set(allUsers).size;
 
+    // Get top commenter (user with most comments)
+    const { data: topCommenterData } = await supabase
+      .from('comments')
+      .select('author')
+      .not('author', 'is', null)
+      .not('author', 'eq', '');
+
+    let topCommenter = null;
+    if (topCommenterData && topCommenterData.length > 0) {
+      // Count comments per author
+      const commentCounts = topCommenterData.reduce((acc: Record<string, number>, comment: any) => {
+        if (comment.author) {
+          acc[comment.author] = (acc[comment.author] || 0) + 1;
+        }
+        return acc;
+      }, {});
+
+      // Find the author with most comments
+      const sortedAuthors = Object.entries(commentCounts)
+        .sort(([,a], [,b]) => b - a);
+      
+      if (sortedAuthors.length > 0) {
+        topCommenter = {
+          username: sortedAuthors[0][0],
+          commentCount: sortedAuthors[0][1]
+        };
+      }
+    }
+
     const metrics = {
       activeUsers,
       totalDiscussions: totalDiscussions || 0,
@@ -83,6 +112,7 @@ export async function GET() {
       },
       topUsers: [], // Would need user activity tracking
       politicalDistribution: [], // Would need user political affiliation tracking
+      topCommenter: topCommenter,
       lastUpdated: new Date()
     };
 
