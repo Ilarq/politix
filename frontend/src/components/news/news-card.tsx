@@ -226,6 +226,7 @@ export function NewsCard({
     message: ''
   })
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
+  const [preferredUsername, setPreferredUsername] = useState<string | null>(null)
 
   useEffect(() => {
     if (id) {
@@ -245,6 +246,24 @@ export function NewsCard({
   useEffect(() => {
     const savedPreference = localStorage.getItem('dontShowDiscussionPrompt');
     setDontShowDiscussionPrompt(savedPreference === 'true');
+  }, []);
+
+  // Fetch preferred username on component mount
+  useEffect(() => {
+    const fetchPreferredUsername = async () => {
+      try {
+        const response = await fetch('/api/users/preferred-username');
+        if (response.ok) {
+          const data = await response.json();
+          setPreferredUsername(data.preferredUsername);
+          console.log('NewsCard - Fetched preferred username:', data.preferredUsername);
+        }
+      } catch (error) {
+        console.error('Error fetching preferred username:', error);
+      }
+    };
+    
+    fetchPreferredUsername();
   }, []);
 
   const fetchComments = async () => {
@@ -335,26 +354,33 @@ export function NewsCard({
       
       // Get user info from the token or use fallback
       let username = 'Anonymous'
-      console.log('Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
-      console.log('User object:', user);
-      console.log('User firstName:', user?.firstName);
-      console.log('User lastName:', user?.lastName);
-      console.log('User emailAddresses:', user?.emailAddresses);
       
-      if (user?.firstName && user?.lastName) {
-        username = `${user.firstName} ${user.lastName}`.trim()
-        console.log('Using full name:', username);
-      } else if (user?.firstName) {
-        username = user.firstName
-        console.log('Using first name:', username);
-      } else if (user?.emailAddresses?.[0]?.emailAddress) {
-        username = user.emailAddresses[0].emailAddress.split('@')[0]
-        console.log('Using email prefix:', username);
-      } else if (user?.id) {
-        username = `User_${user.id.slice(-6)}` // Use last 6 chars of user ID
-        console.log('Using user ID:', username);
+      // Use preferred username if available, otherwise fall back to Clerk data
+      if (preferredUsername) {
+        username = preferredUsername;
+        console.log('NewsCard - Using preferred username:', username);
       } else {
-        console.log('No user data available, using Anonymous');
+        console.log('Authentication state:', { isSignedIn, user: !!user, userId: user?.id });
+        console.log('User object:', user);
+        console.log('User firstName:', user?.firstName);
+        console.log('User lastName:', user?.lastName);
+        console.log('User emailAddresses:', user?.emailAddresses);
+        
+        if (user?.firstName && user?.lastName) {
+          username = `${user.firstName} ${user.lastName}`.trim()
+          console.log('Using full name:', username);
+        } else if (user?.firstName) {
+          username = user.firstName
+          console.log('Using first name:', username);
+        } else if (user?.emailAddresses?.[0]?.emailAddress) {
+          username = user.emailAddresses[0].emailAddress.split('@')[0]
+          console.log('Using email prefix:', username);
+        } else if (user?.id) {
+          username = `User_${user.id.slice(-6)}` // Use last 6 chars of user ID
+          console.log('Using user ID:', username);
+        } else {
+          console.log('No user data available, using Anonymous');
+        }
       }
       
       console.log('Final username:', username);
@@ -490,12 +516,19 @@ export function NewsCard({
       
       // Get user info from the token or use fallback
       let username = 'Anonymous'
-      if (user?.username) {
-        username = user.username
-      } else if (user?.firstName) {
-        username = user.firstName
-      } else if (user?.emailAddresses?.[0]?.emailAddress) {
-        username = user.emailAddresses[0].emailAddress.split('@')[0]
+      
+      // Use preferred username if available, otherwise fall back to Clerk data
+      if (preferredUsername) {
+        username = preferredUsername;
+        console.log('NewsCard - Reply using preferred username:', username);
+      } else {
+        if (user?.username) {
+          username = user.username
+        } else if (user?.firstName) {
+          username = user.firstName
+        } else if (user?.emailAddresses?.[0]?.emailAddress) {
+          username = user.emailAddresses[0].emailAddress.split('@')[0]
+        }
       }
       
       const res = await fetch(`/api/comments/reply/${replyingTo}`, {
