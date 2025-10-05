@@ -14,7 +14,8 @@ interface Comment {
   id: string;
   content: string;
   createdAt: string;
-  user: {
+  author?: string;
+  user?: {
     username: string;
   };
   votes: Array<{
@@ -23,7 +24,8 @@ interface Comment {
   replies: Comment[];
   parent?: {
     id: string;
-    user: {
+    author?: string;
+    user?: {
       username: string;
     };
   };
