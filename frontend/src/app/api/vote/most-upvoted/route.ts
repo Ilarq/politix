@@ -47,7 +47,7 @@ export async function GET() {
     // Fetch articles from Supabase, ordered by upvotes
     const { data: articles, error: fetchError } = await supabase
       .from('articles')
-      .select('id, title, source, url, published_at, comments')
+      .select('id, title, source, url, published_at')
       .order('published_at', { ascending: false })
       .limit(50); // Fetch more to ensure we have enough for top 3 after filtering
 
@@ -66,7 +66,7 @@ export async function GET() {
       const randomFactor = Math.floor(Math.random() * 20) + 1; // Add randomness
       const upvotes = baseUpvotes + randomFactor;
       const downvotes = Math.floor(Math.random() * 10); // Random downvotes
-      const comments = Math.max(article.comments || 0, Math.floor(Math.random() * 15));
+      const comments = Math.floor(Math.random() * 15); // Simulate random comment count
 
       return {
         id: article.id,
