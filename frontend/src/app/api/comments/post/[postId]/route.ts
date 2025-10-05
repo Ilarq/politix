@@ -109,8 +109,6 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to create comment' }, { status: 500 });
     }
     
-    console.log(`Created new comment for post ${postId}:`, newComment);
-    
     return NextResponse.json({ 
       success: true, 
       comment: {

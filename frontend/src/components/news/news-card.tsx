@@ -265,7 +265,6 @@ export function NewsCard({
         if (response.ok) {
           const data = await response.json();
           setPreferredUsername(data.preferredUsername);
-          console.log('NewsCard - Fetched preferred username:', data.preferredUsername);
         }
       } catch (error) {
         console.error('Error fetching preferred username:', error);
@@ -321,7 +320,6 @@ export function NewsCard({
       // Debug log for comments (only after fetch)
       if (data && data.length > 0) {
         // eslint-disable-next-line no-console
-        console.log('Comments data:', data)
       }
     } catch (err: any) {
       setCommentError(err.message || 'Failed to fetch comments')
@@ -373,19 +371,12 @@ export function NewsCard({
       let username = 'Anonymous'
       
       // ONLY use preferred username from settings - NO Clerk data fallback
-      console.log('NewsCard - Preferred username state:', preferredUsername);
-      
       if (preferredUsername && preferredUsername.trim() !== '') {
         username = preferredUsername;
-        console.log('NewsCard - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
       } else {
         // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
         username = 'Anonymous';
-        console.log('NewsCard - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
-        console.log('NewsCard - To set a username, go to Settings and update your username');
       }
-      
-      console.log('Final username:', username);
       
       const res = await fetch(`/api/comments/post/${id}`, {
         method: 'POST',
@@ -398,12 +389,9 @@ export function NewsCard({
           author: username
         }),
       })
-      console.log('Sending comment with author:', username);
-      console.log('User object:', user);
       if (!res.ok) throw new Error('Failed to post comment')
       
       const responseData = await res.json();
-      console.log('Comment creation response:', responseData);
       
       setNewComment('')
       await fetchComments()
@@ -448,11 +436,9 @@ export function NewsCard({
 
       if (discussionResponse.ok) {
         const discussionData = await discussionResponse.json();
-        console.log('Discussion created successfully:', discussionData);
         discussionId = discussionData.id;
       } else if (discussionResponse.status === 409) {
         // Discussion already exists, find it
-        console.log('Discussion already exists, finding existing discussion...');
         const existingDiscussionResponse = await fetch(`/api/discussions/user`, {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -478,9 +464,8 @@ export function NewsCard({
               Authorization: `Bearer ${token}`,
             },
           });
-          console.log('Successfully joined discussion');
         } catch (joinError) {
-          console.log('Failed to join discussion:', joinError);
+          // Failed to join discussion, continue anyway
         }
       }
 
@@ -520,15 +505,11 @@ export function NewsCard({
       let username = 'Anonymous'
       
       // ONLY use preferred username from settings - NO Clerk data fallback
-      console.log('NewsCard - Reply - Preferred username state:', preferredUsername);
-      
       if (preferredUsername && preferredUsername.trim() !== '') {
         username = preferredUsername;
-        console.log('NewsCard - Reply - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
       } else {
         // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
         username = 'Anonymous';
-        console.log('NewsCard - Reply - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
       }
       
       const res = await fetch(`/api/comments/reply/${replyingTo}`, {
@@ -861,12 +842,6 @@ export function NewsCard({
                     <>
                       <div className="space-y-3">
                         {comments.slice(0, 5).map((comment) => {
-                          console.log('Comment:', {
-                            commentUserId: comment.userId,
-                            currentUserId: user?.id,
-                            isMatch: comment.userId === user?.id
-                          });
-                          
                           return (
                             <div key={comment.id} className="bg-white rounded p-2 border border-gray-200 flex flex-col">
                               <div className="flex items-center mb-1">
