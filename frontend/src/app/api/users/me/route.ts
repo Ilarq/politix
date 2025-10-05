@@ -1,28 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const { userId } = await auth();
+    console.log('Users/me API called');
     
-    console.log('Users/me API called, userId:', userId);
-    
-    if (!userId) {
-      console.log('Users/me API: No userId found, returning 401');
-      return NextResponse.json({ 
-        success: false,
-        error: 'Not authenticated' 
-      }, { status: 401 });
-    }
-
-    // In a real app, you would fetch the current user's data from the database
-    // For now, we'll return a default user profile with the Clerk user ID
+    // Since the frontend is already loading username from Clerk,
+    // we'll just return a default user profile for political affiliation
     const userData = {
       success: true, 
       user: {
-        id: userId,
+        id: 'default-user',
         username: 'Anonymous', // This will be overridden by the frontend using Clerk data
         politicalAffiliation: 'Independent',
         createdAt: new Date().toISOString()
