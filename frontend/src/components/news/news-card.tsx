@@ -969,7 +969,7 @@ export function NewsCard({
               </div>
               {comments.length > 3 && (
                 <div className="mt-3 text-center">
-                  <Link href="/discussions">
+                  <Link href={`/discussions?postId=${id}&article=${encodeURIComponent(title)}&id=${id}`}>
                     <Button
                       variant="outline"
                       size="sm"
