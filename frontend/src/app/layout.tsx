@@ -12,6 +12,11 @@ const inter = Inter({ subsets: ['latin'] })
 export const metadata = {
   title: 'Politix - Political Engagement Platform',
   description: 'Discuss, vote, and track presidential approval ratings in real-time',
+  icons: {
+    icon: '/favicon.jpg',
+    shortcut: '/favicon.jpg',
+    apple: '/favicon.jpg',
+  },
 }
 
 export default function RootLayout({
