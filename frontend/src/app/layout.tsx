@@ -13,9 +13,9 @@ export const metadata = {
   title: 'Politix - Political Engagement Platform',
   description: 'Discuss, vote, and track presidential approval ratings in real-time',
   icons: {
-    icon: '/favicon.jpg',
-    shortcut: '/favicon.jpg',
-    apple: '/favicon.jpg',
+    icon: '/favicon2.png',
+    shortcut: '/favicon2.png',
+    apple: '/favicon2.png',
   },
 }
 
