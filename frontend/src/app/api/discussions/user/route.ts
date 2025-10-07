@@ -30,9 +30,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Fetch user-specific discussions from Supabase
+    // Fetch user-specific discussions from Supabase (using discussions table with user_id filter)
     const { data: discussions, error } = await supabase
-      .from('user_discussions')
+      .from('discussions')
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
     // Check if discussion already exists for this user and article
     if (articleId) {
       const { data: existingDiscussion } = await supabase
-        .from('user_discussions')
+        .from('discussions')
         .select('*')
         .eq('user_id', userId)
         .eq('article_id', articleId)
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
 
     // Store the discussion in Supabase
     const { data: savedDiscussion, error } = await supabase
-      .from('user_discussions')
+      .from('discussions')
       .insert([newDiscussion])
       .select()
       .single();
@@ -170,7 +170,7 @@ export async function DELETE(request: NextRequest) {
 
     // Delete the user-specific discussion from Supabase
     const { error } = await supabase
-      .from('user_discussions')
+      .from('discussions')
       .delete()
       .eq('user_id', userId)
       .eq('article_id', articleId);
