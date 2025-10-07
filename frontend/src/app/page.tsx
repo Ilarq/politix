@@ -291,10 +291,10 @@ export default function Home() {
         const data = await response.json();
         const vote = data.data?.vote;
         console.log('Received vote data:', data.data);
-        // Convert string vote to numeric value for button highlighting
-        if (vote === 'approve') {
+        // Convert integer vote to numeric value for button highlighting
+        if (vote === 1) {
           setUserApprovalVote(1);
-        } else if (vote === 'disapprove') {
+        } else if (vote === -1) {
           setUserApprovalVote(-1);
         } else {
           setUserApprovalVote(null);

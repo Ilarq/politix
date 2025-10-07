@@ -26,20 +26,18 @@ export async function GET(
       console.log('Using user ID from URL params:', userId);
     }
     
-    // Get vote counts from shared storage
-    const articleVotes = await voteStorage.get(articleId);
-    
-    // Get user's specific vote
-    const userVote = articleVotes.userVotes[userId] || null;
+    // Get vote data from storage with user context
+    const voteData = await voteStorage.get(articleId, userId);
     
     const voteCounts = {
-      upvotes: articleVotes.upvotes,
-      downvotes: articleVotes.downvotes,
-      totalVotes: articleVotes.upvotes + articleVotes.downvotes,
-      userVote: userVote, // null, 'upvote', or 'downvote'
+      upvotes: voteData.upvotes,
+      downvotes: voteData.downvotes,
+      totalVotes: voteData.totalVotes,
+      netScore: voteData.netScore,
+      userVote: voteData.userVote, // 1 for upvote, -1 for downvote, null for no vote
       lastUpdated: new Date(),
-      votePercentage: articleVotes.upvotes + articleVotes.downvotes > 0 
-        ? Math.round((articleVotes.upvotes / (articleVotes.upvotes + articleVotes.downvotes)) * 100) 
+      votePercentage: voteData.totalVotes > 0 
+        ? Math.round((voteData.upvotes / voteData.totalVotes) * 100) 
         : 0
     };
     
@@ -86,11 +84,12 @@ export async function POST(
     const voteCounts = {
       upvotes: updatedVotes.upvotes,
       downvotes: updatedVotes.downvotes,
-      totalVotes: updatedVotes.upvotes + updatedVotes.downvotes,
-      userVote: voteType,
+      totalVotes: updatedVotes.totalVotes,
+      netScore: updatedVotes.netScore,
+      userVote: updatedVotes.userVote, // 1 for upvote, -1 for downvote, null for no vote
       lastUpdated: new Date(),
-      votePercentage: updatedVotes.upvotes + updatedVotes.downvotes > 0 
-        ? Math.round((updatedVotes.upvotes / (updatedVotes.upvotes + updatedVotes.downvotes)) * 100) 
+      votePercentage: updatedVotes.totalVotes > 0 
+        ? Math.round((updatedVotes.upvotes / updatedVotes.totalVotes) * 100) 
         : 0
     };
     

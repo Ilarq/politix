@@ -15,7 +15,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
   const [loading, setLoading] = useState(false)
-  const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null)
+  const [userVote, setUserVote] = useState<number | null>(null) // 1 for upvote, -1 for downvote, null for no vote
 
   // Sync local state with props
   useEffect(() => {

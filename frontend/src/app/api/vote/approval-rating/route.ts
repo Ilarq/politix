@@ -18,15 +18,13 @@ export async function GET() {
       });
     }
 
-    // Create a UUID-compatible hash for the article ID
-    const crypto = require('crypto');
-    const hash = crypto.createHash('md5').update('approval-rating').digest('hex');
-    const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+    // Use the special approval-rating article ID
+    const articleId = 'approval-rating';
     
     const { data: votesData, error } = await supabase
       .from('votes')
       .select('vote_type')
-      .eq('article_id', uuidArticleId);
+      .eq('article_id', articleId);
 
     if (error) {
       console.error('Error fetching votes:', error);
@@ -42,9 +40,9 @@ export async function GET() {
       });
     }
 
-    // Calculate totals from individual votes
-    const approve = votesData?.filter(v => v.vote_type === 'approve').length || 0;
-    const disapprove = votesData?.filter(v => v.vote_type === 'disapprove').length || 0;
+    // Calculate totals from individual votes using integers
+    const approve = votesData?.filter(v => v.vote_type === 1).length || 0;
+    const disapprove = votesData?.filter(v => v.vote_type === -1).length || 0;
     const totalVotes = approve + disapprove;
     const percentage = totalVotes > 0 ? Math.round((approve / totalVotes) * 100) : 0;
 
@@ -103,72 +101,50 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    // Create a UUID-compatible hash for the article ID
-    const crypto = require('crypto');
-    const hash = crypto.createHash('md5').update('approval-rating').digest('hex');
-    const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+    // Use the special approval-rating article ID
+    const articleId = 'approval-rating';
     
-    // Ensure the article exists in the articles table
-    const { error: articleError } = await supabase
-      .from('articles')
-      .upsert({
-        id: uuidArticleId,
-        title: 'Presidential Approval Rating',
-        content: 'Live presidential approval rating poll',
-        source: 'Politix Platform',
-        published_at: new Date().toISOString(),
-        created_at: new Date().toISOString()
-      });
-
-    if (articleError) {
-      console.error('Error creating/updating article:', articleError);
-      return NextResponse.json({
-        success: false,
-        error: 'Failed to create article entry'
-      }, { status: 500 });
-    }
-
+    // Convert vote to integer
+    const voteValue = vote === 'approve' ? 1 : -1;
+    
     // Check if user already voted
     const { data: existingVote } = await supabase
       .from('votes')
-      .select('vote_type')
-      .eq('article_id', uuidArticleId)
+      .select('id, vote_type')
+      .eq('article_id', articleId)
       .eq('user_id', userId)
       .single();
 
-    // If user already voted, delete the old vote
     if (existingVote) {
+      // If same vote → remove (toggle off)
+      if (existingVote.vote_type === voteValue) {
+        await supabase
+          .from('votes')
+          .delete()
+          .eq('id', existingVote.id);
+      } else {
+        // Update vote
+        await supabase
+          .from('votes')
+          .update({ vote_type: voteValue })
+          .eq('id', existingVote.id);
+      }
+    } else {
+      // Create new vote
       await supabase
         .from('votes')
-        .delete()
-        .eq('article_id', uuidArticleId)
-        .eq('user_id', userId);
-    }
-
-    // Insert new vote
-    const { error: insertError } = await supabase
-      .from('votes')
-      .insert({
-        id: crypto.randomUUID(),
-        article_id: uuidArticleId,
-        user_id: userId,
-        vote_type: vote,
-        created_at: new Date().toISOString()
-      });
-
-    if (insertError) {
-      console.error('Error inserting vote:', insertError);
-      return NextResponse.json({
-        success: false,
-        error: 'Failed to record vote'
-      }, { status: 500 });
+        .insert({
+          article_id: articleId,
+          user_id: userId,
+          vote_type: voteValue
+        });
     }
 
     // Get updated totals from Supabase
     const { data: votesData, error: fetchError } = await supabase
       .from('votes')
       .select('vote_type')
-      .eq('article_id', uuidArticleId);
+      .eq('article_id', articleId);
 
     if (fetchError) {
       console.error('Error fetching votes:', fetchError);
@@ -178,9 +154,9 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
 
-    // Calculate totals
-    const approve = votesData?.filter(v => v.vote_type === 'approve').length || 0;
-    const disapprove = votesData?.filter(v => v.vote_type === 'disapprove').length || 0;
+    // Calculate totals using integers
+    const approve = votesData?.filter(v => v.vote_type === 1).length || 0;
+    const disapprove = votesData?.filter(v => v.vote_type === -1).length || 0;
     const totalVotes = approve + disapprove;
     const percentage = totalVotes > 0 ? Math.round((approve / totalVotes) * 100) : 0;
 

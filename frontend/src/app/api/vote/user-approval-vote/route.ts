@@ -32,16 +32,14 @@ export async function GET(request: Request) {
       console.log('Using user ID from URL params:', userId);
     }
     
-    // Create a UUID-compatible hash for the article ID
-    const crypto = require('crypto');
-    const hash = crypto.createHash('md5').update('approval-rating').digest('hex');
-    const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+    // Use the special approval-rating article ID
+    const articleId = 'approval-rating';
 
     // Check if user has voted on approval rating
     const { data: userVote } = await supabase
       .from('votes')
       .select('vote_type, created_at')
-      .eq('article_id', uuidArticleId)
+      .eq('article_id', articleId)
       .eq('user_id', userId)
       .single();
 
