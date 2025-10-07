@@ -30,10 +30,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Fetch discussions from Supabase (temporarily without user_id filter)
+    // Fetch discussions from Supabase filtered by user_id
     const { data: discussions, error } = await supabase
       .from('discussions')
       .select('*')
+      .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -81,12 +82,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Check if discussion already exists for this article (temporarily without article_id check)
+    // Check if discussion already exists for this article
     if (articleId) {
       const { data: existingDiscussion } = await supabase
         .from('discussions')
         .select('*')
-        .eq('title', title)
+        .eq('article_id', articleId)
+        .eq('user_id', userId)
         .single();
 
       if (existingDiscussion) {
@@ -98,11 +100,14 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create new discussion (only required fields)
+    // Create new discussion with user-specific fields
     const newDiscussion = {
       title,
       content,
-      author: 'You'
+      author: 'You',
+      user_id: userId,
+      article_id: articleId || null,
+      type: type || 'user'
     };
 
     // Store the discussion in Supabase
@@ -145,11 +150,11 @@ export async function DELETE(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { articleId } = body;
+    const { discussionId } = body;
     
-    if (!articleId) {
+    if (!discussionId) {
       return NextResponse.json({ 
-        error: 'Article ID is required' 
+        error: 'Discussion ID is required' 
       }, { status: 400 });
     }
 
@@ -157,11 +162,12 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Delete the discussion from Supabase (using title as identifier)
+    // Delete the discussion from Supabase (filtered by user_id and discussion ID)
     const { error } = await supabase
       .from('discussions')
       .delete()
-      .eq('title', title);
+      .eq('id', discussionId)
+      .eq('user_id', userId);
 
     if (error) {
       console.error('Error deleting user discussion:', error);
