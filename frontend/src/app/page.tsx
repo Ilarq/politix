@@ -569,7 +569,7 @@ export default function Home() {
     if (isLoaded) {
       fetchUserApprovalVote();
     }
-  }, [isLoaded, isSignedIn, user?.id]);
+  }, [isLoaded, isSignedIn]);
 
   // Update refresh timer every second and trigger refresh when timer reaches 0
   useEffect(() => {
