@@ -98,14 +98,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create new discussion (minimal fields)
+    // Create new discussion (only required fields)
     const newDiscussion = {
       title,
       content,
-      author: 'You',
-      upvotes: 0,
-      downvotes: 0,
-      comment_count: 0
+      author: 'You'
     };
 
     // Store the discussion in Supabase
