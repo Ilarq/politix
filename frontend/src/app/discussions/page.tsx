@@ -1372,6 +1372,7 @@ export default function DiscussionsPage() {
             <UserDiscussionsTab 
               onDeleteQuestion={handleDeleteUserQuestion}
               onDeleteAnswer={handleDeleteUserAnswer}
+              getPreference={getPreference}
             />
           )}
         </div>
@@ -1841,10 +1842,12 @@ export default function DiscussionsPage() {
 // User Discussions Tab Component
 function UserDiscussionsTab({
   onDeleteQuestion, 
-  onDeleteAnswer
+  onDeleteAnswer,
+  getPreference
 }: { 
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
+  getPreference: (key: string, defaultValue?: string) => string;
 }) {
   const [userQuestions, setUserQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
