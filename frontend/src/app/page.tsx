@@ -8,6 +8,7 @@ import { formatDistanceToNow, format } from 'date-fns';
 import { Article } from '@/types/article';
 import { useVote } from '@/hooks/use-vote';
 import { useAuth, useClerk } from '@clerk/nextjs';
+import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { SignupRedirect } from '@/components/auth/signup-redirect';
 import toast from 'react-hot-toast';
 import { Search, ExternalLink } from 'lucide-react';
@@ -87,6 +88,7 @@ export default function Home() {
   } | null>(null);
   const { isSignedIn, isLoaded, getToken } = useAuth();
   const { session } = useClerk();
+  const { preferences, setPreference, getPreference, sessionId } = useUserPreferences();
 
   // Ref to track the timer interval
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -169,8 +171,8 @@ export default function Home() {
         // Check user vote status
         await checkUserVote();
         
-        // Check localStorage for existing vote status (fallback)
-        const storedVote = localStorage.getItem('userVotedFor');
+        // Check Supabase preferences for existing vote status (fallback)
+        const storedVote = getPreference('userVotedFor', '');
         if (storedVote && !userVotedFor) {
           setUserVotedFor(storedVote);
         }
@@ -256,11 +258,11 @@ export default function Home() {
       // Generate a consistent anonymous user ID if not signed in
       let userId = 'anonymous-user';
       if (!isSignedIn && typeof window !== 'undefined') {
-        // Try to get or create a consistent anonymous user ID
-        let anonymousId = localStorage.getItem('politix_anonymous_id');
+        // Try to get or create a consistent anonymous user ID from Supabase session
+        let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          localStorage.setItem('politix_anonymous_id', anonymousId);
+          setPreference('anonymousId', anonymousId);
         }
         userId = anonymousId;
       }
@@ -309,7 +311,7 @@ export default function Home() {
         if (articlesChanged && currentIds.length > 0) {
           // Reset voting state when articles change
           setUserVotedFor(null);
-          localStorage.removeItem('userVotedFor');
+          setPreference('userVotedFor', '');
         }
         
         setTop3Articles(newArticles);
@@ -484,7 +486,7 @@ export default function Home() {
     if (isSignedIn) {
       // Clear guest mode flag when user signs in
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('politix_guest_mode');
+        setPreference('guestMode', 'false');
       }
       fetchUserApprovalVote();
     } else {
@@ -597,7 +599,7 @@ export default function Home() {
   // Show sign-up redirect for unauthenticated users who haven't chosen guest mode
   if (isLoaded && !isSignedIn) {
     // Check if user has chosen to continue as guest
-    const isGuestMode = typeof window !== 'undefined' && localStorage.getItem('politix_guest_mode') === 'true';
+    const isGuestMode = typeof window !== 'undefined' && getPreference('guestMode', 'false') === 'true';
     
     if (!isGuestMode) {
       return <SignupRedirect />;
@@ -648,11 +650,11 @@ export default function Home() {
       // Generate a consistent anonymous user ID if not signed in
       let userId = 'anonymous-user';
       if (!isSignedIn && typeof window !== 'undefined') {
-        // Try to get or create a consistent anonymous user ID
-        let anonymousId = localStorage.getItem('politix_anonymous_id');
+        // Try to get or create a consistent anonymous user ID from Supabase session
+        let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          localStorage.setItem('politix_anonymous_id', anonymousId);
+          setPreference('anonymousId', anonymousId);
         }
         userId = anonymousId;
       }
