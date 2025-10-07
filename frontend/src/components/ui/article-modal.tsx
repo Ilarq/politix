@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { formatTimeAgo } from '@/lib/utils';
 import { useAuth, useUser } from '@clerk/nextjs';
+import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { useVote } from '@/hooks/use-vote';
 import toast from 'react-hot-toast';
 
@@ -40,8 +41,8 @@ const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
   );
 };
 
-// Helper function to get political affiliation for a comment (with localStorage fallback for current user)
-const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
+// Helper function to get political affiliation for a comment (with Supabase fallback for current user)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
   // If comment already has political affiliation, use it
   if (comment.user?.politicalAffiliation) {
     return comment.user.politicalAffiliation;
@@ -56,7 +57,7 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
     }
   }
   
-  // If this is the current user's comment, check localStorage
+  // If this is the current user's comment, check Supabase preferences
   if (currentUser && comment.author) {
     const currentUsername = currentUser.username || 
                            (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
@@ -65,7 +66,7 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
     
     // Check if the author matches (either exact match or starts with currentUsername|)
     if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
-      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
       if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
         return savedAffiliation;
       }
@@ -128,7 +129,7 @@ function ReplyComponent({
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
           <span className="font-medium text-sm">{cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}</span>
-          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
+          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
           {reply.parent && (
             <span className="text-xs text-muted-foreground">
               replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
@@ -263,6 +264,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
+  const { getPreference } = useUserPreferences();
   const { upvotes, downvotes, loading: voting, handleVote } = useVote({ 
     postId: article.id, 
     initialUpvotes: article.upvotes || 0, 
@@ -363,8 +365,8 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       
   const username = getDisplayUsername();
   
-  // Get user's political affiliation from localStorage
-  const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    // Get user's political affiliation from Supabase preferences
+    const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
   
   const response = await fetch(`/api/comments/post/${article.id}`, {
     method: 'POST',
@@ -407,8 +409,8 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
     try {
       const username = getDisplayUsername();
       
-      // Get user's political affiliation from localStorage
-      const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    // Get user's political affiliation from Supabase preferences
+    const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
       
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
@@ -585,7 +587,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <span className="font-medium">{cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}</span>
-                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user))}
+                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
                             <span className="text-sm text-muted-foreground">
                               {formatTimeAgo(comment.createdAt)}
                             </span>
