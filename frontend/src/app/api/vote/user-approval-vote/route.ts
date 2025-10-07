@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { auth } from '@clerk/nextjs/server';
+import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
 export async function GET(request: Request) {
   try {
@@ -59,7 +61,22 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { vote, userId = 'anonymous-user' } = body; // 'approve' or 'disapprove'
+    const { vote } = body; // 'approve' or 'disapprove'
+    
+    // Get user ID from Clerk authentication or request body
+    let userId = null;
+    try {
+      const authResult = await auth();
+      userId = authResult?.userId;
+    } catch (authError) {
+      console.log('Clerk auth not available, using fallback approach');
+    }
+    
+    // If no authenticated user ID, get from request body (for anonymous users)
+    if (!userId) {
+      userId = getUserIdFromRequest(body);
+      console.log('Using user ID from request:', userId);
+    }
     
     if (vote !== 'approve' && vote !== 'disapprove') {
       return NextResponse.json({

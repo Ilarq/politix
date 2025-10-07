@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { voteStorage } from '@/lib/vote-storage';
+import { auth } from '@clerk/nextjs/server';
+import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,8 +38,20 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid vote type' }, { status: 400 });
       }
 
-      // Use a default user ID for now (in production, get from authentication)
-      const userId = 'anonymous-user';
+      // Get user ID from Clerk authentication or request body
+      let userId = null;
+      try {
+        const authResult = await auth();
+        userId = authResult?.userId;
+      } catch (authError) {
+        console.log('Clerk auth not available, using fallback approach');
+      }
+      
+      // If no authenticated user ID, get from request body (for anonymous users)
+      if (!userId) {
+        userId = getUserIdFromRequest(body);
+        console.log('Using user ID from request:', userId);
+      }
 
       // Use shared vote storage
       const updatedVotes = await voteStorage.vote(articleId, userId, normalizedVoteType);
