@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
+import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { 
   User, 
   Palette, 
@@ -35,6 +36,7 @@ export default function SettingsPage() {
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
   const router = useRouter();
+  const { preferences, setPreference, getPreference, loading: preferencesLoading } = useUserPreferences();
   const [politicalAffiliation, setPoliticalAffiliation] = useState<string>('');
   const [originalPoliticalAffiliation, setOriginalPoliticalAffiliation] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
@@ -64,21 +66,14 @@ export default function SettingsPage() {
     if (!isSignedIn) {
       router.push('/sign-in');
     } else {
-      // Load political affiliation from localStorage first, then from API as fallback
-      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
-      if (savedAffiliation) {
-        setPoliticalAffiliation(savedAffiliation);
-        setOriginalPoliticalAffiliation(savedAffiliation);
-      } else {
-        // Fallback to API if no localStorage data
-        fetch('/api/users/party').then(async (res) => {
-          if (res.ok) {
-            const data = await res.json();
-            setPoliticalAffiliation(data.politicalAffiliation || '');
-            setOriginalPoliticalAffiliation(data.politicalAffiliation || '');
-          }
-        });
-      }
+      // Load political affiliation from Supabase preferences
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+      setPoliticalAffiliation(savedAffiliation);
+      setOriginalPoliticalAffiliation(savedAffiliation);
+      
+      // Load font size from Supabase preferences
+      const savedFontSize = getPreference('fontSize', 'medium');
+      setFontSize(savedFontSize);
 
       // Fetch platform stats
       fetch('/api/stats/platform').then(async (res) => {
@@ -131,8 +126,8 @@ export default function SettingsPage() {
           throw new Error(errorData.error || 'Failed to update political affiliation');
         }
         
-        // Store in localStorage for session persistence
-        localStorage.setItem('userPoliticalAffiliation', politicalAffiliation);
+        // Store in Supabase preferences
+        await setPreference('politicalAffiliation', politicalAffiliation);
         
         setOriginalPoliticalAffiliation(politicalAffiliation);
         setHasUnsavedChanges(false);
@@ -303,7 +298,10 @@ export default function SettingsPage() {
                       <div className="mt-1">
                         <Select
                           value={fontSize}
-                          onValueChange={setFontSize}
+                          onValueChange={(value) => {
+                            setFontSize(value);
+                            setPreference('fontSize', value);
+                          }}
                         >
                           <option value="small">Small</option>
                           <option value="medium">Medium</option>

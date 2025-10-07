@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast'
 import { Sidebar } from '@/components/layout/sidebar'
 import { DebateProvider } from '@/contexts/debate-context'
 import { Analytics } from '@vercel/analytics/next'
+import { FontSizeProvider } from '@/components/font-size-provider'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -39,16 +40,11 @@ export default function RootLayout({
               __html: `
                 (function() {
                   try {
-                    const savedFontSize = localStorage.getItem('politix-font-size') || 'medium';
                     const root = document.documentElement;
                     
                     // Force light theme
                     root.classList.remove('dark');
                     root.setAttribute('data-theme', 'light');
-                    
-                    // Apply font size
-                    root.className = root.className.replace(/font-\\w+/g, '');
-                    root.classList.add('font-' + savedFontSize);
                   } catch (e) {
                     console.log('Font size initialization failed:', e);
                   }
@@ -65,15 +61,17 @@ export default function RootLayout({
             disableTransitionOnChange
           >
             <DebateProvider>
-              <Toaster position="bottom-right" />
-              <div className="flex flex-col h-screen">
-                <main className="flex-1 flex">
-                  <Sidebar />
-                  <div className="flex-1 h-screen overflow-y-auto">
-                    {children}
-                  </div>
-                </main>
-              </div>
+              <FontSizeProvider>
+                <Toaster position="bottom-right" />
+                <div className="flex flex-col h-screen">
+                  <main className="flex-1 flex">
+                    <Sidebar />
+                    <div className="flex-1 h-screen overflow-y-auto">
+                      {children}
+                    </div>
+                  </main>
+                </div>
+              </FontSizeProvider>
               <Analytics />
             </DebateProvider>
           </ThemeProvider>
