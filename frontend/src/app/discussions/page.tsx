@@ -2059,6 +2059,7 @@ function UserDiscussionsTab({
               question={question} 
               onDeleteQuestion={onDeleteQuestion}
               onDeleteAnswer={onDeleteAnswer}
+              getPreference={getPreference}
             />
           ))
         ) : userQuestions.length > 0 ? (
@@ -2087,11 +2088,13 @@ function UserDiscussionsTab({
 function UserQuestionCard({ 
   question, 
   onDeleteQuestion, 
-  onDeleteAnswer
+  onDeleteAnswer,
+  getPreference
 }: { 
   question: any;
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
+  getPreference: (key: string, defaultValue?: string) => string;
 }) {
   const [answers, setAnswers] = useState<any[]>([]);
   const [showAnswers, setShowAnswers] = useState(false);
