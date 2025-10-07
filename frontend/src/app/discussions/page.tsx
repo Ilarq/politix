@@ -133,6 +133,7 @@ function DiscussionReplyComponent({
   setCommentVotes,
   isSignedIn,
   user,
+  getPreference,
   handleDeleteComment,
   handleReportComment
 }: {
@@ -148,6 +149,7 @@ function DiscussionReplyComponent({
   setCommentVotes: (updater: (prev: Record<string, { upvotes: number; downvotes: number }>) => Record<string, { upvotes: number; downvotes: number }>) => void;
   isSignedIn: boolean;
   user: any;
+  getPreference: (key: string, defaultValue?: string) => string;
   handleDeleteComment: (id: string) => void;
   handleReportComment: (commentId: string, username: string, content: string) => void;
 }) {
@@ -266,6 +268,7 @@ function DiscussionReplyComponent({
               setCommentVotes={setCommentVotes}
               isSignedIn={isSignedIn}
               user={user}
+              getPreference={getPreference}
               handleDeleteComment={handleDeleteComment}
               handleReportComment={handleReportComment}
             />
@@ -1602,6 +1605,7 @@ export default function DiscussionsPage() {
                       setCommentVotes={setCommentVotes}
                       isSignedIn={isSignedIn || false}
                       user={user}
+                      getPreference={getPreference}
                       handleDeleteComment={handleDeleteComment}
                       handleReportComment={handleReportComment}
                     />
