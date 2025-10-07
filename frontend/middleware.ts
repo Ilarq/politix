@@ -1,22 +1,22 @@
-// Temporarily disabled for Vercel deployment
-// import { authMiddleware } from '@clerk/nextjs';
+import { authMiddleware } from '@clerk/nextjs';
 
-// export default authMiddleware({
-//   publicRoutes: [
-//     '/',
-//     '/sign-in(.*)',
-//     '/sign-up(.*)',
-//     '/api/webhooks(.*)',
-//     '/api/news-cache(.*)',
-//     '/api/community(.*)',
-//     '/api/discussions(.*)',
-//     '/api/vote(.*)',
-//     '/api/users(.*)',
-//     '/api/stats(.*)',
-//     '/api/debate(.*)'
-//   ]
-// });
+export default authMiddleware({
+  publicRoutes: [
+    '/',
+    '/sign-in(.*)',
+    '/sign-up(.*)',
+    '/api/webhooks(.*)',
+    '/api/news-cache(.*)',
+    '/api/community(.*)',
+    '/api/stats(.*)',
+    '/api/news(.*)',
+    '/api/stocks(.*)',
+    '/api/test(.*)',
+    '/api/debug(.*)',
+    '/api/migrate(.*)'
+  ]
+});
 
-// export const config = {
-//   matcher: ['/((?!.*\\..*|_next).*)', '/', '/(api|trpc)(.*)'],
-// };
+export const config = {
+  matcher: ['/((?!.*\\..*|_next).*)', '/', '/(api|trpc)(.*)'],
+};

@@ -1,8 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { articleStorage } from '@/lib/article-storage';
+import { supabase } from '@/lib/supabase';
+import crypto from 'crypto';
 
 // Force dynamic rendering
 export const dynamic = 'force-dynamic';
+
+// Generate consistent article ID
+function generateArticleId(title: string, url: string): string {
+  const combined = `${title}-${url}`;
+  const hash = crypto.createHash('md5').update(combined).digest('hex');
+  return `news-${hash.substring(0, 16).toUpperCase()}`;
+}
+
+// Sanitize article hash for database storage
+function sanitizeArticleHash(hash: string): string {
+  return hash.replace(/[^a-zA-Z0-9]/g, '');
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -16,123 +29,164 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Get all cached articles
-    const allArticles = articleStorage.getAll();
-    const articlesArray = Object.values(allArticles);
+    const gnewsApiKey = process.env.GNEWS_API_KEY;
+    
+    if (!gnewsApiKey) {
+      console.error('GNews API key not configured');
+      return NextResponse.json({ 
+        error: 'Search service not configured' 
+      }, { status: 500 });
+    }
 
-    // Search through cached articles first
-    const cachedSearchResults = articlesArray
-      .filter((article: any) => {
-        const searchTerm = query.toLowerCase();
-        return (
-          article.title?.toLowerCase().includes(searchTerm) ||
-          article.content?.toLowerCase().includes(searchTerm) ||
-          article.description?.toLowerCase().includes(searchTerm)
-        );
-      })
-      .map((article: any) => ({
-        id: article.id,
-        title: article.title,
-        content: article.content || article.description || 'No description available',
-        source: article.source?.name || article.newsSource || 'Unknown',
-        url: article.url || article.newsUrl || '#',
-        publishedAt: article.publishedAt || article.createdAt || new Date().toISOString(),
-        commentCount: 0, // We could fetch this from comments API if needed
-        upvotes: 0, // We could fetch this from votes API if needed
-        downvotes: 0
-      }));
+    if (!supabase) {
+      console.error('Supabase not configured');
+      return NextResponse.json({ 
+        error: 'Database not configured' 
+      }, { status: 500 });
+    }
 
-    // If we found cached results, return them
-    if (cachedSearchResults.length > 0) {
+    // First, search through cached articles in database
+    console.log(`Searching cached articles for: ${query}`);
+    const { data: cachedResults, error: cacheError } = await supabase
+      .from('articles')
+      .select('*')
+      .not('title', 'like', '%_CACHE')
+      .or(`title.ilike.%${query}%,content.ilike.%${query}%,description.ilike.%${query}%`)
+      .limit(10);
+
+    if (!cacheError && cachedResults && cachedResults.length > 0) {
+      console.log(`Found ${cachedResults.length} cached articles matching "${query}"`);
+      
+      const processedCachedResults = cachedResults.map((article: any) => {
+        const articleId = generateArticleId(article.title, article.url);
+        const sanitizedId = sanitizeArticleHash(articleId);
+        
+        return {
+          id: sanitizedId,
+          title: article.title || 'No title',
+          description: article.description || article.content || 'No description available',
+          source: {
+            name: article.source || 'Unknown Source'
+          },
+          url: article.url || '#',
+          publishedAt: article.published_at || new Date().toISOString(),
+          category: article.category || 'politics',
+          imageUrl: article.image_url || null,
+          upvotes: article.upvotes || 0,
+          downvotes: article.downvotes || 0,
+          totalVotes: (article.upvotes || 0) + (article.downvotes || 0),
+          comments: article.comments || 0,
+          userVote: null,
+          lastUpdated: new Date().toISOString(),
+          votePercentage: article.upvotes && article.downvotes ? 
+            Math.round((article.upvotes / (article.upvotes + article.downvotes)) * 100) : 0
+        };
+      });
+
       return NextResponse.json({
         success: true,
-        results: cachedSearchResults.slice(0, 20)
+        results: processedCachedResults,
+        source: 'Cached Articles',
+        cached: true
       });
     }
 
-    // If no cached results, try to fetch from news API
-    try {
-      const newsApiKey = process.env.NEWS_API_KEY;
-      if (newsApiKey) {
-        const params = new URLSearchParams({
-          q: query,
-          language: 'en',
-          sortBy: 'publishedAt',
-          pageSize: '20',
-        });
+    // If no cached results, search GNews API
+    console.log(`No cached results found, searching GNews API for: ${query}`);
+    const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(query)}&lang=en&country=us&max=10&apikey=${gnewsApiKey}`;
+    
+    const response = await fetch(gnewsUrl, {
+      headers: {
+        'User-Agent': 'Politix/1.0',
+      },
+    });
 
-        const response = await fetch(`https://newsapi.org/v2/everything?${params.toString()}`, {
-          method: 'GET',
-          headers: {
-            'X-API-Key': newsApiKey,
-          },
-        });
-
-        if (response.ok) {
-          const newsData = await response.json();
-          const searchResults = newsData.articles
-            .filter((article: any) => article.title && article.url && article.publishedAt)
-            .map((article: any, index: number) => {
-              // Create a consistent ID based on article content
-              const articleHash = Buffer.from(article.title + article.url).toString('base64').substring(0, 16).replace(/[^a-zA-Z0-9]/g, '');
-              const articleId = `news-${articleHash}-${index}`;
-              
-              // Create the article object for caching
-              const articleData = {
-                id: articleId,
-                title: article.title,
-                content: article.description || 'No description available',
-                source: { name: article.source.name },
-                url: article.url,
-                publishedAt: article.publishedAt,
-                imageUrl: article.urlToImage,
-                category: 'politics',
-                // Store additional data for posts API
-                newsSource: article.source.name,
-                newsUrl: article.url,
-                createdAt: article.publishedAt,
-                hash: articleHash
-              };
-              
-              // Store in articles cache for posts API
-              articleStorage.set(articleId, articleData);
-              
-              return {
-                id: articleId,
-                title: article.title,
-                content: article.description || 'No description available',
-                source: article.source.name,
-                url: article.url,
-                publishedAt: article.publishedAt,
-                commentCount: 0, // Default to 0 for new articles
-                upvotes: 0,
-                downvotes: 0
-              };
-            });
-
-          return NextResponse.json({
-            success: true,
-            results: searchResults
-          });
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching from News API:', error);
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error(`GNews API search error: ${response.status} ${response.statusText}`, errorText);
+      
+      return NextResponse.json({ 
+        error: `Search API error: ${response.status} ${response.statusText}` 
+      }, { status: response.status });
     }
 
-    // If no results found anywhere, return empty
-    const searchResults: any[] = [];
+    const data = await response.json();
+    console.log(`GNews API search returned ${data.articles?.length || 0} articles for "${query}"`);
 
+    if (!data.articles || data.articles.length === 0) {
+      console.log(`No articles found for search query: ${query}`);
+      return NextResponse.json({
+        success: true,
+        results: [],
+        source: 'GNews API',
+        cached: false
+      });
+    }
+
+    // Process search results
+    const processedResults = data.articles.map((article: any, index: number) => {
+      const articleId = generateArticleId(article.title, article.url);
+      const sanitizedId = sanitizeArticleHash(articleId);
+      
+      return {
+        id: sanitizedId,
+        title: article.title || 'No title',
+        description: article.description || 'No description available',
+        source: {
+          name: article.source?.name || 'Unknown Source'
+        },
+        url: article.url || '#',
+        publishedAt: article.publishedAt || new Date().toISOString(),
+        category: 'politics',
+        imageUrl: article.image || null,
+        upvotes: 0,
+        downvotes: 0,
+        totalVotes: 0,
+        comments: 0,
+        userVote: null,
+        lastUpdated: new Date().toISOString(),
+        votePercentage: 0
+      };
+    });
+
+    // Store search results in database for future caching
+    console.log('Storing search results in database...');
+    for (const article of processedResults) {
+      try {
+        await supabase
+          .from('articles')
+          .upsert({
+            id: article.id,
+            title: article.title,
+            content: article.description,
+            source: article.source.name,
+            url: article.url,
+            published_at: article.publishedAt,
+            description: article.description,
+            category: article.category,
+            image_url: article.imageUrl,
+            upvotes: article.upvotes,
+            downvotes: article.downvotes,
+            comments: article.comments
+          });
+      } catch (error) {
+        console.error(`Error storing search result ${article.id}:`, error);
+      }
+    }
+
+    console.log(`Successfully processed ${processedResults.length} search results for "${query}"`);
     return NextResponse.json({
       success: true,
-      results: searchResults
+      results: processedResults,
+      source: 'GNews API',
+      cached: false
     });
 
   } catch (error) {
-    console.error('Error in search API:', error);
-    return NextResponse.json({
-      success: false,
-      error: 'Failed to search articles'
+    console.error('Error searching articles:', error);
+    
+    return NextResponse.json({ 
+      error: 'Failed to search articles' 
     }, { status: 500 });
   }
 }

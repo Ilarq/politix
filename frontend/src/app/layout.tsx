@@ -25,7 +25,13 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <ClerkProvider>
+    <ClerkProvider
+      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      signInUrl="https://debatepolitix.com/sign-in"
+      signUpUrl="https://debatepolitix.com/sign-up"
+      afterSignInUrl="https://debatepolitix.com/"
+      afterSignUpUrl="https://debatepolitix.com/"
+    >
       <html lang="en" suppressHydrationWarning>
         <head>
           <script

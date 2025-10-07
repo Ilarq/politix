@@ -12,6 +12,71 @@ import { SignInPrompt } from '@/components/ui/signin-prompt'
 import { DiscussionPrompt } from '@/components/ui/discussion-prompt'
 import { ConfirmationModal } from '@/components/ui/confirmation-modal'
 
+// Helper function to clean author name by removing political affiliation suffix
+const cleanAuthorName = (author: string | undefined) => {
+  if (!author) return 'Anonymous';
+  // Remove anything after the first | (political affiliation)
+  return author.split('|')[0];
+};
+
+// Helper function to render political affiliation badge (matching comment style)
+const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
+  if (!affiliation) return null;
+  let aff = affiliation.trim().toLowerCase().replace(/_/g, ' ');
+  if (aff === 'prefer not to say') return null;
+  
+  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center ';
+  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
+  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
+  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
+  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
+  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
+  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
+  else badgeClass += 'bg-gray-100 text-gray-600';
+  
+  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return (
+    <span className={badgeClass}>
+      • {affDisplay}
+    </span>
+  );
+};
+
+// Helper function to get political affiliation for a comment (with localStorage fallback for current user)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
+  // If comment already has political affiliation, use it
+  if (comment.user?.politicalAffiliation) {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none') {
+      return politicalAffiliation;
+    }
+  }
+  
+  // If this is the current user's comment, check localStorage
+  if (currentUser && comment.author) {
+    const currentUsername = currentUser.username || 
+                           (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
+                           currentUser.firstName ||
+                           (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
+    
+    // Check if the author matches (either exact match or starts with currentUsername|)
+    if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
+      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
+      if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
+        return savedAffiliation;
+      }
+    }
+  }
+  
+  return null;
+};
+
 // Recursive component for rendering nested replies in news cards
 function NewsReplyComponent({ 
   reply, 
@@ -27,8 +92,7 @@ function NewsReplyComponent({
   isSignedIn,
   user,
   handleDeleteComment,
-  handleReportComment,
-  preferredUsername
+  handleReportComment
 }: {
   reply: any;
   replyingTo: string | null;
@@ -44,14 +108,14 @@ function NewsReplyComponent({
   user: any;
   handleDeleteComment: (id: string) => void;
   handleReportComment: (commentId: string, username: string, content: string) => void;
-  preferredUsername: string | null;
 }) {
   return (
     <div className="bg-gray-50 rounded p-2 border-l-2 border-gray-300">
       <div className="flex items-center mb-1">
         <span className="font-semibold text-xs text-gray-600 mr-2">
-          {reply.author || reply.user?.username || 'Anonymous'}
+          {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
         </span>
+        {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
         {reply.parent && (
           <span className="text-xs text-gray-500 mr-2">
             replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
@@ -80,7 +144,7 @@ function NewsReplyComponent({
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
           />
           <button
-            onClick={() => handleReportComment(reply.id, reply.author || reply.user?.username || 'Anonymous', reply.content)}
+            onClick={() => handleReportComment(reply.id, cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous', reply.content)}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
@@ -159,7 +223,6 @@ function NewsReplyComponent({
               user={user}
               handleDeleteComment={handleDeleteComment}
               handleReportComment={handleReportComment}
-              preferredUsername={preferredUsername}
             />
           ))}
         </div>
@@ -235,7 +298,6 @@ export function NewsCard({
     message: ''
   })
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
-  const [preferredUsername, setPreferredUsername] = useState<string | null>(null)
 
   useEffect(() => {
     if (id) {
@@ -257,22 +319,6 @@ export function NewsCard({
     setDontShowDiscussionPrompt(savedPreference === 'true');
   }, []);
 
-  // Fetch preferred username on component mount
-  useEffect(() => {
-    const fetchPreferredUsername = async () => {
-      try {
-        const response = await fetch('/api/users/preferred-username');
-        if (response.ok) {
-          const data = await response.json();
-          setPreferredUsername(data.preferredUsername);
-        }
-      } catch (error) {
-        console.error('Error fetching preferred username:', error);
-      }
-    };
-    
-    fetchPreferredUsername();
-  }, []);
 
   const fetchComments = async () => {
     setCommentLoading(true)
@@ -333,21 +379,76 @@ export function NewsCard({
     if (!commentInput.trim()) return
     setSubmitting(true)
     setCommentError('')
+    
+    // Get username from Clerk user data
+    let username = 'Anonymous';
+    if (user?.username) {
+      username = user.username;
+    } else if (user?.firstName && user?.lastName) {
+      username = `${user.firstName} ${user.lastName}`;
+    } else if (user?.firstName) {
+      username = user.firstName;
+    } else if (user?.emailAddresses?.[0]?.emailAddress) {
+      username = user.emailAddresses[0].emailAddress.split('@')[0];
+    }
+    
+    // Get user's political affiliation from localStorage
+    const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    
+    // Create optimistic comment for immediate display
+    const optimisticComment = {
+      id: 'temp-' + Date.now(),
+      content: commentInput,
+      createdAt: new Date().toISOString(),
+      author: `${username}|${politicalAffiliation}`,
+      upvotes: 0,
+      downvotes: 0,
+      replies: [],
+      user: {
+        politicalAffiliation: politicalAffiliation,
+      },
+    };
+    
+    // Add optimistic comment immediately
+    setComments(prev => [...prev, optimisticComment]);
+    setCommentVotes(prev => ({
+      ...prev,
+      [optimisticComment.id]: { upvotes: 0, downvotes: 0 }
+    }));
+    
+    const commentToSubmit = commentInput;
+    setCommentInput('');
+    
     try {
-      const token = await getToken()
       const res = await fetch(`/api/comments/post/${id}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content: commentInput }),
+        body: JSON.stringify({ 
+          content: commentToSubmit,
+          author: username,
+          politicalAffiliation: politicalAffiliation
+        }),
       })
       if (!res.ok) throw new Error('Failed to post comment')
-      setCommentInput('')
-      fetchComments()
+      
+      const newComment = await res.json();
+      
+      // Replace optimistic comment with real one
+      setComments(prev => prev.map(c => 
+        c.id === optimisticComment.id ? newComment.comment : c
+      ));
+      
       toast.success('Comment posted!')
     } catch (err: any) {
+      // Remove optimistic comment on error
+      setComments(prev => prev.filter(c => c.id !== optimisticComment.id));
+      setCommentVotes(prev => {
+        const newVotes = { ...prev };
+        delete newVotes[optimisticComment.id];
+        return newVotes;
+      });
       setCommentError(err.message || 'Failed to post comment')
     } finally {
       setSubmitting(false)
@@ -367,15 +468,16 @@ export function NewsCard({
     try {
       const token = await getToken()
       
-      // Get user info from the token or use fallback
-      let username = 'Anonymous'
-      
-      // ONLY use preferred username from settings - NO Clerk data fallback
-      if (preferredUsername && preferredUsername.trim() !== '') {
-        username = preferredUsername;
-      } else {
-        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
-        username = 'Anonymous';
+      // Get username from Clerk user data
+      let username = 'Anonymous';
+      if (user?.username) {
+        username = user.username;
+      } else if (user?.firstName && user?.lastName) {
+        username = `${user.firstName} ${user.lastName}`;
+      } else if (user?.firstName) {
+        username = user.firstName;
+      } else if (user?.emailAddresses?.[0]?.emailAddress) {
+        username = user.emailAddresses[0].emailAddress.split('@')[0];
       }
       
       const res = await fetch(`/api/comments/post/${id}`, {
@@ -498,46 +600,111 @@ export function NewsCard({
     if (!replyingTo || !replyContent.trim()) return;
 
     setIsSubmittingReply(true);
-    try {
-      const token = await session?.getToken();
-      
-      // Get user info from the token or use fallback
-      let username = 'Anonymous'
-      
-      // ONLY use preferred username from settings - NO Clerk data fallback
-      if (preferredUsername && preferredUsername.trim() !== '') {
-        username = preferredUsername;
-      } else {
-        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
-        username = 'Anonymous';
+    
+    // Get username from Clerk user data
+    let username = 'Anonymous';
+    if (user?.username) {
+      username = user.username;
+    } else if (user?.firstName && user?.lastName) {
+      username = `${user.firstName} ${user.lastName}`;
+    } else if (user?.firstName) {
+      username = user.firstName;
+    } else if (user?.emailAddresses?.[0]?.emailAddress) {
+      username = user.emailAddresses[0].emailAddress.split('@')[0];
+    }
+    
+    // Get user's political affiliation from localStorage
+    const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    
+    // Create optimistic reply
+    const optimisticReply = {
+      id: 'temp-reply-' + Date.now(),
+      content: replyContent,
+      createdAt: new Date().toISOString(),
+      author: `${username}|${politicalAffiliation}`,
+      upvotes: 0,
+      downvotes: 0,
+      parent_id: replyingTo,
+      user: {
+        politicalAffiliation: politicalAffiliation,
+      },
+    };
+    
+    // Add optimistic reply immediately
+    setComments(prev => prev.map(comment => {
+      if (comment.id === replyingTo) {
+        return {
+          ...comment,
+          replies: [...(comment.replies || []), optimisticReply]
+        };
       }
+      return comment;
+    }));
+    
+    setCommentVotes(prev => ({
+      ...prev,
+      [optimisticReply.id]: { upvotes: 0, downvotes: 0 }
+    }));
+    
+    const replyToSubmit = replyContent;
+    const parentCommentId = replyingTo;
+    setReplyingTo(null);
+    setReplyContent('');
+    
+    try {
       
-      const res = await fetch(`/api/comments/reply/${replyingTo}`, {
+      const res = await fetch(`/api/comments/reply/${parentCommentId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ 
-          content: replyContent,
-          author: username
+          content: replyToSubmit,
+          author: username,
+          politicalAffiliation: politicalAffiliation
         }),
       });
-      console.log('Sending reply with author:', username);
-      console.log('User object:', user);
 
       if (res.ok) {
         const newReply = await res.json();
-        // Refresh comments to show the new reply
-        await fetchComments();
-        setReplyingTo(null);
-        setReplyContent('');
+        
+        // Replace optimistic reply with real one
+        setComments(prev => prev.map(comment => {
+          if (comment.id === parentCommentId) {
+            return {
+              ...comment,
+              replies: comment.replies?.map((reply: any) => 
+                reply.id === optimisticReply.id ? newReply.reply : reply
+              ) || []
+            };
+          }
+          return comment;
+        }));
+        
         toast.success('Reply posted!');
       } else {
         throw new Error('Failed to post reply');
       }
     } catch (error) {
       console.error('Error posting reply:', error);
+      
+      // Remove optimistic reply on error
+      setComments(prev => prev.map(comment => {
+        if (comment.id === parentCommentId) {
+          return {
+            ...comment,
+            replies: comment.replies?.filter((reply: any) => reply.id !== optimisticReply.id) || []
+          };
+        }
+        return comment;
+      }));
+      
+      setCommentVotes(prev => {
+        const newVotes = { ...prev };
+        delete newVotes[optimisticReply.id];
+        return newVotes;
+      });
+      
       toast.error('Failed to post reply. Please try again.');
     } finally {
       setIsSubmittingReply(false);
@@ -846,28 +1013,9 @@ export function NewsCard({
                             <div key={comment.id} className="bg-white rounded p-2 border border-gray-200 flex flex-col">
                               <div className="flex items-center mb-1">
                                 <span className="font-semibold text-xs text-gray-700 mr-2">
-                                  {comment.author || comment.user?.username || 'Anonymous'}
+                                  {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                                 </span>
-                                {(() => {
-                                  let aff = comment.user?.politicalAffiliation;
-                                  if (!aff) return null;
-                                  aff = aff.trim().toLowerCase().replace(/_/g, ' ');
-                                  if (aff === 'prefer not to say') return null;
-                                  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium flex items-center ';
-                                  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
-                                  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
-                                  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
-                                  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
-                                  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
-                                  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
-                                  else badgeClass += 'bg-gray-100 text-gray-600';
-                                  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-                                  return (
-                                    <span className={badgeClass}>
-                                      • {affDisplay}
-                                    </span>
-                                  );
-                                })()}
+                                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user))}
                                 {isSignedIn && comment.userId?.toString() === user?.id?.toString() && (
                                   <div className="ml-auto flex items-center gap-1">
                                     <button
@@ -890,7 +1038,7 @@ export function NewsCard({
                                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                                   />
                                   <button
-                                    onClick={() => handleReportComment(comment.id, comment.author || comment.user?.username || 'Anonymous', comment.content)}
+                                    onClick={() => handleReportComment(comment.id, cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous', comment.content)}
                                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                                     aria-label="Report comment"
                                   >
@@ -926,7 +1074,6 @@ export function NewsCard({
                                       user={user}
                                       handleDeleteComment={handleDeleteComment}
                                       handleReportComment={handleReportComment}
-                                      preferredUsername={preferredUsername}
                                     />
                                   ))}
                                 </div>
@@ -977,7 +1124,7 @@ export function NewsCard({
                       {comments.length > 5 && (
                         <div className="mt-4 text-center">
                           <Link
-                            href={`/discussions?postId=${id}`}
+                            href={`/discussions?id=${id}&article=${encodeURIComponent(title)}`}
                             className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
                           >
                             Read All Discussions ({comments.length} comments)

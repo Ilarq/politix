@@ -10,6 +10,10 @@ interface Stock {
   price: number;
   change: number;
   changePercent: number;
+  volume?: number;
+  marketCap?: number;
+  pe?: number;
+  sector?: string;
 }
 
 interface StockNews {
@@ -26,11 +30,14 @@ interface StockNews {
 
 export default function StocksPage() {
   const [stocks, setStocks] = useState<Stock[]>([]);
+  const [filteredStocks, setFilteredStocks] = useState<Stock[]>([]);
   const [stockNews, setStockNews] = useState<{[key: string]: StockNews[]}>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedStocks, setExpandedStocks] = useState<Set<string>>(new Set());
   const [loadingNews, setLoadingNews] = useState<Set<string>>(new Set());
+  const [sortBy, setSortBy] = useState<'price' | 'change' | 'alphabetical' | 'sector'>('price');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
 
   // Fetch news for a specific stock
   const fetchStockNews = async (symbol: string, change?: number, changePercent?: number) => {
@@ -88,6 +95,40 @@ export default function StocksPage() {
     setExpandedStocks(newExpanded);
   };
 
+  // Sort stocks based on current sort settings
+  const sortStocks = (stocksToSort: Stock[]) => {
+    return [...stocksToSort].sort((a, b) => {
+      let comparison = 0;
+      
+      switch (sortBy) {
+        case 'price':
+          comparison = a.price - b.price;
+          break;
+        case 'change':
+          comparison = a.changePercent - b.changePercent;
+          break;
+        case 'alphabetical':
+          comparison = a.symbol.localeCompare(b.symbol);
+          // Alphabetical should always be A-Z, ignore sortOrder
+          return comparison;
+        case 'sector':
+          comparison = a.sector?.localeCompare(b.sector || '') || 0;
+          break;
+        default:
+          comparison = a.price - b.price;
+      }
+      
+      return sortOrder === 'asc' ? comparison : -comparison;
+    });
+  };
+
+  // Update filtered stocks when stocks or sort settings change
+  useEffect(() => {
+    if (stocks.length > 0) {
+      setFilteredStocks(sortStocks(stocks));
+    }
+  }, [stocks, sortBy, sortOrder]);
+
   useEffect(() => {
     const fetchStocks = async () => {
       try {
@@ -121,6 +162,41 @@ export default function StocksPage() {
           <h1 className="text-3xl font-bold">Most Popular Stocks</h1>
           <p className="text-muted-foreground">More stocks will appear over time as the website continues to grow.</p>
         </div>
+        
+        {/* Filter Controls */}
+        <div className="flex flex-wrap gap-4 items-center bg-gray-50 p-4 rounded-lg">
+          <div className="flex items-center gap-2">
+            <label htmlFor="sortBy" className="text-sm font-medium text-gray-700">Sort by:</label>
+            <select
+              id="sortBy"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'price' | 'change' | 'alphabetical' | 'sector')}
+              className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="price">Price</option>
+              <option value="change">Change %</option>
+              <option value="alphabetical">Alphabetical</option>
+              <option value="sector">Sector</option>
+            </select>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            <label htmlFor="sortOrder" className="text-sm font-medium text-gray-700">Order:</label>
+            <select
+              id="sortOrder"
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}
+              className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="desc">High to Low</option>
+              <option value="asc">Low to High</option>
+            </select>
+          </div>
+          
+          <div className="text-sm text-gray-600">
+            Showing {filteredStocks.length} stocks
+          </div>
+        </div>
         {loading ? (
           <div>Loading stocks...</div>
         ) : error ? (
@@ -128,7 +204,7 @@ export default function StocksPage() {
         ) : (
           <ScrollArea className="h-[600px] rounded-md border p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {stocks.map((stock) => (
+              {filteredStocks.map((stock) => (
                 <Card key={stock.symbol} className="hover:shadow-lg transition-shadow">
                   <CardHeader>
                     <CardTitle className="flex justify-between items-center">
@@ -146,17 +222,25 @@ export default function StocksPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="flex justify-between items-center mb-4">
-                      <span className="text-2xl font-bold">${stock.price.toFixed(2)}</span>
-                      <span className="text-sm text-muted-foreground">{stock.name}</span>
+                    <div className="flex justify-between items-start mb-2 gap-3">
+                      <span className="text-2xl font-bold flex-shrink-0">${(stock.price || 0).toFixed(2)}</span>
+                      <span className="text-sm text-muted-foreground text-right leading-tight">{stock.name}</span>
+                    </div>
+                    
+                    {/* Sector and additional info */}
+                    <div className="flex justify-between items-center mb-4 text-xs text-gray-500">
+                      <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                        {stock.sector || 'Unknown'}
+                      </span>
+                      <span>Vol: {(stock.volume || 0).toLocaleString()}</span>
                     </div>
                     
                     {/* Toggle button for news */}
                     <button
-                      onClick={() => toggleExpanded(stock.symbol, stock.change, stock.changePercent)}
+                      onClick={() => toggleExpanded(stock.symbol, stock.change || 0, stock.changePercent || 0)}
                       className="w-full text-left text-sm text-blue-600 hover:text-blue-800 font-medium py-2 border-t border-gray-100"
                     >
-                      {expandedStocks.has(stock.symbol) ? 'Hide' : `Why is ${stock.symbol} ${stock.change >= 0 ? 'up' : 'down'}?`}
+                      {expandedStocks.has(stock.symbol) ? 'Hide' : `Why is ${stock.symbol} ${(stock.change || 0) >= 0 ? 'up' : 'down'}?`}
                     </button>
 
                     {/* News articles section */}

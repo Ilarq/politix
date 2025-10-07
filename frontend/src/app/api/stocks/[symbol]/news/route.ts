@@ -11,10 +11,12 @@ export async function GET(
     const changePercent = searchParams.get('changePercent');
 
     // Generate dynamic news based on stock performance
-    const isPositive = change && parseFloat(change) > 0;
-    const isNegative = change && parseFloat(change) < 0;
-    const changeValue = change ? Math.abs(parseFloat(change)).toFixed(2) : '0.00';
-    const changePercentValue = changePercent ? Math.abs(parseFloat(changePercent)).toFixed(2) : '0.00';
+    const changeNum = change ? parseFloat(change.toString()) : 0;
+    const changePercentNum = changePercent ? parseFloat(changePercent.toString()) : 0;
+    const isPositive = changeNum > 0;
+    const isNegative = changeNum < 0;
+    const changeValue = Math.abs(changeNum).toFixed(2);
+    const changePercentValue = Math.abs(changePercentNum).toFixed(2);
 
     const mockNews = [
       {
@@ -98,8 +100,8 @@ export async function GET(
     // Add performance context if provided
     const performanceContext = {
       symbol,
-      change: change ? parseFloat(change) : null,
-      changePercent: changePercent ? parseFloat(changePercent) : null,
+      change: changeNum,
+      changePercent: changePercentNum,
       timestamp: new Date().toISOString()
     };
 

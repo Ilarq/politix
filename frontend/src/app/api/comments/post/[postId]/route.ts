@@ -55,6 +55,7 @@ export async function POST(
     // Handle different request formats
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
+    const politicalAffiliation = body.politicalAffiliation || null;
     
     if (!content) {
       return NextResponse.json({ error: 'Content is required' }, { status: 400 });
@@ -97,7 +98,7 @@ export async function POST(
         id: commentId,
         article_id: uuidArticleId,
         content,
-        author,
+        author: `${author}|${politicalAffiliation || 'none'}`, // Store political affiliation with author
         upvotes: 0,
         downvotes: 0
       })
@@ -121,7 +122,10 @@ export async function POST(
         created_at: newComment.created_at,
         createdAt: newComment.created_at, // Add both formats for compatibility
         timestamp: newComment.created_at,
-        replies: []
+        replies: [],
+        user: {
+          politicalAffiliation: politicalAffiliation
+        }
       }
     });
   } catch (error) {
@@ -135,11 +139,19 @@ function structureCommentsWithReplies(comments: any[]): any[] {
   // Create a map of all comments by ID
   const commentMap = new Map();
   comments.forEach(comment => {
+    // Parse author field to extract political affiliation
+    const authorParts = comment.author.split('|');
+    const authorName = authorParts[0];
+    const politicalAffiliation = authorParts[1] && authorParts[1] !== 'none' ? authorParts[1] : null;
+    
+    // Clean up author name - remove any trailing "|none" or similar
+    const cleanAuthorName = authorName.replace(/\|\w+$/, '');
+    
     commentMap.set(comment.id, {
       id: comment.id,
       article_id: comment.article_id,
       content: comment.content,
-      author: comment.author,
+      author: cleanAuthorName, // Use cleaned author name
       upvotes: comment.upvotes,
       downvotes: comment.downvotes,
       created_at: comment.created_at,
@@ -147,7 +159,10 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       timestamp: comment.created_at,
       replies: [],
       parent_id: comment.parent_id,
-      userId: comment.user_id // Add user_id for delete functionality
+      userId: comment.user_id || null, // Add user_id for delete functionality
+      user: politicalAffiliation ? {
+        politicalAffiliation: politicalAffiliation
+      } : null
     });
   });
 

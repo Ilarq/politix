@@ -10,6 +10,71 @@ import { useAuth, useUser } from '@clerk/nextjs';
 import { useVote } from '@/hooks/use-vote';
 import toast from 'react-hot-toast';
 
+// Helper function to clean author name by removing political affiliation suffix
+const cleanAuthorName = (author: string | undefined) => {
+  if (!author) return 'Anonymous';
+  // Remove anything after the first | (political affiliation)
+  return author.split('|')[0];
+};
+
+// Helper function to render political affiliation badge (matching comment style)
+const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
+  if (!affiliation) return null;
+  let aff = affiliation.trim().toLowerCase().replace(/_/g, ' ');
+  if (aff === 'prefer not to say') return null;
+  
+  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center ';
+  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
+  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
+  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
+  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
+  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
+  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
+  else badgeClass += 'bg-gray-100 text-gray-600';
+  
+  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return (
+    <span className={badgeClass}>
+      • {affDisplay}
+    </span>
+  );
+};
+
+// Helper function to get political affiliation for a comment (with localStorage fallback for current user)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
+  // If comment already has political affiliation, use it
+  if (comment.user?.politicalAffiliation) {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none') {
+      return politicalAffiliation;
+    }
+  }
+  
+  // If this is the current user's comment, check localStorage
+  if (currentUser && comment.author) {
+    const currentUsername = currentUser.username || 
+                           (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
+                           currentUser.firstName ||
+                           (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
+    
+    // Check if the author matches (either exact match or starts with currentUsername|)
+    if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
+      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
+      if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
+        return savedAffiliation;
+      }
+    }
+  }
+  
+  return null;
+};
+
 interface Comment {
   id: string;
   content: string;
@@ -17,6 +82,7 @@ interface Comment {
   author?: string;
   user?: {
     username: string;
+    politicalAffiliation?: string;
   };
   votes: Array<{
     value: number;
@@ -42,7 +108,8 @@ function ReplyComponent({
   isSubmittingReply, 
   handleCancelReply, 
   commentVote, 
-  commentVoting 
+  commentVoting,
+  user
 }: {
   reply: Comment;
   replyingTo: string | null;
@@ -54,15 +121,17 @@ function ReplyComponent({
   handleCancelReply: () => void;
   commentVote: (id: string, type: 'upvote' | 'downvote') => void;
   commentVoting: boolean;
+  user: any;
 }) {
   return (
     <div className="p-2 bg-muted/50 rounded">
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
-          <span className="font-medium text-sm">{reply.author || reply.user?.username || 'Anonymous'}</span>
+          <span className="font-medium text-sm">{cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}</span>
+          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
           {reply.parent && (
             <span className="text-xs text-muted-foreground">
-              replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
+              replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
             </span>
           )}
           <span className="text-xs text-muted-foreground">
@@ -159,6 +228,7 @@ function ReplyComponent({
               handleCancelReply={handleCancelReply}
               commentVote={commentVote}
               commentVoting={commentVoting}
+              user={user}
             />
           ))}
         </div>
@@ -199,7 +269,23 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
     initialDownvotes: article.downvotes || 0 
   });
   const [commentVoting, setCommentVoting] = useState(false);
-  const [preferredUsername, setPreferredUsername] = useState<string | null>(null);
+
+  // Get username from Clerk user data
+  const getDisplayUsername = () => {
+    if (user?.username) {
+      return user.username;
+    }
+    if (user?.firstName && user?.lastName) {
+      return `${user.firstName} ${user.lastName}`;
+    }
+    if (user?.firstName) {
+      return user.firstName;
+    }
+    if (user?.emailAddresses?.[0]?.emailAddress) {
+      return user.emailAddresses[0].emailAddress.split('@')[0];
+    }
+    return 'Anonymous';
+  };
 
   const commentVote = async (commentId: string, type: 'upvote' | 'downvote') => {
     if (!isSignedIn) {
@@ -237,23 +323,6 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
     fetchComments();
   }, [article.id]);
 
-  // Fetch preferred username on component mount
-  useEffect(() => {
-    const fetchPreferredUsername = async () => {
-      try {
-        const response = await fetch('/api/users/preferred-username');
-        if (response.ok) {
-          const data = await response.json();
-          setPreferredUsername(data.preferredUsername);
-          console.log('ArticleModal - Fetched preferred username:', data.preferredUsername);
-        }
-      } catch (error) {
-        console.error('Error fetching preferred username:', error);
-      }
-    };
-    
-    fetchPreferredUsername();
-  }, []);
 
   const fetchComments = async () => {
     try {
@@ -275,33 +344,39 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
     setSubmitting(true);
     try {
-      // Get user info from the token or use fallback
-      let username = 'Anonymous'
+  // Get username from Clerk user data
+  const getDisplayUsername = () => {
+    if (user?.username) {
+      return user.username;
+    }
+    if (user?.firstName && user?.lastName) {
+      return `${user.firstName} ${user.lastName}`;
+    }
+    if (user?.firstName) {
+      return user.firstName;
+    }
+    if (user?.emailAddresses?.[0]?.emailAddress) {
+      return user.emailAddresses[0].emailAddress.split('@')[0];
+    }
+    return 'Anonymous';
+  };
       
-      // ONLY use preferred username from settings - NO Clerk data fallback
-      console.log('ArticleModal - Preferred username state:', preferredUsername);
-      
-      if (preferredUsername && preferredUsername.trim() !== '') {
-        username = preferredUsername;
-        console.log('ArticleModal - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
-      } else {
-        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
-        username = 'Anonymous';
-        console.log('ArticleModal - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
-        console.log('ArticleModal - To set a username, go to Settings and update your username');
-      }
-      
-      const response = await fetch(`/api/comments`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          content: newComment,
-          postId: article.id,
-          author: username
-        }),
-      });
+  const username = getDisplayUsername();
+  
+  // Get user's political affiliation from localStorage
+  const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+  
+  const response = await fetch(`/api/comments/post/${article.id}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      content: newComment,
+      author: username,
+      politicalAffiliation: politicalAffiliation
+    }),
+  });
 
       if (response.ok) {
         setNewComment('');
@@ -330,20 +405,10 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
     setIsSubmittingReply(true);
     try {
-      // Get user info from the token or use fallback
-      let username = 'Anonymous'
+      const username = getDisplayUsername();
       
-      // ONLY use preferred username from settings - NO Clerk data fallback
-      console.log('ArticleModal - Reply - Preferred username state:', preferredUsername);
-      
-      if (preferredUsername && preferredUsername.trim() !== '') {
-        username = preferredUsername;
-        console.log('ArticleModal - Reply - ✅ USING ONLY PREFERRED USERNAME FROM SETTINGS:', username);
-      } else {
-        // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
-        username = 'Anonymous';
-        console.log('ArticleModal - Reply - ❌ NO PREFERRED USERNAME SET - Using Anonymous (NO CLERK DATA)');
-      }
+      // Get user's political affiliation from localStorage
+      const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
       
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
@@ -352,7 +417,8 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         },
         body: JSON.stringify({
           content: replyContent,
-          author: username
+          author: username,
+          politicalAffiliation: politicalAffiliation
         }),
       });
 
@@ -518,7 +584,8 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
-                            <span className="font-medium">{comment.author || comment.user?.username || 'Anonymous'}</span>
+                            <span className="font-medium">{cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}</span>
+                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user))}
                             <span className="text-sm text-muted-foreground">
                               {formatTimeAgo(comment.createdAt)}
                             </span>
@@ -611,6 +678,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                                 handleCancelReply={handleCancelReply}
                                 commentVote={commentVote}
                                 commentVoting={commentVoting}
+                                user={user}
                               />
                             ))}
                           </div>

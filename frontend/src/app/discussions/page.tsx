@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth, useUser } from '@clerk/nextjs';
 import { formatTimeAgo } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
+
+// Helper function to clean author name by removing political affiliation suffix
+const cleanAuthorName = (author: string | undefined) => {
+  if (!author) return 'Anonymous';
+  // Remove anything after the first | (political affiliation)
+  return author.split('|')[0];
+};
 
 // Helper function to render political affiliation badge (matching comment style)
 const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
@@ -27,6 +34,41 @@ const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
       • {affDisplay}
     </span>
   );
+};
+
+// Helper function to get political affiliation for a comment (with localStorage fallback for current user)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
+  // If comment already has political affiliation, use it
+  if (comment.user?.politicalAffiliation) {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none') {
+      return politicalAffiliation;
+    }
+  }
+  
+  // If this is the current user's comment, check localStorage
+  if (currentUser && comment.author) {
+    const currentUsername = currentUser.username || 
+                           (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
+                           currentUser.firstName ||
+                           (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
+    
+    // Check if the author matches (either exact match or starts with currentUsername|)
+    if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
+      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
+      if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
+        return savedAffiliation;
+      }
+    }
+  }
+  
+  return null;
 };
 import { useCommentVote } from '@/hooks/use-comment-vote';
 import { useVote } from '@/hooks/use-vote';
@@ -113,9 +155,9 @@ function DiscussionReplyComponent({
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center">
           <span className="font-semibold text-xs text-gray-600 mr-2">
-            {reply.author || reply.user?.username || 'Anonymous'}
+            {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
           </span>
-          {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
+          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-3">
               replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
@@ -240,6 +282,27 @@ export default function DiscussionsPage() {
   const articleId = searchParams.get('id');
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
+  
+  // Debug Clerk authentication
+  useEffect(() => {
+    console.log('Clerk Auth Debug:', {
+      isSignedIn,
+      user: user ? { id: user.id, username: user.username, emailAddresses: user.emailAddresses } : null,
+      timestamp: new Date().toISOString()
+    });
+  }, [isSignedIn, user]);
+  
+  // Add a loading state to wait for Clerk to finish loading
+  const [clerkLoaded, setClerkLoaded] = useState(false);
+  
+  useEffect(() => {
+    // Wait for Clerk to finish loading
+    const timer = setTimeout(() => {
+      setClerkLoaded(true);
+    }, 1000); // Give Clerk 1 second to load
+    
+    return () => clearTimeout(timer);
+  }, []);
   const [comments, setComments] = useState<Comment[]>([]);
   const [commentFilter, setCommentFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
   const [articleFilter, setArticleFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
@@ -299,7 +362,23 @@ export default function DiscussionsPage() {
     message: ''
   });
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
-  const [preferredUsername, setPreferredUsername] = useState<string | null>(null);
+
+  // Get username from Clerk user data
+  const getDisplayUsername = () => {
+    if (user?.username) {
+      return user.username;
+    }
+    if (user?.firstName && user?.lastName) {
+      return `${user.firstName} ${user.lastName}`;
+    }
+    if (user?.firstName) {
+      return user.firstName;
+    }
+    if (user?.emailAddresses?.[0]?.emailAddress) {
+      return user.emailAddresses[0].emailAddress.split('@')[0];
+    }
+    return 'Anonymous';
+  };
 
   // Sort articles based on filter
   const sortedArticles = userDiscussions && Array.isArray(userDiscussions) ? [...userDiscussions].sort((a, b) => {
@@ -333,6 +412,151 @@ export default function DiscussionsPage() {
     fetchUserDiscussions();
   }, [postId, articleId]);
 
+  // Add discussion to user's list when they join
+  const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
+    console.log('addDiscussionToUserList called with:', { 
+      articleTitle, 
+      articleId, 
+      isSignedIn, 
+      user: user ? { id: user.id, username: user.username } : null,
+      clerkLoaded,
+      authStatus: 'checking auth...'
+    });
+    
+    if (!articleTitle || !articleId) {
+      console.log('addDiscussionToUserList: Missing article data', { articleTitle, articleId });
+      return;
+    }
+    
+    // Wait for Clerk to finish loading AND user to be signed in
+    if (!clerkLoaded || !isSignedIn) {
+      console.log('addDiscussionToUserList: Clerk still loading or user not signed in, waiting...', {
+        clerkLoaded,
+        isSignedIn,
+        user: user ? { id: user.id, username: user.username } : null
+      });
+      return;
+    }
+    
+    try {
+      // Check if discussion already exists in user's list
+      setUserDiscussions(prev => {
+        const existingDiscussion = prev.find(d => d.articleId === articleId || d.article_id === articleId);
+        if (existingDiscussion) {
+          console.log('Discussion already exists, skipping add');
+          return prev; // Already exists, no need to add
+        }
+        
+        // Create new discussion entry for user
+        const newUserDiscussion = {
+          id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+          title: articleTitle,
+          content: `Discussion about: ${articleTitle}`,
+          articleId: articleId,
+          author: 'You',
+          createdAt: new Date().toISOString(),
+          upvotes: 0,
+          downvotes: 0,
+          commentCount: 0,
+          topComment: null,
+          type: 'article_discussion'
+        };
+        
+        // Save to backend first
+        console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'article_discussion' });
+        
+        fetch('/api/discussions/user', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            title: articleTitle,
+            content: `Discussion about: ${articleTitle}`,
+            articleId: articleId,
+            type: 'article_discussion'
+          }),
+        }).then(async response => {
+          console.log('Backend response status:', response.status);
+          
+          if (response.ok) {
+            const result = await response.json();
+            // Use the discussion returned from the backend
+            const savedDiscussion = result.discussion || newUserDiscussion;
+            
+            // Normalize field names for consistency
+            const normalizedDiscussion = {
+              ...savedDiscussion,
+              articleId: savedDiscussion.article_id || savedDiscussion.articleId,
+              createdAt: savedDiscussion.created_at || savedDiscussion.createdAt,
+              commentCount: savedDiscussion.comment_count || savedDiscussion.commentCount,
+              topComment: savedDiscussion.top_comment || savedDiscussion.topComment
+            };
+            
+            // Add to user discussions using state setter
+            setUserDiscussions(prev => [...prev, normalizedDiscussion]);
+          } else {
+            // If backend save fails, still add to local state as fallback
+            setUserDiscussions(prev => [...prev, newUserDiscussion]);
+          }
+        }).catch(error => {
+          console.error('Error saving discussion to backend:', error);
+          // Fallback: add to local state even if backend fails
+          setUserDiscussions(prev => [...prev, newUserDiscussion]);
+        });
+        
+        // Return the current state for now, the async operation will update it
+        return prev;
+      });
+      
+    } catch (error) {
+      console.error('Error adding discussion to user list:', error);
+    }
+  };
+
+
+  // Remove discussion from user's list
+  const removeDiscussionFromUserList = async (articleId: string) => {
+    console.log('removeDiscussionFromUserList called with:', { articleId });
+    
+    if (!articleId) {
+      console.log('removeDiscussionFromUserList: Missing articleId');
+      return;
+    }
+    
+    try {
+      // Remove from local state first
+      setUserDiscussions(prev => prev.filter(d => d.articleId !== articleId && d.article_id !== articleId));
+      
+      // Also try to remove from backend
+      try {
+        const response = await fetch('/api/discussions/user', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ articleId }),
+        });
+        
+        if (response.ok) {
+          console.log('Discussion removed from backend successfully');
+          toast.success('Left discussion successfully!');
+        } else {
+          console.log('Backend removal failed, but local removal succeeded');
+          toast.success('Left discussion!');
+        }
+      } catch (backendError) {
+        console.log('Backend removal failed, but local removal succeeded:', backendError);
+        toast.success('Left discussion!');
+      }
+      
+      console.log('Discussion removed from user list');
+    } catch (error) {
+      console.error('Error removing discussion from user list:', error);
+      toast.error('Error leaving discussion');
+    }
+  };
+
   // Always fetch discussions on page load
   useEffect(() => {
     if (isSignedIn) {
@@ -340,27 +564,19 @@ export default function DiscussionsPage() {
     }
   }, [isSignedIn]);
 
+  // Retry adding discussions when Clerk finishes loading
+  useEffect(() => {
+    if (clerkLoaded && isSignedIn && articleId && articleTitle) {
+      console.log('Clerk loaded, retrying addDiscussionToUserList for:', { articleId, articleTitle });
+      addDiscussionToUserList(articleTitle, articleId);
+    }
+  }, [clerkLoaded, isSignedIn, articleId, articleTitle]);
+
   // Also fetch discussions when component mounts
   useEffect(() => {
     fetchUserDiscussions();
   }, []);
 
-  // Fetch preferred username on component mount
-  useEffect(() => {
-    const fetchPreferredUsername = async () => {
-      try {
-        const response = await fetch('/api/users/preferred-username');
-        if (response.ok) {
-          const data = await response.json();
-          setPreferredUsername(data.preferredUsername);
-        }
-      } catch (error) {
-        console.error('Error fetching preferred username:', error);
-      }
-    };
-    
-    fetchPreferredUsername();
-  }, []);
 
   const fetchPost = async () => {
     try {
@@ -368,6 +584,9 @@ export default function DiscussionsPage() {
       if (!res.ok) throw new Error('Failed to fetch post');
       const data = await res.json();
       setPost(data);
+      
+      // Add this discussion to user's list
+      addDiscussionToUserList(data.title, data.id);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch post');
     }
@@ -397,13 +616,51 @@ export default function DiscussionsPage() {
           upvotes: 0, // Will be fetched separately
           downvotes: 0
         });
+        
+        // Add this discussion to user's list
+        addDiscussionToUserList(data.title, data.id);
       } else {
-        console.error('Failed to fetch article:', res.status, res.statusText);
-        setError('Failed to fetch article details');
+        // If article not found in database, create a placeholder article from URL params
+        if (res.status === 404 && articleTitle) {
+          setArticle({
+            id: articleId || 'unknown',
+            title: articleTitle,
+            content: `Discussion about: ${articleTitle}`,
+            source: 'Discussion Topic',
+            url: '#',
+            publishedAt: new Date().toISOString(),
+            upvotes: 0,
+            downvotes: 0
+          });
+          
+          // Add this discussion to user's list even for placeholder articles
+          addDiscussionToUserList(articleTitle, articleId || 'unknown');
+        } else {
+          // Only log error for non-404 cases
+          console.error('Failed to fetch article:', res.status, res.statusText);
+          setError('Failed to fetch article details');
+        }
       }
     } catch (err) {
-      console.error('Failed to fetch article details:', err);
-      setError('Failed to fetch article details');
+      // If there's an error but we have article title from URL params, create placeholder
+      if (articleTitle) {
+        setArticle({
+          id: articleId || 'unknown',
+          title: articleTitle,
+          content: `Discussion about: ${articleTitle}`,
+          source: 'Discussion Topic',
+          url: '#',
+          publishedAt: new Date().toISOString(),
+          upvotes: 0,
+          downvotes: 0
+        });
+        
+        // Add this discussion to user's list even for error cases
+        addDiscussionToUserList(articleTitle, articleId || 'unknown');
+      } else {
+        console.error('Failed to fetch article details:', err);
+        setError('Failed to fetch article details');
+      }
     } finally {
       setLoading(false);
     }
@@ -474,9 +731,18 @@ export default function DiscussionsPage() {
         // Ensure data is an array before processing
         const discussionsArray = Array.isArray(data) ? data : [];
         
+        // Normalize field names for consistency
+        const normalizedDiscussions = discussionsArray.map((discussion: any) => ({
+          ...discussion,
+          articleId: discussion.article_id || discussion.articleId,
+          createdAt: discussion.created_at || discussion.createdAt,
+          commentCount: discussion.comment_count || discussion.commentCount,
+          topComment: discussion.top_comment || discussion.topComment
+        }));
+        
         // Fetch vote counts for top comments
         const discussionsWithVotes = await Promise.all(
-          discussionsArray.map(async (discussion: any) => {
+          normalizedDiscussions.map(async (discussion: any) => {
             if (discussion.topComment && discussion.topComment.id) {
               try {
                 const voteRes = await fetch(`/api/comments/${discussion.topComment.id}/votes`);
@@ -602,51 +868,49 @@ export default function DiscussionsPage() {
     setSubmitting(true);
     setError('');
     
-    // Get user info for optimistic comment
-    let username = 'Anonymous';
+    const username = getDisplayUsername();
     
-    // ONLY use preferred username from settings - NO Clerk data fallback
-    
-    if (preferredUsername && preferredUsername.trim() !== '') {
-      username = preferredUsername;
-    } else {
-      // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
-      username = 'Anonymous';
-    }
-    
-    
-    // Optimistically add the comment with both structures for compatibility
+    // Get user's political affiliation from localStorage
+    const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+
+    // Simplified optimistic comment for faster rendering
     const optimisticComment = {
       id: 'temp-' + Date.now(),
       content: commentInput,
       createdAt: new Date().toISOString(),
       userId: user?.id || '',
-      author: username, // Add author field
+      author: `${username}|${politicalAffiliation}`,
+      upvotes: 0,
+      downvotes: 0,
+      replies: [],
       user: {
         username: username,
-        politicalAffiliation: user?.publicMetadata?.politicalAffiliation as string || null,
+        politicalAffiliation: politicalAffiliation,
       },
-    };
+    } as Comment;
     
-    // Add optimistic comment with initial vote counts
-    setComments(prev => [...prev, optimisticComment]);
-    setCommentVotes(prev => ({
-      ...prev,
-      [optimisticComment.id]: { upvotes: 0, downvotes: 0 }
-    }));
+    // Batch state updates for better performance
+    React.startTransition(() => {
+      setComments(prev => [...prev, optimisticComment]);
+      setCommentVotes(prev => ({
+        ...prev,
+        [optimisticComment.id]: { upvotes: 0, downvotes: 0 }
+      }));
+    });
+    
+    const commentToSubmit = commentInput;
     setCommentInput('');
     
     try {
-      const token = await getToken();
       const res = await fetch(`/api/comments/post/${targetId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ 
-          content: commentInput,
-          author: username // Send author field
+          content: commentToSubmit,
+          author: username,
+          politicalAffiliation: politicalAffiliation
         }),
       });
       
@@ -654,22 +918,10 @@ export default function DiscussionsPage() {
       
       const newComment = await res.json();
       
-      // Update the optimistic comment with the real one
+      // Update the optimistic comment with the real one (no vote fetching needed)
       setComments(prev => Array.isArray(prev) ? prev.map(c => 
         c.id === optimisticComment.id ? newComment.comment : c
       ) : []);
-      
-      // Fetch only the new comment's votes
-      if (newComment.comment?.id) {
-        const voteRes = await fetch(`/api/comments/${newComment.comment.id}/votes`);
-        if (voteRes.ok) {
-          const votes = await voteRes.json();
-          setCommentVotes(prev => ({
-            ...prev,
-            [newComment.comment.id]: votes.data || votes
-          }));
-        }
-      }
       
       toast.success('Comment posted!');
     } catch (err: any) {
@@ -703,44 +955,21 @@ export default function DiscussionsPage() {
 
     setIsSubmittingReply(true);
     try {
-      // Get token only if user is signed in
-      let token = null;
-      if (isSignedIn) {
-        try {
-          token = await getToken();
-        } catch (tokenError) {
-          console.warn('Failed to get token:', tokenError);
-          // Continue without token for anonymous users
-        }
-      }
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-
-      // Add authorization header only if we have a token
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-
       // Get user info for reply
-      let username = 'Anonymous';
+      const username = getDisplayUsername();
       
-    // ONLY use preferred username from settings - NO Clerk data fallback
-    
-    if (preferredUsername && preferredUsername.trim() !== '') {
-      username = preferredUsername;
-    } else {
-      // NO CLERK DATA FALLBACK - Only use Anonymous if no preferred username
-      username = 'Anonymous';
-    }
+      // Get user's political affiliation from localStorage
+      const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
 
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           content: replyContent,
-          author: username, // Send author field
+          author: username,
+          politicalAffiliation: politicalAffiliation
         }),
       });
 
@@ -1062,13 +1291,13 @@ export default function DiscussionsPage() {
                   <div key={discussion.id} className="bg-white rounded-lg p-4 border border-gray-200 relative group">
                   <div className="flex justify-between items-start mb-2">
                     <h3 className="text-lg font-semibold text-gray-900">{discussion.title}</h3>
-                    <div className="flex items-center gap-2">
-                      {discussion.pinned && (
-                        <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full flex items-center gap-1">
-                          <Pin size={12} />
-                          Pinned
-                        </span>
-                      )}
+           <div className="flex items-center gap-2">
+             {discussion.pinned && (
+               <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full flex items-center gap-1">
+                 <Pin size={12} />
+                 Pinned
+               </span>
+             )}
                       {isSignedIn && discussion.userId === user?.id && (
                         <button
                           onClick={() => handlePinDiscussion(discussion.id, !discussion.pinned)}
@@ -1094,9 +1323,9 @@ export default function DiscussionsPage() {
                       <div className="bg-gray-50 rounded-lg p-3 mb-3 border-l-4 border-blue-500">
                         <div className="flex items-center mb-1">
                           <span className="font-medium text-sm text-gray-700 mr-2">
-                            {discussion.topComment.author || discussion.topComment.user?.username || 'Anonymous'}
+                            {cleanAuthorName(discussion.topComment.author) || discussion.topComment.user?.username || 'Anonymous'}
                           </span>
-                          {renderPoliticalAffiliation(discussion.topComment.user?.politicalAffiliation)}
+                          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(discussion.topComment, user))}
                           <span className="text-xs text-gray-500 ml-2">
                             {formatTimeAgo(discussion.topComment.createdAt ? new Date(discussion.topComment.createdAt) : new Date())}
                           </span>
@@ -1238,12 +1467,7 @@ export default function DiscussionsPage() {
                 <p className="text-gray-700 leading-relaxed">{article.content}</p>
               </div>
               
-              <div className="flex items-center justify-between pt-4 border-t border-gray-200">
-                <ArticleVoteButtons 
-                  postId={article.id}
-                  initialUpvotes={article.upvotes}
-                  initialDownvotes={article.downvotes}
-                />
+              <div className="flex items-center justify-end pt-4 border-t border-gray-200">
                 <a
                   href={article.url}
                   target="_blank"
@@ -1313,9 +1537,9 @@ export default function DiscussionsPage() {
             <div key={comment.id} className="bg-white rounded-lg p-4 border border-gray-200">
               <div className="flex items-center mb-2">
                 <span className="font-semibold text-sm text-gray-700 mr-2">
-                  {comment.author || comment.user?.username || 'Anonymous'}
+                  {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                 </span>
-                {renderPoliticalAffiliation(comment.user?.politicalAffiliation)}
+                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user))}
                 <span className="text-xs text-gray-500 ml-2">
                   {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
@@ -1339,7 +1563,7 @@ export default function DiscussionsPage() {
                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                   />
                   <button
-                    onClick={() => handleReportComment(comment.id, comment.author || comment.user?.username || 'Anonymous', comment.content)}
+                    onClick={() => handleReportComment(comment.id, cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous', comment.content)}
                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                     aria-label="Report comment"
                   >
@@ -2086,8 +2310,8 @@ function UserQuestionCard({
         <div className="flex-1">
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
-            Asked by {question.author || question.user?.username || 'Anonymous'}
-            {renderPoliticalAffiliation(question.user?.politicalAffiliation)}
+            Asked by {cleanAuthorName(question.author) || question.user?.username || 'Anonymous'}
+            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(question, user))}
             <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>
@@ -2192,9 +2416,9 @@ function UserQuestionCard({
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center">
                     <span className="font-medium text-sm text-gray-900">
-                      {answer.author || answer.user?.username || 'Anonymous'}
+                      {cleanAuthorName(answer.author) || answer.user?.username || 'Anonymous'}
                     </span>
-                    {renderPoliticalAffiliation(answer.user?.politicalAffiliation)}
+                    {renderPoliticalAffiliation(getCommentPoliticalAffiliation(answer, user))}
                     <span className="text-xs text-gray-500 ml-2">
                       {formatTimeAgo(answer.createdAt ? new Date(answer.createdAt) : new Date())}
                     </span>
@@ -2278,9 +2502,9 @@ function UserQuestionCard({
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center">
                             <span className="font-medium text-xs text-gray-900">
-                              {reply.author || reply.user?.username || 'Anonymous'}
+                              {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
                             </span>
-                            {renderPoliticalAffiliation(reply.user?.politicalAffiliation)}
+                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
                             <span className="text-xs text-gray-500 ml-2">
                               {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
                             </span>

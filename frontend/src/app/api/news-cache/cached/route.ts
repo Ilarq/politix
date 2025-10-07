@@ -8,12 +8,18 @@ export async function GET() {
     
     return NextResponse.json({
       success: true,
-      data: data,
+      data: {
+        articles: data.articles || [],
+        status: data.status || 'ok',
+        totalResults: data.totalResults || data.articles?.length || 0,
+        source: data.source || 'GNews API',
+        cached: data.cached || false
+      },
       lastUpdated: new Date().toISOString(),
       totalArticles: data.articles?.length || 0,
       isUpdating: false,
       nextUpdate: new Date(Date.now() + 7 * 60 * 1000).toISOString(), // 7 minutes from now
-      sources: data.source ? [data.source] : ['NewsAPI.org'],
+      sources: data.source ? [data.source] : ['GNews API'],
       isOverdue: false
     });
   } catch (error) {

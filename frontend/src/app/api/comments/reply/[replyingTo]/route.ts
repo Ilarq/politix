@@ -11,6 +11,7 @@ export async function POST(
     const body = await request.json();
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
+    const politicalAffiliation = body.politicalAffiliation || null;
 
     if (!content) {
       return NextResponse.json({ 
@@ -50,7 +51,7 @@ export async function POST(
         article_id: parentComment.article_id,
         parent_id: replyingTo, // This makes it a reply
         content: content,
-        author: author,
+        author: `${author}|${politicalAffiliation || 'none'}`, // Store political affiliation with author
         upvotes: 0,
         downvotes: 0
       })
@@ -77,6 +78,9 @@ export async function POST(
         createdAt: newReply.created_at, // Add both formats for compatibility
         timestamp: newReply.created_at,
         replies: [],
+        user: {
+          politicalAffiliation: politicalAffiliation
+        },
         parent: {
           id: parentComment.id,
           author: parentComment.author
