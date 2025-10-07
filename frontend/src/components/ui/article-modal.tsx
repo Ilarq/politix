@@ -110,7 +110,8 @@ function ReplyComponent({
   handleCancelReply, 
   commentVote, 
   commentVoting,
-  user
+  user,
+  getPreference
 }: {
   reply: Comment;
   replyingTo: string | null;
@@ -123,6 +124,7 @@ function ReplyComponent({
   commentVote: (id: string, type: 'upvote' | 'downvote') => void;
   commentVoting: boolean;
   user: any;
+  getPreference: (key: string, defaultValue?: string) => string;
 }) {
   return (
     <div className="p-2 bg-muted/50 rounded">
@@ -230,6 +232,7 @@ function ReplyComponent({
               commentVote={commentVote}
               commentVoting={commentVoting}
               user={user}
+              getPreference={getPreference}
             />
           ))}
         </div>
@@ -681,6 +684,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                                 commentVote={commentVote}
                                 commentVoting={commentVoting}
                                 user={user}
+                                getPreference={getPreference}
                               />
                             ))}
                           </div>
