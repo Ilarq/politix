@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { useAuth } from '@clerk/nextjs'
+import { useUserPreferences } from './use-user-preferences'
 import toast from 'react-hot-toast'
 
 export function useCommentVote(commentId: string, initialUpvotes: number, initialDownvotes: number) {
   const { isSignedIn, getToken } = useAuth()
+  const { getPreference, setPreference } = useUserPreferences()
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
   const [loading, setLoading] = useState(false)
@@ -34,11 +36,11 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
       // Generate a consistent anonymous user ID if not signed in
       let userId = 'anonymous-user';
       if (!isSignedIn && typeof window !== 'undefined') {
-        // Try to get or create a consistent anonymous user ID
-        let anonymousId = localStorage.getItem('politix_anonymous_id');
+        // Try to get or create a consistent anonymous user ID from Supabase preferences
+        let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          localStorage.setItem('politix_anonymous_id', anonymousId);
+          setPreference('anonymousId', anonymousId);
         }
         userId = anonymousId;
       }
