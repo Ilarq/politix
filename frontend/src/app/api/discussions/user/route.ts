@@ -98,12 +98,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create new discussion (using UUID for id)
+    // Create new discussion (minimal fields)
     const newDiscussion = {
       title,
       content,
       author: 'You',
-      created_at: new Date().toISOString(),
       upvotes: 0,
       downvotes: 0,
       comment_count: 0
