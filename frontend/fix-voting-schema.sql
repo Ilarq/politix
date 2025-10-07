@@ -14,10 +14,10 @@ DROP INDEX IF EXISTS idx_votes_user_id;
 -- This allows for easy aggregation and follows the suggested pattern
 ALTER TABLE votes ALTER COLUMN vote_type TYPE SMALLINT USING 
   CASE 
-    WHEN vote_type = 'upvote' THEN 1
-    WHEN vote_type = 'downvote' THEN -1
-    WHEN vote_type = 'approve' THEN 1
-    WHEN vote_type = 'disapprove' THEN -1
+    WHEN vote_type::text = 'upvote' THEN 1
+    WHEN vote_type::text = 'downvote' THEN -1
+    WHEN vote_type::text = 'approve' THEN 1
+    WHEN vote_type::text = 'disapprove' THEN -1
     ELSE 0
   END;
 
@@ -41,8 +41,8 @@ DROP INDEX IF EXISTS idx_comment_votes_comment_id;
 
 ALTER TABLE comment_votes ALTER COLUMN vote_type TYPE SMALLINT USING 
   CASE 
-    WHEN vote_type = 'upvote' THEN 1
-    WHEN vote_type = 'downvote' THEN -1
+    WHEN vote_type::text = 'upvote' THEN 1
+    WHEN vote_type::text = 'downvote' THEN -1
     ELSE 0
   END;
 

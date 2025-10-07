@@ -18,8 +18,8 @@ export async function GET() {
       });
     }
 
-    // Use the special approval-rating article ID
-    const articleId = 'approval-rating';
+    // Use the special approval-rating article UUID
+    const articleId = '00000000-0000-0000-0000-000000000001';
     
     const { data: votesData, error } = await supabase
       .from('votes')
@@ -101,8 +101,8 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    // Use the special approval-rating article ID
-    const articleId = 'approval-rating';
+    // Use the special approval-rating article UUID
+    const articleId = '00000000-0000-0000-0000-000000000001';
     
     // Convert vote to integer
     const voteValue = vote === 'approve' ? 1 : -1;

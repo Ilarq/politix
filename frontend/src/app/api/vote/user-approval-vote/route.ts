@@ -32,8 +32,8 @@ export async function GET(request: Request) {
       console.log('Using user ID from URL params:', userId);
     }
     
-    // Use the special approval-rating article ID
-    const articleId = 'approval-rating';
+    // Use the special approval-rating article UUID
+    const articleId = '00000000-0000-0000-0000-000000000001';
 
     // Check if user has voted on approval rating
     const { data: userVote } = await supabase
