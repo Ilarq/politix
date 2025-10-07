@@ -13,10 +13,10 @@ export async function GET(request: NextRequest) {
 
     console.log('Testing Supabase connection and table structure...');
 
-    // Test basic connection
+    // Test basic connection to user_discussions table
     const { data: testData, error: testError } = await supabase
       .from('user_discussions')
-      .select('count')
+      .select('id')
       .limit(1);
 
     if (testError) {
