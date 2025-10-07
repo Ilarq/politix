@@ -3,6 +3,7 @@ import { formatTimeAgo } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useVote } from '@/hooks/use-vote'
 import { useAuth, useUser, useClerk } from '@clerk/nextjs'
+import { useUserPreferences } from '@/hooks/use-user-preferences'
 import toast from 'react-hot-toast'
 import { useState, useEffect } from 'react'
 import { Send, Pencil, Trash2, X, Check, Flag } from 'lucide-react'
@@ -42,8 +43,8 @@ const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
   );
 };
 
-// Helper function to get political affiliation for a comment (with localStorage fallback for current user)
-const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
+// Helper function to get political affiliation for a comment (with Supabase fallback for current user)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
   // If comment already has political affiliation, use it
   if (comment.user?.politicalAffiliation) {
     return comment.user.politicalAffiliation;
@@ -58,7 +59,7 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
     }
   }
   
-  // If this is the current user's comment, check localStorage
+  // If this is the current user's comment, check Supabase preferences
   if (currentUser && comment.author) {
     const currentUsername = currentUser.username || 
                            (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
@@ -67,7 +68,7 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
     
     // Check if the author matches (either exact match or starts with currentUsername|)
     if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
-      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
       if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
         return savedAffiliation;
       }
@@ -115,7 +116,7 @@ function NewsReplyComponent({
         <span className="font-semibold text-xs text-gray-600 mr-2">
           {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
         </span>
-        {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
+        {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
         {reply.parent && (
           <span className="text-xs text-gray-500 mr-2">
             replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
@@ -257,6 +258,7 @@ export function NewsCard({
   const { isSignedIn, getToken } = useAuth()
   const { user } = useUser()
   const { session } = useClerk()
+  const { preferences, setPreference, getPreference } = useUserPreferences()
   const { upvotes, downvotes, handleVote, loading } = useVote({
     initialUpvotes,
     initialDownvotes,
@@ -315,9 +317,9 @@ export function NewsCard({
 
   // Load user preference for discussion prompt
   useEffect(() => {
-    const savedPreference = localStorage.getItem('dontShowDiscussionPrompt');
+    const savedPreference = getPreference('dontShowDiscussionPrompt', 'false');
     setDontShowDiscussionPrompt(savedPreference === 'true');
-  }, []);
+  }, [getPreference]);
 
 
   const fetchComments = async () => {
@@ -392,8 +394,8 @@ export function NewsCard({
       username = user.emailAddresses[0].emailAddress.split('@')[0];
     }
     
-    // Get user's political affiliation from localStorage
-    const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    // Get user's political affiliation from Supabase preferences
+    const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
     
     // Create optimistic comment for immediate display
     const optimisticComment = {
@@ -500,8 +502,8 @@ export function NewsCard({
       toast.success('Comment posted!')
       
       // Show discussion prompt after successful comment (if user hasn't opted out)
-      // Check localStorage directly to ensure we have the most up-to-date preference
-      const shouldNotShowPrompt = localStorage.getItem('dontShowDiscussionPrompt') === 'true';
+      // Check Supabase preferences directly to ensure we have the most up-to-date preference
+      const shouldNotShowPrompt = getPreference('dontShowDiscussionPrompt', 'false') === 'true';
       if (!shouldNotShowPrompt) {
         setTimeout(() => {
           setShowDiscussionPrompt(true)
@@ -582,7 +584,7 @@ export function NewsCard({
 
   const handleDontShowAgain = () => {
     setDontShowDiscussionPrompt(true);
-    localStorage.setItem('dontShowDiscussionPrompt', 'true');
+    setPreference('dontShowDiscussionPrompt', 'true');
     setShowDiscussionPrompt(false);
   }
 
@@ -613,8 +615,8 @@ export function NewsCard({
       username = user.emailAddresses[0].emailAddress.split('@')[0];
     }
     
-    // Get user's political affiliation from localStorage
-    const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    // Get user's political affiliation from Supabase preferences
+    const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
     
     // Create optimistic reply
     const optimisticReply = {
@@ -1015,7 +1017,7 @@ export function NewsCard({
                                 <span className="font-semibold text-xs text-gray-700 mr-2">
                                   {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                                 </span>
-                                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user))}
+                                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
                                 {isSignedIn && comment.userId?.toString() === user?.id?.toString() && (
                                   <div className="ml-auto flex items-center gap-1">
                                     <button
