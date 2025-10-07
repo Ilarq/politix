@@ -98,9 +98,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create new discussion (using only existing columns)
+    // Create new discussion (using UUID for id)
     const newDiscussion = {
-      id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
       title,
       content,
       author: 'You',
