@@ -3,36 +3,6 @@ import { supabase } from '@/lib/supabase';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
-// Global approval rating storage - this will be shared across all API routes
-declare global {
-  var __approvalData: {
-    approve: number;
-    disapprove: number;
-    percentage: number;
-    totalVotes: number;
-    lastUpdated: Date;
-  } | undefined;
-  var __userApprovalVotes: Record<string, 'approve' | 'disapprove'> | undefined;
-}
-
-// Initialize global storage if it doesn't exist
-if (!global.__approvalData) {
-  global.__approvalData = {
-    approve: 0,
-    disapprove: 0,
-    percentage: 0,
-    totalVotes: 0,
-    lastUpdated: new Date()
-  };
-}
-
-if (!global.__userApprovalVotes) {
-  global.__userApprovalVotes = {};
-}
-
-const approvalData = global.__approvalData;
-const userVotes = global.__userApprovalVotes;
-
 export async function GET() {
   try {
     if (!supabase) {

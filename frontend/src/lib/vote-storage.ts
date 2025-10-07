@@ -1,5 +1,5 @@
-// Shared vote storage for all vote-related APIs
-// This ensures consistency across different API endpoints
+// Vote storage that uses Supabase directly - no shared cache
+// This ensures each user's votes are completely isolated
 
 import { supabase } from './supabase';
 
@@ -9,27 +9,9 @@ export interface VoteData {
   userVotes: Record<string, string>;
 }
 
-// Global vote storage - this will be shared across all API routes
-// Using a global variable to ensure persistence in serverless environment
-declare global {
-  var __voteStorage: Record<string, VoteData> | undefined;
-}
-
-// Initialize global storage if it doesn't exist
-if (!global.__voteStorage) {
-  global.__voteStorage = {};
-}
-
-const votes = global.__voteStorage;
-
 export const voteStorage = {
   get: async (articleId: string): Promise<VoteData> => {
-    // First check local cache
-    if (votes[articleId]) {
-      return votes[articleId];
-    }
-
-    // If not in cache, try to load from Supabase
+    // Always fetch fresh data from Supabase - no caching
     if (supabase) {
       try {
         // Create a UUID-compatible hash for the article ID
@@ -52,9 +34,7 @@ export const voteStorage = {
             userVotes[vote.user_id] = vote.vote_type;
           });
 
-          const voteData = { upvotes, downvotes, userVotes };
-          votes[articleId] = voteData;
-          return voteData;
+          return { upvotes, downvotes, userVotes };
         }
       } catch (error) {
         console.error('Error loading votes from Supabase:', error);
@@ -65,43 +45,8 @@ export const voteStorage = {
     return { upvotes: 0, downvotes: 0, userVotes: {} };
   },
 
-  set: (articleId: string, data: VoteData): void => {
-    votes[articleId] = data;
-  },
-
-  update: (articleId: string, updates: Partial<VoteData>): VoteData => {
-    const current = votes[articleId] || { upvotes: 0, downvotes: 0, userVotes: {} };
-    const updated = { ...current, ...updates };
-    voteStorage.set(articleId, updated);
-    return updated;
-  },
-
   vote: async (articleId: string, userId: string, voteType: 'upvote' | 'downvote'): Promise<VoteData> => {
-    const current = await voteStorage.get(articleId);
-    
-    // Check if user already voted
-    const existingVote = current.userVotes[userId];
-    
-    if (existingVote) {
-      // Remove existing vote
-      if (existingVote === 'upvote') {
-        current.upvotes--;
-      } else if (existingVote === 'downvote') {
-        current.downvotes--;
-      }
-    }
-
-    // Add new vote
-    if (voteType === 'upvote') {
-      current.upvotes++;
-    } else if (voteType === 'downvote') {
-      current.downvotes++;
-    }
-
-    // Update user's vote
-    current.userVotes[userId] = voteType;
-    
-    // Save to Supabase
+    // Save directly to Supabase - no local caching
     if (supabase) {
       try {
         // Create a UUID-compatible hash for the article ID
@@ -161,7 +106,7 @@ export const voteStorage = {
       console.log('Supabase client not available for vote storage');
     }
     
-    voteStorage.set(articleId, current);
-    return current;
+    // Return fresh data from Supabase
+    return await voteStorage.get(articleId);
   }
 };
