@@ -10,17 +10,72 @@ interface UseVoteProps {
 }
 
 export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVoteProps) {
-  const { isSignedIn, getToken } = useAuth()
+  const { isSignedIn, getToken, isLoaded } = useAuth()
   const { getPreference, setPreference } = useUserPreferences()
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
   const [loading, setLoading] = useState(false)
+  const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null)
 
   // Sync local state with props
   useEffect(() => {
     setUpvotes(initialUpvotes)
     setDownvotes(initialDownvotes)
   }, [initialUpvotes, initialDownvotes])
+
+  // Fetch user's current vote status
+  const fetchUserVote = async () => {
+    if (!isLoaded) {
+      console.log('Auth not loaded yet, skipping vote fetch');
+      return;
+    }
+
+    try {
+      const token = await getToken();
+      
+      // Generate a consistent anonymous user ID if not signed in
+      let userId = 'anonymous-user';
+      if (!isSignedIn && typeof window !== 'undefined') {
+        let anonymousId = getPreference('anonymousId', '');
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          setPreference('anonymousId', anonymousId);
+        }
+        userId = anonymousId;
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const response = await fetch(`/api/vote/${postId}`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        // Update vote counts and user vote status
+        setUpvotes(data.upvotes);
+        setDownvotes(data.downvotes);
+        setUserVote(data.userVote);
+        console.log('Fetched vote data for post:', postId, data);
+      }
+    } catch (error) {
+      console.error('Error fetching user vote:', error);
+    }
+  };
+
+  // Fetch user vote when auth state changes
+  useEffect(() => {
+    if (isLoaded) {
+      fetchUserVote();
+    }
+  }, [isLoaded, isSignedIn, postId]);
 
   const handleVote = async (value: number) => {
     setLoading(true)
@@ -74,6 +129,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       const data = await response.json()
       setUpvotes(data.upvotes)
       setDownvotes(data.downvotes)
+      setUserVote(data.userVote) // Update user's vote status
       return data
     } catch (error) {
       console.error('Error voting:', error)
@@ -89,5 +145,6 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     downvotes,
     loading,
     handleVote,
+    userVote,
   }
 } 

@@ -10,14 +10,33 @@ export async function GET(
   try {
     const { articleId } = params;
     
+    // Get user ID from Clerk authentication or request body
+    let userId = null;
+    try {
+      const authResult = await auth();
+      userId = authResult?.userId;
+    } catch (authError) {
+      console.log('Clerk auth not available, using fallback approach');
+    }
+    
+    // If no authenticated user ID, get from URL params (for anonymous users)
+    if (!userId) {
+      const { searchParams } = new URL(request.url);
+      userId = searchParams.get('userId') || 'temp-anonymous-' + Date.now();
+      console.log('Using user ID from URL params:', userId);
+    }
+    
     // Get vote counts from shared storage
     const articleVotes = await voteStorage.get(articleId);
+    
+    // Get user's specific vote
+    const userVote = articleVotes.userVotes[userId] || null;
     
     const voteCounts = {
       upvotes: articleVotes.upvotes,
       downvotes: articleVotes.downvotes,
       totalVotes: articleVotes.upvotes + articleVotes.downvotes,
-      userVote: null, // null, 'upvote', or 'downvote'
+      userVote: userVote, // null, 'upvote', or 'downvote'
       lastUpdated: new Date(),
       votePercentage: articleVotes.upvotes + articleVotes.downvotes > 0 
         ? Math.round((articleVotes.upvotes / (articleVotes.upvotes + articleVotes.downvotes)) * 100) 

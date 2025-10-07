@@ -253,6 +253,12 @@ export default function Home() {
   // Fetch user's current approval vote
   const fetchUserApprovalVote = async () => {
     try {
+      // Wait for authentication to be fully loaded
+      if (!isLoaded) {
+        console.log('Auth not loaded yet, skipping vote fetch');
+        return;
+      }
+
       const token = await session?.getToken();
       
       // Generate a consistent anonymous user ID if not signed in
@@ -266,6 +272,8 @@ export default function Home() {
         }
         userId = anonymousId;
       }
+      
+      console.log('Fetching user approval vote for userId:', userId, 'isSignedIn:', isSignedIn);
       
       // For authenticated users, don't pass userId in URL - let the API get it from auth
       // For anonymous users, pass userId in URL
@@ -282,6 +290,7 @@ export default function Home() {
       if (response.ok) {
         const data = await response.json();
         const vote = data.data?.vote;
+        console.log('Received vote data:', data.data);
         // Convert string vote to numeric value for button highlighting
         if (vote === 'approve') {
           setUserApprovalVote(1);
@@ -290,6 +299,8 @@ export default function Home() {
         } else {
           setUserApprovalVote(null);
         }
+      } else {
+        console.error('Failed to fetch user approval vote:', response.status, response.statusText);
       }
     } catch (error) {
       console.error('Error fetching user approval vote:', error);
