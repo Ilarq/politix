@@ -267,7 +267,13 @@ export default function Home() {
         userId = anonymousId;
       }
       
-      const response = await fetch(`/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}`, {
+      // For authenticated users, don't pass userId in URL - let the API get it from auth
+      // For anonymous users, pass userId in URL
+      const url = isSignedIn 
+        ? '/api/vote/user-approval-vote'
+        : `/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}`;
+      
+      const response = await fetch(url, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
@@ -557,6 +563,13 @@ export default function Home() {
 
     return () => clearInterval(interval);
   }, []);
+
+  // Fetch user approval vote when authentication state changes
+  useEffect(() => {
+    if (isLoaded) {
+      fetchUserApprovalVote();
+    }
+  }, [isLoaded, isSignedIn, user?.id]);
 
   // Update refresh timer every second and trigger refresh when timer reaches 0
   useEffect(() => {
