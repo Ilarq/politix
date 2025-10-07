@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth, useUser } from '@clerk/nextjs';
+import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { formatTimeAgo } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
 
@@ -36,8 +37,8 @@ const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
   );
 };
 
-// Helper function to get political affiliation for a comment (with localStorage fallback for current user)
-const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
+// Helper function to get political affiliation for a comment (with Supabase fallback for current user)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
   // If comment already has political affiliation, use it
   if (comment.user?.politicalAffiliation) {
     return comment.user.politicalAffiliation;
@@ -52,7 +53,7 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
     }
   }
   
-  // If this is the current user's comment, check localStorage
+  // If this is the current user's comment, check Supabase preferences
   if (currentUser && comment.author) {
     const currentUsername = currentUser.username || 
                            (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
@@ -61,7 +62,7 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any) => {
     
     // Check if the author matches (either exact match or starts with currentUsername|)
     if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
-      const savedAffiliation = localStorage.getItem('userPoliticalAffiliation');
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
       if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
         return savedAffiliation;
       }
@@ -157,7 +158,7 @@ function DiscussionReplyComponent({
           <span className="font-semibold text-xs text-gray-600 mr-2">
             {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
           </span>
-          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
+          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-3">
               replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
@@ -282,6 +283,7 @@ export default function DiscussionsPage() {
   const articleId = searchParams.get('id');
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
+  const { getPreference } = useUserPreferences();
   
   // Debug Clerk authentication
   useEffect(() => {
@@ -870,8 +872,8 @@ export default function DiscussionsPage() {
     
     const username = getDisplayUsername();
     
-    // Get user's political affiliation from localStorage
-    const politicalAffiliation = localStorage.getItem('userPoliticalAffiliation') || 'Not Affiliated';
+    // Get user's political affiliation from Supabase preferences
+    const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
 
     // Simplified optimistic comment for faster rendering
     const optimisticComment = {
@@ -1325,7 +1327,7 @@ export default function DiscussionsPage() {
                           <span className="font-medium text-sm text-gray-700 mr-2">
                             {cleanAuthorName(discussion.topComment.author) || discussion.topComment.user?.username || 'Anonymous'}
                           </span>
-                          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(discussion.topComment, user))}
+                          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(discussion.topComment, user, getPreference))}
                           <span className="text-xs text-gray-500 ml-2">
                             {formatTimeAgo(discussion.topComment.createdAt ? new Date(discussion.topComment.createdAt) : new Date())}
                           </span>
@@ -1539,7 +1541,7 @@ export default function DiscussionsPage() {
                 <span className="font-semibold text-sm text-gray-700 mr-2">
                   {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                 </span>
-                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user))}
+                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
                 <span className="text-xs text-gray-500 ml-2">
                   {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
@@ -2311,7 +2313,7 @@ function UserQuestionCard({
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
             Asked by {cleanAuthorName(question.author) || question.user?.username || 'Anonymous'}
-            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(question, user))}
+            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(question, user, getPreference))}
             <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>
@@ -2418,7 +2420,7 @@ function UserQuestionCard({
                     <span className="font-medium text-sm text-gray-900">
                       {cleanAuthorName(answer.author) || answer.user?.username || 'Anonymous'}
                     </span>
-                    {renderPoliticalAffiliation(getCommentPoliticalAffiliation(answer, user))}
+                    {renderPoliticalAffiliation(getCommentPoliticalAffiliation(answer, user, getPreference))}
                     <span className="text-xs text-gray-500 ml-2">
                       {formatTimeAgo(answer.createdAt ? new Date(answer.createdAt) : new Date())}
                     </span>
@@ -2504,7 +2506,7 @@ function UserQuestionCard({
                             <span className="font-medium text-xs text-gray-900">
                               {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
                             </span>
-                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user))}
+                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
                             <span className="text-xs text-gray-500 ml-2">
                               {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
                             </span>
