@@ -30,11 +30,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Fetch user-specific discussions from Supabase (using discussions table with user_id filter)
+    // Fetch discussions from Supabase (temporarily without user_id filter)
     const { data: discussions, error } = await supabase
       .from('discussions')
       .select('*')
-      .eq('user_id', userId)
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -82,12 +81,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Check if discussion already exists for this user and article
+    // Check if discussion already exists for this article (temporarily without user_id)
     if (articleId) {
       const { data: existingDiscussion } = await supabase
         .from('discussions')
         .select('*')
-        .eq('user_id', userId)
         .eq('article_id', articleId)
         .single();
 
@@ -100,10 +98,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create new user-specific discussion
+    // Create new discussion (temporarily without user_id)
     const newDiscussion = {
       id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-      user_id: userId,
       title,
       content,
       article_id: articleId || null,
@@ -112,8 +109,7 @@ export async function POST(request: NextRequest) {
       created_at: new Date().toISOString(),
       upvotes: 0,
       downvotes: 0,
-      comment_count: 0,
-      top_comment: null
+      comment_count: 0
     };
 
     // Store the discussion in Supabase
@@ -168,11 +164,10 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Delete the user-specific discussion from Supabase
+    // Delete the discussion from Supabase (temporarily without user_id filter)
     const { error } = await supabase
       .from('discussions')
       .delete()
-      .eq('user_id', userId)
       .eq('article_id', articleId);
 
     if (error) {
