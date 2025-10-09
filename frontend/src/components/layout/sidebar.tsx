@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
@@ -21,17 +21,27 @@ const navLinks = [
   { href: '/stocks', label: 'Stocks', icon: (
     <LineChart size={20} />
   ) },
+  { href: '/offline-test', label: 'Offline Test', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Z" /><path d="M12 6v6l4 2" /></svg>
+  ) },
 ];
 
 export function Sidebar() {
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [isClient, setIsClient] = useState(false);
   const pathname = usePathname();
   const { isSignedIn } = useAuth();
 
+  // Ensure we're on the client side before checking pathname
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
   // Hide sidebar on the sign-up redirect page (homepage for unauthenticated users)
-  if (pathname === '/' && !isSignedIn) {
+  // Only check this on client side to prevent hydration mismatch
+  if (isClient && pathname === '/' && !isSignedIn) {
     return null;
   }
 

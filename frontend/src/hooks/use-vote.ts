@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@clerk/nextjs'
 import { useUserPreferences } from './use-user-preferences'
 import toast from 'react-hot-toast'
@@ -11,7 +11,7 @@ interface UseVoteProps {
 
 export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVoteProps) {
   const { isSignedIn, getToken, isLoaded } = useAuth()
-  const { getPreference, setPreference } = useUserPreferences()
+  const { getPreference, setPreference, offlineMode } = useUserPreferences()
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
   const [loading, setLoading] = useState(false)
@@ -19,23 +19,29 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
 
   // Sync local state with props
   useEffect(() => {
+    console.log('useVote syncing with props - initialUpvotes:', initialUpvotes, 'initialDownvotes:', initialDownvotes)
     setUpvotes(initialUpvotes)
     setDownvotes(initialDownvotes)
   }, [initialUpvotes, initialDownvotes])
 
   // Fetch user's current vote status
-  const fetchUserVote = async () => {
-    if (!isLoaded) {
-      console.log('Auth not loaded yet, skipping vote fetch');
+  const fetchUserVote = useCallback(async () => {
+    if (!isLoaded || !postId) {
       return;
     }
 
     try {
       const token = await getToken();
       
-      // Generate a consistent anonymous user ID if not signed in
-      let userId = 'anonymous-user';
-      if (!isSignedIn && typeof window !== 'undefined') {
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, we need to get the actual Clerk userId
+        // This should be available from the auth context
+        // We'll handle this in the API route using Clerk auth
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else if (typeof window !== 'undefined') {
+        // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
@@ -63,30 +69,68 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         setUpvotes(data.upvotes);
         setDownvotes(data.downvotes);
         setUserVote(data.userVote);
-        console.log('Fetched vote data for post:', postId, data);
       }
     } catch (error) {
-      console.error('Error fetching user vote:', error);
+      // Silent error handling
     }
-  };
+  }, [isLoaded, isSignedIn, postId, getToken, getPreference, setPreference]);
 
   // Fetch user vote when auth state changes
   useEffect(() => {
     if (isLoaded) {
       fetchUserVote();
     }
-  }, [isLoaded, isSignedIn, postId]);
+  }, [isLoaded]); // Only depend on isLoaded, not fetchUserVote
 
   const handleVote = async (value: number) => {
+    if (!postId) {
+      toast.error('Article ID is missing. Cannot vote.')
+      return null
+    }
+    
     setLoading(true)
     try {
+      // In offline mode, simulate voting locally
+      if (offlineMode) {
+        const currentVote = userVote
+        let newUpvotes = upvotes
+        let newDownvotes = downvotes
+        let newUserVote: number | null = null
+
+        if (currentVote === value) {
+          // Toggle off - remove vote
+          if (value === 1) newUpvotes = Math.max(0, upvotes - 1)
+          else newDownvotes = Math.max(0, downvotes - 1)
+          newUserVote = null
+        } else {
+          // Change vote or add new vote
+          if (currentVote === 1) newUpvotes = Math.max(0, upvotes - 1)
+          else if (currentVote === -1) newDownvotes = Math.max(0, downvotes - 1)
+          
+          if (value === 1) newUpvotes += 1
+          else newDownvotes += 1
+          newUserVote = value
+        }
+
+        setUpvotes(newUpvotes)
+        setDownvotes(newDownvotes)
+        setUserVote(newUserVote)
+
+        // Store offline votes in localStorage
+        const offlineVotes = JSON.parse(localStorage.getItem('politix_offline_votes') || '{}')
+        offlineVotes[postId] = { upvotes: newUpvotes, downvotes: newDownvotes, userVote: newUserVote }
+        localStorage.setItem('politix_offline_votes', JSON.stringify(offlineVotes))
+
+        toast.success('Vote recorded (offline mode)')
+        return { upvotes: newUpvotes, downvotes: newDownvotes, userVote: newUserVote }
+      }
+
       // Get token only if user is signed in
       let token = null;
       if (isSignedIn) {
         try {
           token = await getToken();
         } catch (tokenError) {
-          console.warn('Failed to get token:', tokenError);
           // Continue without token for anonymous users
         }
       }
@@ -100,10 +144,13 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      // Generate a consistent anonymous user ID if not signed in
-      let userId = 'anonymous-user';
-      if (!isSignedIn && typeof window !== 'undefined') {
-        // Try to get or create a consistent anonymous user ID from Supabase preferences
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else if (typeof window !== 'undefined') {
+        // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
@@ -127,12 +174,15 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       }
 
       const data = await response.json()
+      console.log('Vote API response data:', data)
+      console.log('Setting upvotes to:', data.upvotes)
+      console.log('Setting downvotes to:', data.downvotes)
       setUpvotes(data.upvotes)
       setDownvotes(data.downvotes)
       setUserVote(data.userVote) // Update user's vote status
+      console.log('Updated local state - upvotes:', data.upvotes, 'downvotes:', data.downvotes)
       return data
     } catch (error) {
-      console.error('Error voting:', error)
       toast.error('Failed to vote. Please try again.')
       return null
     } finally {
@@ -147,4 +197,4 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     handleVote,
     userVote,
   }
-} 
+}

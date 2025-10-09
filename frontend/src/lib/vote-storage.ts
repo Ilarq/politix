@@ -3,6 +3,16 @@
 
 import { supabase } from './supabase';
 
+// Generate a deterministic UUID from a string
+function generateDeterministicUUID(input: string): string {
+  // Use crypto.createHash for better UUID generation
+  const crypto = require('crypto');
+  const hash = crypto.createHash('md5').update(input).digest('hex');
+  
+  // Format as proper UUID: xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
+  return `${hash.substring(0, 8)}-${hash.substring(8, 12)}-4${hash.substring(12, 15)}-8${hash.substring(15, 18)}-${hash.substring(18, 30)}`;
+}
+
 export interface VoteData {
   upvotes: number;
   downvotes: number;
@@ -16,11 +26,12 @@ export const voteStorage = {
     // Always fetch fresh data from Supabase - no caching
     if (supabase) {
       try {
-        // Use the article ID directly (no more hashing)
+        // Convert article ID to UUID for Supabase compatibility
+        const articleUuid = generateDeterministicUUID(articleId);
         const { data: votesData, error } = await supabase
           .from('votes')
           .select('vote_type, user_id')
-          .eq('article_id', articleId);
+          .eq('article_id', articleUuid);
 
         if (!error && votesData) {
           // Calculate totals from individual votes using integers
@@ -50,17 +61,20 @@ export const voteStorage = {
   vote: async (articleId: string, userId: string, voteType: 'upvote' | 'downvote'): Promise<VoteData> => {
     // Convert vote type to integer
     const voteValue = voteType === 'upvote' ? 1 : -1;
+    console.log('voteStorage.vote called with:', { articleId, userId, voteType, voteValue });
     
     // Save directly to Supabase - no local caching
     if (supabase) {
       try {
-        console.log('Saving vote to Supabase:', { article_id: articleId, user_id: userId, vote_type: voteValue });
         
         // First, ensure the article exists in the articles table
+        const articleUuid = generateDeterministicUUID(articleId);
+        console.log('Generated UUID for article:', articleId, '->', articleUuid);
+        
         const { error: articleError } = await supabase
           .from('articles')
           .upsert({
-            id: articleId,
+            id: articleUuid,
             title: `Article ${articleId}`,
             content: `Content for article ${articleId}`,
             source: 'Politix Platform',
@@ -69,51 +83,73 @@ export const voteStorage = {
           });
 
         if (articleError) {
-          console.error('Error creating/updating article:', articleError);
+          console.log('Error upserting article:', articleError);
+        } else {
+          console.log('Successfully upserted article:', articleId);
         }
         
         // Check if user already voted
-        const { data: existingVote } = await supabase
+        console.log('Checking for existing vote...');
+        const { data: existingVote, error: existingVoteError } = await supabase
           .from('votes')
           .select('id, vote_type')
-          .eq('article_id', articleId)
+          .eq('article_id', articleUuid)
           .eq('user_id', userId)
           .single();
+        
+        console.log('Existing vote query result:', { existingVote, existingVoteError });
 
         if (existingVote) {
+          console.log('Found existing vote:', existingVote);
           // If same vote → remove (toggle off)
           if (existingVote.vote_type === voteValue) {
-            await supabase
+            console.log('Removing existing vote (toggle off)');
+            const { error: deleteError } = await supabase
               .from('votes')
               .delete()
               .eq('id', existingVote.id);
+            if (deleteError) {
+              console.log('Error deleting vote:', deleteError);
+            } else {
+              console.log('Successfully deleted vote');
+            }
           } else {
-            // Update vote
-            await supabase
+            console.log('Updating existing vote');
+            const { error: updateError } = await supabase
               .from('votes')
               .update({ vote_type: voteValue })
               .eq('id', existingVote.id);
+            if (updateError) {
+              console.log('Error updating vote:', updateError);
+            } else {
+              console.log('Successfully updated vote');
+            }
           }
         } else {
+          console.log('No existing vote found, creating new vote');
           // Create new vote
-          await supabase
+          const { error: insertError } = await supabase
             .from('votes')
             .insert({
-              article_id: articleId,
+              article_id: articleUuid,
               user_id: userId,
               vote_type: voteValue
             });
+          if (insertError) {
+            console.log('Error inserting vote:', insertError);
+          } else {
+            console.log('Successfully inserted vote');
+          }
         }
-
-        console.log('Successfully saved vote to Supabase');
       } catch (error) {
-        console.error('Error saving vote to Supabase:', error);
+        // Silent error handling
       }
-    } else {
-      console.log('Supabase client not available for vote storage');
     }
     
     // Return fresh data from Supabase
-    return await voteStorage.get(articleId, userId);
+    console.log('Fetching fresh vote data...');
+    const freshData = await voteStorage.get(articleId, userId);
+    console.log('Fresh vote data:', freshData);
+    return freshData;
   }
 };

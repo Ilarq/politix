@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth, useClerk } from '@clerk/nextjs';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,16 +18,22 @@ export function SignupRedirect() {
   const { isSignedIn, isLoaded } = useAuth();
   const { openSignUp } = useClerk();
   const router = useRouter();
+  const [isClient, setIsClient] = useState(false);
+
+  // Ensure we're on the client side before checking auth state
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   // If user is signed in, redirect to home
   useEffect(() => {
-    if (isLoaded && isSignedIn) {
+    if (isClient && isLoaded && isSignedIn) {
       router.push('/');
     }
-  }, [isLoaded, isSignedIn, router]);
+  }, [isClient, isLoaded, isSignedIn, router]);
 
-  // Show loading while checking auth status
-  if (!isLoaded) {
+  // Show loading while checking auth status or until client-side hydration
+  if (!isLoaded || !isClient) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>

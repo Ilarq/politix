@@ -121,7 +121,7 @@ function NewsReplyComponent({
         {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
         {reply.parent && (
           <span className="text-xs text-gray-500 mr-2">
-            replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
+            replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
           </span>
         )}
         <span className="text-xs text-gray-500">
@@ -732,8 +732,12 @@ export function NewsCard({
       return
     }
     
-    const newCounts = await handleVote(value)
-    if (newCounts) {
+    const response = await handleVote(value)
+    console.log('handleVoteClick response:', response)
+    if (response) {
+      // Extract only the vote counts for the parent component
+      const newCounts = { upvotes: response.upvotes, downvotes: response.downvotes }
+      console.log('Calling onVoteUpdate with:', id, newCounts)
       onVoteUpdate(id || '', newCounts)
       setFlash(value === 1 ? 'up' : 'down')
       setTimeout(() => setFlash(null), 350)

@@ -227,12 +227,11 @@ export default function StocksPage() {
                       <span className="text-sm text-muted-foreground text-right leading-tight">{stock.name}</span>
                     </div>
                     
-                    {/* Sector and additional info */}
-                    <div className="flex justify-between items-center mb-4 text-xs text-gray-500">
+                    {/* Sector info */}
+                    <div className="flex justify-start items-center mb-4 text-xs text-gray-500">
                       <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
                         {stock.sector || 'Unknown'}
                       </span>
-                      <span>Vol: {(stock.volume || 0).toLocaleString()}</span>
                     </div>
                     
                     {/* Toggle button for news */}

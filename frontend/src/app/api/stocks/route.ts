@@ -104,8 +104,8 @@ const STOCK_SECTORS: { [key: string]: string } = {
 
 async function fetchStockPrice(symbol: string) {
   try {
-    // Using the original working Yahoo Finance API endpoint
-    const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=1d`);
+    // Use intraday data for more accurate real-time pricing
+    const response = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1m&range=1d`);
     if (!response.ok) {
       throw new Error(`Failed to fetch data for ${symbol}`);
     }
@@ -118,15 +118,23 @@ async function fetchStockPrice(symbol: string) {
     }
     
     const meta = result.meta;
-    const currentPrice = meta.regularMarketPrice || meta.previousClose || 0;
+    const quotes = result.indicators.quote[0];
+    
+    // Get the most recent price from intraday data
+    const prices = quotes.close.filter((price: number) => price !== null);
+    const volumes = quotes.volume.filter((vol: number) => vol !== null);
+    
+    const currentPrice = prices.length > 0 ? prices[prices.length - 1] : meta.regularMarketPrice || meta.previousClose || 0;
     const previousClose = meta.previousClose || currentPrice;
     
-    // Generate realistic stock movement since API often returns same price
-    const randomVariation = (Math.random() - 0.5) * 0.08; // ±4% random variation
-    const changePercent = randomVariation;
-    const change = (changePercent / 100) * previousClose;
+    // Calculate real change from market data
+    const change = currentPrice - previousClose;
+    const changePercent = previousClose !== 0 ? (change / previousClose) * 100 : 0;
     
     console.log(`Stock ${symbol}: current=${currentPrice}, previous=${previousClose}, change=${change.toFixed(2)}, changePercent=${changePercent.toFixed(2)}`);
+    
+    // Calculate total volume from intraday data
+    const totalVolume = volumes.reduce((sum: number, vol: number) => sum + vol, 0);
     
     return {
       symbol,
@@ -134,7 +142,7 @@ async function fetchStockPrice(symbol: string) {
       price: Number(currentPrice) || 0,
       change: Number(change) || 0,
       changePercent: Number(changePercent) || 0,
-      volume: Number(meta.regularMarketVolume) || 0,
+      volume: Number(totalVolume) || Number(meta.regularMarketVolume) || 0,
       marketCap: Number(meta.marketCap) || 0,
       pe: Number(meta.trailingPE) || 0,
       sector: STOCK_SECTORS[symbol] || 'Unknown'

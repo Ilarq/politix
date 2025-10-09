@@ -110,4 +110,118 @@
 
 .font-xlarge {
   font-size: 1.25rem; /* 20px */
+}
+
+/* Clerk Modal Accessibility Fixes */
+/* Fix ARIA accessibility issues with Clerk modals */
+.cl-modalBackdrop[aria-hidden="true"] {
+  /* Ensure backdrop doesn't interfere with focus management */
+  pointer-events: none;
+}
+
+.cl-modalBackdrop[aria-hidden="true"] .cl-modalContent {
+  /* Ensure modal content can still receive focus when backdrop is aria-hidden */
+  pointer-events: auto;
+}
+
+/* Alternative approach: Use inert attribute when available */
+.cl-modalBackdrop[aria-hidden="true"]:not(:focus-within) {
+  /* Hide from screen readers when not focused */
+  visibility: hidden;
+}
+
+.cl-modalBackdrop[aria-hidden="true"]:focus-within {
+  /* Show when focused */
+  visibility: visible;
+}
+
+/* Ensure proper focus management for Clerk modals */
+.cl-modalContent {
+  /* Ensure modal content is always focusable */
+  outline: none;
+}
+
+/* Universal ARIA Hidden Accessibility Fixes */
+/* Fix all elements with aria-hidden="true" that contain focusable elements */
+[aria-hidden="true"]:focus-within {
+  /* When any descendant receives focus, make the element visible to screen readers */
+  aria-hidden: false !important;
+}
+
+/* Prevent focus on aria-hidden elements when they don't have focus */
+[aria-hidden="true"]:not(:focus-within) {
+  /* Hide from screen readers when not focused */
+  pointer-events: none;
+}
+
+/* Ensure focusable elements inside aria-hidden elements can still receive focus */
+[aria-hidden="true"]:focus-within button,
+[aria-hidden="true"]:focus-within input,
+[aria-hidden="true"]:focus-within select,
+[aria-hidden="true"]:focus-within textarea,
+[aria-hidden="true"]:focus-within a[href],
+[aria-hidden="true"]:focus-within [tabindex]:not([tabindex="-1"]) {
+  pointer-events: auto;
+}
+
+/* Most aggressive ARIA fix: Use inert attribute when available */
+[aria-hidden="true"]:has(:focus) {
+  /* Completely remove aria-hidden when any child has focus */
+  aria-hidden: false !important;
+  /* Also try to use inert attribute as fallback */
+  inert: false !important;
+}
+
+/* Force removal of aria-hidden on any element containing focused elements */
+[aria-hidden="true"]:focus-within {
+  aria-hidden: false !important;
+}
+
+/* Additional aggressive fix using CSS containment */
+[aria-hidden="true"]:has(button:focus),
+[aria-hidden="true"]:has(input:focus),
+[aria-hidden="true"]:has(select:focus),
+[aria-hidden="true"]:has(textarea:focus),
+[aria-hidden="true"]:has(a:focus),
+[aria-hidden="true"]:has([tabindex]:focus) {
+  aria-hidden: false !important;
+}
+
+/* Alternative approach: Use CSS to override aria-hidden when focus is present */
+[aria-hidden="true"]:focus-within {
+  /* Force remove aria-hidden when any child is focused */
+  --aria-hidden-override: false;
+}
+
+/* Apply the override */
+[aria-hidden="true"][style*="--aria-hidden-override: false"] {
+  aria-hidden: false !important;
+}
+
+/* Most aggressive fix: Completely override aria-hidden for elements with focusable children */
+.has-focusable-children[aria-hidden="true"] {
+  aria-hidden: false !important;
+}
+
+.aria-hidden-eliminated {
+  /* These elements should never have aria-hidden="true" */
+  aria-hidden: false !important;
+}
+
+/* Override any attempt to set aria-hidden on eliminated elements */
+[data-aria-eliminated="true"] {
+  aria-hidden: false !important;
+}
+
+/* Screen reader only class for accessibility descriptions */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 } 

@@ -13,12 +13,14 @@ export async function GET(request: NextRequest) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
+      console.log('Discussions API GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
+      console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no user ID, return empty discussions for now
     if (!userId) {
+      console.log('Discussions API GET - No user ID, returning empty discussions');
       return NextResponse.json({
         success: true,
         discussions: [],
@@ -29,6 +31,8 @@ export async function GET(request: NextRequest) {
     if (!supabase) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
+
+    console.log('Discussions API GET - Fetching discussions for userId:', userId);
 
     // Fetch discussions from Supabase filtered by user_id
     const { data: discussions, error } = await supabase
@@ -41,6 +45,8 @@ export async function GET(request: NextRequest) {
       console.error('Error fetching user discussions:', error);
       return NextResponse.json({ error: 'Failed to fetch discussions' }, { status: 500 });
     }
+
+    console.log('Discussions API GET - Found discussions:', discussions?.length || 0, discussions);
 
     return NextResponse.json({
       success: true,
@@ -59,8 +65,9 @@ export async function POST(request: NextRequest) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
+      console.log('Discussions API POST - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
+      console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no user ID, use a temporary user ID for testing
@@ -71,6 +78,8 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const { title, content, articleId, type } = body;
+    
+    console.log('Discussions API POST - Request body:', { title, content, articleId, type, userId });
     
     if (!title || !content) {
       return NextResponse.json({ 
@@ -84,14 +93,20 @@ export async function POST(request: NextRequest) {
 
     // Check if discussion already exists for this article
     if (articleId) {
-      const { data: existingDiscussion } = await supabase
+      console.log('Checking for existing discussion with articleId:', articleId, 'userId:', userId);
+      const { data: existingDiscussion, error: checkError } = await supabase
         .from('discussions')
         .select('*')
         .eq('article_id', articleId)
         .eq('user_id', userId)
         .single();
 
+      if (checkError && checkError.code !== 'PGRST116') {
+        console.error('Error checking for existing discussion:', checkError);
+      }
+
       if (existingDiscussion) {
+        console.log('Discussion already exists, returning existing:', existingDiscussion);
         return NextResponse.json({ 
           success: true, 
           discussion: existingDiscussion,
@@ -110,6 +125,8 @@ export async function POST(request: NextRequest) {
       type: type || 'user'
     };
 
+    console.log('Creating new discussion:', newDiscussion);
+
     // Store the discussion in Supabase
     const { data: savedDiscussion, error } = await supabase
       .from('discussions')
@@ -121,6 +138,8 @@ export async function POST(request: NextRequest) {
       console.error('Error saving user discussion:', error);
       return NextResponse.json({ error: 'Failed to save discussion' }, { status: 500 });
     }
+
+    console.log('Successfully saved discussion:', savedDiscussion);
 
     return NextResponse.json({ 
       success: true, 

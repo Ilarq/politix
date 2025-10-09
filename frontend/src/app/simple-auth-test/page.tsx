@@ -23,15 +23,31 @@ export default function SimpleAuthTest() {
         <div className="border p-4 rounded">
           <h2 className="text-lg font-semibold mb-2">Sign In Button:</h2>
           <SignInButton mode="modal">
-            <button className="bg-blue-500 text-white px-4 py-2 rounded">Sign In</button>
+            <button 
+              className="bg-blue-500 text-white px-4 py-2 rounded"
+              aria-describedby="signin-description"
+            >
+              Sign In
+            </button>
           </SignInButton>
+          <div id="signin-description" className="sr-only">
+            Opens sign in modal dialog
+          </div>
         </div>
 
         <div className="border p-4 rounded">
           <h2 className="text-lg font-semibold mb-2">Sign Up Button:</h2>
           <SignUpButton mode="modal">
-            <button className="bg-green-500 text-white px-4 py-2 rounded">Sign Up</button>
+            <button 
+              className="bg-green-500 text-white px-4 py-2 rounded"
+              aria-describedby="signup-description"
+            >
+              Sign Up
+            </button>
           </SignUpButton>
+          <div id="signup-description" className="sr-only">
+            Opens sign up modal dialog
+          </div>
         </div>
 
         <div className="border p-4 rounded">

@@ -28,6 +28,7 @@ const nextConfig = {
     NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: '/',
     NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: '/',
   },
+  // CSP headers are now configured in vercel.json
   // Temporarily disabled rewrites for initial deployment
   // async rewrites() {
   //   return [

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 
+export const dynamic = 'force-dynamic';
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
@@ -20,7 +22,10 @@ export async function GET(request: NextRequest) {
     // If no user ID, try to get session ID from headers
     const sessionId = request.headers.get('x-session-id');
     
+    console.log('User preferences GET - userId:', userId, 'sessionId:', sessionId);
+    
     if (!userId && !sessionId) {
+      console.log('No user ID or session ID provided');
       return NextResponse.json({ 
         error: 'No user ID or session ID provided' 
       }, { status: 400 });
@@ -62,7 +67,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { preferenceKey, preferenceValue } = body;
 
+    console.log('User preferences POST - preferenceKey:', preferenceKey, 'preferenceValue:', preferenceValue);
+
     if (!preferenceKey || preferenceValue === undefined) {
+      console.log('Missing preference key or value');
       return NextResponse.json({ 
         error: 'Preference key and value are required' 
       }, { status: 400 });
@@ -80,7 +88,10 @@ export async function POST(request: NextRequest) {
     // If no user ID, try to get session ID from headers
     const sessionId = request.headers.get('x-session-id');
     
+    console.log('User preferences POST - userId:', userId, 'sessionId:', sessionId);
+    
     if (!userId && !sessionId) {
+      console.log('No user ID or session ID provided for POST');
       return NextResponse.json({ 
         error: 'No user ID or session ID provided' 
       }, { status: 400 });

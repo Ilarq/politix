@@ -10,103 +10,96 @@ export async function GET(
     const change = searchParams.get('change');
     const changePercent = searchParams.get('changePercent');
 
-    // Generate dynamic news based on stock performance
     const changeNum = change ? parseFloat(change.toString()) : 0;
     const changePercentNum = changePercent ? parseFloat(changePercent.toString()) : 0;
     const isPositive = changeNum > 0;
     const isNegative = changeNum < 0;
-    const changeValue = Math.abs(changeNum).toFixed(2);
-    const changePercentValue = Math.abs(changePercentNum).toFixed(2);
 
-    const mockNews = [
-      {
-        id: `news-${symbol}-1`,
-        title: isPositive 
-          ? `${symbol} Surges ${changePercentValue}% on Strong Market Performance`
-          : isNegative 
-          ? `${symbol} Drops ${changePercentValue}% Amid Market Concerns`
-          : `${symbol} Stock Analysis: Market Trends and Future Outlook`,
-        description: isPositive
-          ? `${symbol} stock is up ${changeValue} (${changePercentValue}%) today, driven by strong market sentiment and positive investor outlook. Analysts are optimistic about the company's recent performance.`
-          : isNegative
-          ? `${symbol} stock is down ${changeValue} (${changePercentValue}%) today, reflecting market concerns and investor caution. The decline may be attributed to broader market conditions.`
-          : `Comprehensive analysis of ${symbol} stock performance, including recent market movements and expert predictions.`,
-        source: { name: 'Financial Times' },
-        url: `https://example.com/news/${symbol}-analysis`,
-        publishedAt: new Date().toISOString(),
-        category: 'finance',
-        imageUrl: 'https://via.placeholder.com/400x200?text=Stock+News',
-        sentiment: isPositive ? 'positive' : isNegative ? 'negative' : 'neutral'
-      },
-      {
-        id: `news-${symbol}-2`,
-        title: isPositive
-          ? `${symbol} Earnings Beat Expectations, Driving Stock Higher`
-          : isNegative
-          ? `${symbol} Earnings Miss Expectations, Stock Under Pressure`
-          : `${symbol} Earnings Report: Q4 Results Analysis`,
-        description: isPositive
-          ? `The company's latest quarterly earnings report shows strong performance with revenue growth exceeding expectations. This positive development is contributing to today's stock gains.`
-          : isNegative
-          ? `The company's latest quarterly earnings report fell short of analyst expectations, which may be contributing to today's stock decline.`
-          : `The company's latest quarterly earnings report shows mixed performance with revenue growth of 15% year-over-year.`,
-        source: { name: 'MarketWatch' },
-        url: `https://example.com/news/${symbol}-earnings`,
-        publishedAt: new Date(Date.now() - 3600000).toISOString(), // 1 hour ago
-        category: 'finance',
-        imageUrl: 'https://via.placeholder.com/400x200?text=Earnings+Report',
-        sentiment: isPositive ? 'positive' : isNegative ? 'negative' : 'neutral'
-      },
-      {
-        id: `news-${symbol}-3`,
-        title: isPositive
-          ? `Analysts Raise ${symbol} Price Targets Following Strong Performance`
-          : isNegative
-          ? `Analysts Lower ${symbol} Price Targets Amid Market Volatility`
-          : `Analyst Coverage: ${symbol} Price Target Updates`,
-        description: isPositive
-          ? `Multiple analysts have raised their price targets for ${symbol} following the company's recent strategic initiatives and strong market performance.`
-          : isNegative
-          ? `Several analysts have adjusted their price targets for ${symbol} downward, citing market volatility and recent performance concerns.`
-          : `Multiple analysts have updated their price targets for ${symbol} following the company's recent strategic initiatives.`,
-        source: { name: 'Reuters' },
-        url: `https://example.com/news/${symbol}-upgrade`,
-        publishedAt: new Date(Date.now() - 7200000).toISOString(), // 2 hours ago
-        category: 'finance',
-        imageUrl: 'https://via.placeholder.com/400x200?text=Analyst+Upgrade',
-        sentiment: isPositive ? 'positive' : isNegative ? 'negative' : 'neutral'
-      },
-      {
-        id: `news-${symbol}-4`,
-        title: isPositive
-          ? `${symbol} Benefits from Sector-Wide Rally`
-          : isNegative
-          ? `${symbol} Impacted by Sector-Wide Selloff`
-          : `${symbol} Sector Analysis: Market Trends`,
-        description: isPositive
-          ? `${symbol} is riding the wave of a broader sector rally, with investors showing increased confidence in the industry's growth prospects.`
-          : isNegative
-          ? `${symbol} is being affected by a broader sector selloff, as investors show caution towards the industry's near-term outlook.`
-          : `Analysis of ${symbol}'s sector performance and how broader market trends are influencing the stock's movement.`,
-        source: { name: 'Bloomberg' },
-        url: `https://example.com/news/${symbol}-sector`,
-        publishedAt: new Date(Date.now() - 10800000).toISOString(), // 3 hours ago
-        category: 'finance',
-        imageUrl: 'https://via.placeholder.com/400x200?text=Sector+Analysis',
-        sentiment: isPositive ? 'positive' : isNegative ? 'negative' : 'neutral'
+    // Fetch real news from GNews API
+    const gnewsApiKey = process.env.GNEWS_API_KEY;
+    if (!gnewsApiKey) {
+      console.error('GNews API key not found');
+      return NextResponse.json({ error: 'News service not configured' }, { status: 500 });
+    }
+
+    // Search for news about this specific stock
+    const searchQuery = `${symbol} stock OR ${symbol} earnings OR ${symbol} analyst OR ${symbol} price target`;
+    const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(searchQuery)}&lang=en&country=us&max=5&apikey=${gnewsApiKey}`;
+    
+    console.log(`Fetching news for ${symbol} with query: ${searchQuery}`);
+    
+    const response = await fetch(gnewsUrl);
+    if (!response.ok) {
+      console.error(`GNews API error: ${response.status} ${response.statusText}`);
+      return NextResponse.json({ error: 'Failed to fetch news' }, { status: 500 });
+    }
+
+    const data = await response.json();
+    console.log(`Found ${data.articles?.length || 0} articles for ${symbol}`);
+
+    // Transform GNews articles to match our format
+    const realNews = (data.articles || []).map((article: any, index: number) => {
+      // Determine sentiment based on stock movement and article content
+      let sentiment = 'neutral';
+      const titleLower = article.title?.toLowerCase() || '';
+      const descriptionLower = article.description?.toLowerCase() || '';
+      
+      if (isPositive) {
+        if (titleLower.includes('surge') || titleLower.includes('rise') || titleLower.includes('gain') || 
+            titleLower.includes('beat') || titleLower.includes('strong') || titleLower.includes('upgrade')) {
+          sentiment = 'positive';
+        }
+      } else if (isNegative) {
+        if (titleLower.includes('drop') || titleLower.includes('fall') || titleLower.includes('decline') || 
+            titleLower.includes('miss') || titleLower.includes('weak') || titleLower.includes('downgrade')) {
+          sentiment = 'negative';
+        }
       }
-    ];
 
-    // Add performance context if provided
-    const performanceContext = {
-      symbol,
-      change: changeNum,
-      changePercent: changePercentNum,
-      timestamp: new Date().toISOString()
-    };
+      return {
+        id: `news-${symbol}-${index + 1}`,
+        title: article.title || `${symbol} Stock News`,
+        description: article.description || `Latest news and analysis for ${symbol} stock.`,
+        source: { name: article.source?.name || 'Financial News' },
+        url: article.url || '#',
+        publishedAt: article.publishedAt || new Date().toISOString(),
+        category: 'finance',
+        imageUrl: article.image || 'https://via.placeholder.com/400x200?text=Stock+News',
+        sentiment
+      };
+    });
 
-    // Return the articles array directly to match frontend expectations
-    return NextResponse.json(mockNews);
+    // If no real news found, provide fallback with stock movement context
+    if (realNews.length === 0) {
+      const changeValue = Math.abs(changeNum).toFixed(2);
+      const changePercentValue = Math.abs(changePercentNum).toFixed(2);
+      
+      const fallbackNews = [
+        {
+          id: `news-${symbol}-fallback`,
+          title: isPositive 
+            ? `${symbol} Stock Up ${changePercentValue}% Today`
+            : isNegative 
+            ? `${symbol} Stock Down ${changePercentValue}% Today`
+            : `${symbol} Stock Analysis`,
+          description: isPositive
+            ? `${symbol} stock is up ${changeValue} (${changePercentValue}%) today. Market analysts are monitoring the stock's performance and recent developments.`
+            : isNegative
+            ? `${symbol} stock is down ${changeValue} (${changePercentValue}%) today. Investors are watching for any company updates or market developments.`
+            : `Analysis of ${symbol} stock performance and market trends.`,
+          source: { name: 'Market Data' },
+          url: '#',
+          publishedAt: new Date().toISOString(),
+          category: 'finance',
+          imageUrl: 'https://via.placeholder.com/400x200?text=Stock+Analysis',
+          sentiment: isPositive ? 'positive' : isNegative ? 'negative' : 'neutral'
+        }
+      ];
+      
+      return NextResponse.json(fallbackNews);
+    }
+
+    return NextResponse.json(realNews);
   } catch (error) {
     console.error('Error fetching stock news:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

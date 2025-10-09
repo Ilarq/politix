@@ -1,0 +1,41 @@
+import { authMiddleware } from '@clerk/nextjs';
+
+export default authMiddleware({
+  publicRoutes: [
+    '/',
+    '/sign-in(.*)',
+    '/sign-up(.*)',
+    '/sso-callback(.*)',
+    '/stocks(.*)',
+    '/discussions(.*)',
+    '/presidents(.*)',
+    '/debate(.*)',
+    '/api/webhooks(.*)',
+    '/api/news-cache(.*)',
+    '/api/community(.*)',
+    '/api/stats(.*)',
+    '/api/news(.*)',
+    '/api/stocks(.*)',
+    '/api/test(.*)',
+    '/api/debug(.*)',
+    '/api/migrate(.*)',
+    '/api/user-preferences(.*)',
+    '/api/user-sessions(.*)',
+    '/api/vote(.*)',
+    '/api/comments(.*)',
+    '/api/discussions(.*)',
+    '/api/posts(.*)',
+    '/api/test-simple-vote(.*)',
+    '/api/test-comment-vote-direct(.*)',
+    '/offline-test(.*)'
+  ]
+});
+
+export const config = {
+  matcher: [
+    // Skip Next.js internals and all static files, unless found in search params
+    '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
+    // Always run for API routes
+    '/(api|trpc)(.*)'
+  ]
+};

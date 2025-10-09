@@ -62,10 +62,16 @@ export function NewsFeed({ articles, loading, error }: NewsFeedProps) {
   }, [displayedArticles]);
 
   const handleVoteUpdate = (postId: string, newCounts: { upvotes: number; downvotes: number }) => {
-    setVoteCounts(prev => ({
-      ...prev,
-      [postId]: newCounts
-    }));
+    console.log('NewsFeed handleVoteUpdate called with:', postId, newCounts)
+    console.log('Current voteCounts before update:', voteCounts)
+    setVoteCounts(prev => {
+      const updated = {
+        ...prev,
+        [postId]: newCounts
+      };
+      console.log('Updated voteCounts:', updated)
+      return updated;
+    });
   };
 
   const handleLoadMore = async () => {

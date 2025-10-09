@@ -3,6 +3,8 @@ import { voteStorage } from '@/lib/vote-storage';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(
   request: NextRequest,
   { params }: { params: { articleId: string } }
@@ -16,14 +18,13 @@ export async function GET(
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
+      // Silent error handling
     }
     
     // If no authenticated user ID, get from URL params (for anonymous users)
     if (!userId) {
       const { searchParams } = new URL(request.url);
       userId = searchParams.get('userId') || 'temp-anonymous-' + Date.now();
-      console.log('Using user ID from URL params:', userId);
     }
     
     // Get vote data from storage with user context
@@ -43,7 +44,6 @@ export async function GET(
     
     return NextResponse.json({ success: true, ...voteCounts });
   } catch (error) {
-    console.error('Error fetching vote counts for article:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -67,16 +67,13 @@ export async function POST(
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
+      // Silent error handling
     }
     
     // If no authenticated user ID, get from request body (for anonymous users)
     if (!userId) {
       userId = getUserIdFromRequest(body);
-      console.log('Using user ID from request:', userId);
     }
-    
-    console.log(`Received vote for article ${articleId}: ${voteType}`);
     
     // Use shared vote storage with actual user ID
     const updatedVotes = await voteStorage.vote(articleId, userId, voteType);
@@ -95,7 +92,6 @@ export async function POST(
     
     return NextResponse.json({ success: true, ...voteCounts });
   } catch (error) {
-    console.error('Error processing article vote:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

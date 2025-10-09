@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabase';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
     if (!supabase) {
@@ -21,8 +23,9 @@ export async function GET(request: Request) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
+      console.log('User approval vote GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
+      console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no authenticated user ID, get from URL params (for anonymous users)
@@ -79,8 +82,9 @@ export async function POST(request: Request) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
+      console.log('User approval vote GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
+      console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no authenticated user ID, get from request body (for anonymous users)

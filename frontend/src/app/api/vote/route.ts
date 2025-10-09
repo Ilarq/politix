@@ -3,10 +3,13 @@ import { voteStorage } from '@/lib/vote-storage';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(request: NextRequest) {
+  console.log('Vote API POST endpoint called');
   try {
     const body = await request.json();
-    console.log('Received vote request:', JSON.stringify(body, null, 2));
+    console.log('Vote API request body:', body);
     
     // Extract article ID and vote type from any possible format
     let articleId = null;
@@ -44,34 +47,36 @@ export async function POST(request: NextRequest) {
         const authResult = await auth();
         userId = authResult?.userId;
       } catch (authError) {
-        console.log('Clerk auth not available, using fallback approach');
+        // Silent error handling
       }
       
       // If no authenticated user ID, get from request body (for anonymous users)
       if (!userId) {
         userId = getUserIdFromRequest(body);
-        console.log('Using user ID from request:', userId);
       }
 
-      // Use shared vote storage
-      const updatedVotes = await voteStorage.vote(articleId, userId, normalizedVoteType);
+          // Use shared vote storage
+          console.log('Vote API: Calling voteStorage.vote with:', { articleId, userId, normalizedVoteType });
+          const updatedVotes = await voteStorage.vote(articleId, userId, normalizedVoteType);
+          console.log('Vote API: voteStorage.vote returned:', updatedVotes);
 
-      return NextResponse.json({
-        success: true,
-        upvotes: updatedVotes.upvotes,
-        downvotes: updatedVotes.downvotes,
-        totalVotes: updatedVotes.upvotes + updatedVotes.downvotes
-      });
+          const response = {
+            success: true,
+            upvotes: updatedVotes.upvotes,
+            downvotes: updatedVotes.downvotes,
+            userVote: updatedVotes.userVote,
+            totalVotes: updatedVotes.upvotes + updatedVotes.downvotes
+          };
+          console.log('Vote API: Returning response:', response);
+          return NextResponse.json(response);
     }
     
     // If we didn't find the expected fields, return error
     return NextResponse.json({
       success: false,
-      error: 'Article ID and vote type are required',
-      receivedData: body
+      error: 'Article ID and vote type are required'
     }, { status: 400 });
   } catch (error) {
-    console.error('Error processing vote:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -87,17 +92,27 @@ export async function GET(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Get vote counts from shared storage
-    const articleVotes = await voteStorage.get(postId);
+    // Get user ID for user-specific vote data
+    let userId = null;
+    try {
+      const authResult = await auth();
+      userId = authResult?.userId;
+    } catch (authError) {
+      // Silent error handling
+    }
+
+    // Get vote counts from shared storage with user-specific data
+    const articleVotes = await voteStorage.get(postId, userId || undefined);
     
     return NextResponse.json({
       success: true,
       upvotes: articleVotes.upvotes,
       downvotes: articleVotes.downvotes,
-      totalVotes: articleVotes.upvotes + articleVotes.downvotes
+      totalVotes: articleVotes.upvotes + articleVotes.downvotes,
+      userVote: articleVotes.userVote,
+      netScore: articleVotes.netScore
     });
   } catch (error) {
-    console.error('Error fetching votes:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

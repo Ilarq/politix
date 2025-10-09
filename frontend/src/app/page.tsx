@@ -261,10 +261,14 @@ export default function Home() {
 
       const token = await session?.getToken();
       
-      // Generate a consistent anonymous user ID if not signed in
-      let userId = 'anonymous-user';
-      if (!isSignedIn && typeof window !== 'undefined') {
-        // Try to get or create a consistent anonymous user ID from Supabase session
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        console.log('User is signed in, API will get Clerk userId');
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else if (typeof window !== 'undefined') {
+        // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
@@ -279,7 +283,7 @@ export default function Home() {
       // For anonymous users, pass userId in URL
       const url = isSignedIn 
         ? '/api/vote/user-approval-vote'
-        : `/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}`;
+        : userId ? `/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}` : '/api/vote/user-approval-vote';
       
       const response = await fetch(url, {
         headers: {
@@ -501,10 +505,6 @@ export default function Home() {
   // Fetch user's approval vote when they sign in
   useEffect(() => {
     if (isSignedIn) {
-      // Clear guest mode flag when user signs in
-      if (typeof window !== 'undefined') {
-        setPreference('guestMode', 'false');
-      }
       fetchUserApprovalVote();
     } else {
       setUserApprovalVote(null);
@@ -620,16 +620,6 @@ export default function Home() {
     };
   }, [nextRefresh]);
 
-  // Show sign-up redirect for unauthenticated users who haven't chosen guest mode
-  if (isLoaded && !isSignedIn) {
-    // Check if user has chosen to continue as guest
-    const isGuestMode = typeof window !== 'undefined' && getPreference('guestMode', 'false') === 'true';
-    
-    if (!isGuestMode) {
-      return <SignupRedirect />;
-    }
-  }
-
   // Show loading while checking auth status
   if (!isLoaded) {
     return (
@@ -637,6 +627,12 @@ export default function Home() {
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
       </div>
     );
+  }
+
+  // Show sign-up redirect for unauthenticated users only on the home page
+  // This will be handled client-side to prevent hydration mismatch
+  if (isLoaded && !isSignedIn) {
+    return <SignupRedirect />;
   }
 
   // Find the article with the most votes (new hot topic logic)
@@ -671,10 +667,14 @@ export default function Home() {
     try {
       const token = await session?.getToken();
       
-      // Generate a consistent anonymous user ID if not signed in
-      let userId = 'anonymous-user';
-      if (!isSignedIn && typeof window !== 'undefined') {
-        // Try to get or create a consistent anonymous user ID from Supabase session
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        console.log('User is signed in, API will get Clerk userId');
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else if (typeof window !== 'undefined') {
+        // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;

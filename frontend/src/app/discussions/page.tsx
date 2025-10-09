@@ -163,7 +163,7 @@ function DiscussionReplyComponent({
           {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-3">
-              replied to {reply.parent.author || reply.parent.user?.username || 'Unknown'}
+              replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
             </span>
           )}
         </div>
@@ -405,6 +405,7 @@ export default function DiscussionsPage() {
 
 
   useEffect(() => {
+    console.log('Discussions page useEffect triggered:', { postId, articleId, articleTitle });
     if (postId) {
       fetchPost();
       fetchComments();
@@ -445,32 +446,32 @@ export default function DiscussionsPage() {
     
     try {
       // Check if discussion already exists in user's list
-      setUserDiscussions(prev => {
-        const existingDiscussion = prev.find(d => d.articleId === articleId || d.article_id === articleId);
-        if (existingDiscussion) {
-          console.log('Discussion already exists, skipping add');
-          return prev; // Already exists, no need to add
-        }
-        
-        // Create new discussion entry for user
-        const newUserDiscussion = {
-          id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-          title: articleTitle,
-          content: `Discussion about: ${articleTitle}`,
-          articleId: articleId,
-          author: 'You',
-          createdAt: new Date().toISOString(),
-          upvotes: 0,
-          downvotes: 0,
-          commentCount: 0,
-          topComment: null,
-          type: 'article_discussion'
-        };
-        
-        // Save to backend first
-        console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'article_discussion' });
-        
-        fetch('/api/discussions/user', {
+      const existingDiscussion = userDiscussions.find(d => d.articleId === articleId || d.article_id === articleId);
+      if (existingDiscussion) {
+        console.log('Discussion already exists, skipping add');
+        return; // Already exists, no need to add
+      }
+      
+      // Create new discussion entry for user
+      const newUserDiscussion = {
+        id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+        title: articleTitle,
+        content: `Discussion about: ${articleTitle}`,
+        articleId: articleId,
+        author: 'You',
+        createdAt: new Date().toISOString(),
+        upvotes: 0,
+        downvotes: 0,
+        commentCount: 0,
+        topComment: null,
+        type: 'article_discussion'
+      };
+      
+      // Save to backend first
+      console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'article_discussion' });
+      
+      try {
+        const response = await fetch('/api/discussions/user', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -481,38 +482,44 @@ export default function DiscussionsPage() {
             articleId: articleId,
             type: 'article_discussion'
           }),
-        }).then(async response => {
-          console.log('Backend response status:', response.status);
-          
-          if (response.ok) {
-            const result = await response.json();
-            // Use the discussion returned from the backend
-            const savedDiscussion = result.discussion || newUserDiscussion;
-            
-            // Normalize field names for consistency
-            const normalizedDiscussion = {
-              ...savedDiscussion,
-              articleId: savedDiscussion.article_id || savedDiscussion.articleId,
-              createdAt: savedDiscussion.created_at || savedDiscussion.createdAt,
-              commentCount: savedDiscussion.comment_count || savedDiscussion.commentCount,
-              topComment: savedDiscussion.top_comment || savedDiscussion.topComment
-            };
-            
-            // Add to user discussions using state setter
-            setUserDiscussions(prev => [...prev, normalizedDiscussion]);
-          } else {
-            // If backend save fails, still add to local state as fallback
-            setUserDiscussions(prev => [...prev, newUserDiscussion]);
-          }
-        }).catch(error => {
-          console.error('Error saving discussion to backend:', error);
-          // Fallback: add to local state even if backend fails
-          setUserDiscussions(prev => [...prev, newUserDiscussion]);
         });
         
-        // Return the current state for now, the async operation will update it
-        return prev;
-      });
+        console.log('Backend response status:', response.status);
+        
+        if (response.ok) {
+          const result = await response.json();
+          // Use the discussion returned from the backend
+          const savedDiscussion = result.discussion || newUserDiscussion;
+          
+          // Normalize field names for consistency
+          const normalizedDiscussion = {
+            ...savedDiscussion,
+            articleId: savedDiscussion.article_id || savedDiscussion.articleId,
+            createdAt: savedDiscussion.created_at || savedDiscussion.createdAt,
+            commentCount: savedDiscussion.comment_count || savedDiscussion.commentCount,
+            topComment: savedDiscussion.top_comment || savedDiscussion.topComment
+          };
+          
+          // Add to user discussions using state setter
+          setUserDiscussions(prev => [...prev, normalizedDiscussion]);
+          console.log('Discussion added successfully to user list');
+          
+          // Refresh discussions from server after a short delay to ensure consistency
+          setTimeout(() => {
+            console.log('Refreshing discussions from server after adding new discussion');
+            fetchUserDiscussions();
+          }, 2000); // 2 second delay to ensure database consistency
+        } else {
+          // If backend save fails, still add to local state as fallback
+          setUserDiscussions(prev => [...prev, newUserDiscussion]);
+          console.log('Backend save failed, added to local state as fallback');
+        }
+      } catch (error) {
+        console.error('Error saving discussion to backend:', error);
+        // Fallback: add to local state even if backend fails
+        setUserDiscussions(prev => [...prev, newUserDiscussion]);
+        console.log('Backend error, added to local state as fallback');
+      }
       
     } catch (error) {
       console.error('Error adding discussion to user list:', error);
@@ -600,6 +607,30 @@ export default function DiscussionsPage() {
   const fetchArticleDetails = async () => {
     setLoading(true);
     setError(''); // Clear any previous errors
+    
+    // If no articleId, create a placeholder from articleTitle
+    if (!articleId) {
+      if (articleTitle) {
+        setArticle({
+          id: 'unknown',
+          title: articleTitle,
+          content: `Discussion about: ${articleTitle}`,
+          source: 'Discussion Topic',
+          url: '#',
+          publishedAt: new Date().toISOString(),
+          upvotes: 0,
+          downvotes: 0
+        });
+        
+        // Add this discussion to user's list
+        addDiscussionToUserList(articleTitle, 'unknown');
+      } else {
+        setError('No article ID or title provided');
+      }
+      setLoading(false);
+      return;
+    }
+    
     try {
       const res = await fetch(`/api/posts/${articleId}`);
       if (res.ok) {
@@ -775,7 +806,38 @@ export default function DiscussionsPage() {
           })
         );
         
-        setUserDiscussions(discussionsWithVotes);
+        // Merge with existing discussions to avoid overwriting recently added ones
+        setUserDiscussions(prevDiscussions => {
+          // Create a map of existing discussions by articleId for quick lookup
+          const existingMap = new Map();
+          prevDiscussions.forEach(discussion => {
+            const key = discussion.articleId || discussion.article_id;
+            if (key) {
+              existingMap.set(key, discussion);
+            }
+          });
+          
+          // Merge server discussions with existing ones
+          const mergedDiscussions = [...discussionsWithVotes];
+          
+          // Add any existing discussions that aren't in the server response
+          prevDiscussions.forEach(discussion => {
+            const key = discussion.articleId || discussion.article_id;
+            if (key && !discussionsWithVotes.some(server => 
+              (server.articleId || server.article_id) === key
+            )) {
+              mergedDiscussions.push(discussion);
+            }
+          });
+          
+          console.log('Merged discussions:', {
+            serverCount: discussionsWithVotes.length,
+            existingCount: prevDiscussions.length,
+            mergedCount: mergedDiscussions.length
+          });
+          
+          return mergedDiscussions;
+        });
       } else {
         const errorText = await res.text();
         console.error('Failed to fetch discussions:', res.status, res.statusText, errorText);
@@ -1347,7 +1409,7 @@ export default function DiscussionsPage() {
                     
                     <div className="flex justify-between items-center">
                       <a 
-                        href={`/discussions?${discussion.postId ? `postId=${discussion.postId}` : `article=${encodeURIComponent(discussion.title)}&id=${discussion.articleId}`}`}
+                        href={`/discussions?${discussion.postId ? `postId=${discussion.postId}` : `article=${encodeURIComponent(discussion.title)}${discussion.articleId ? `&id=${discussion.articleId}` : ''}`}`}
                         className="text-blue-600 hover:text-blue-800 text-sm font-medium"
                       >
                         View Discussion →

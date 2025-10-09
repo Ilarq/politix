@@ -1,4 +1,3 @@
-import { ClerkProvider } from '@clerk/nextjs'
 import { Inter } from 'next/font/google'
 import './globals.css'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -7,6 +6,11 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { DebateProvider } from '@/contexts/debate-context'
 import { Analytics } from '@vercel/analytics/next'
 import { FontSizeProvider } from '@/components/font-size-provider'
+import { ClerkModalFix } from '@/components/accessibility/clerk-modal-fix'
+import { AriaViolationPreventer } from '@/components/accessibility/aria-violation-preventer'
+import { AriaBlocker } from '@/components/accessibility/aria-blocker'
+import { AriaEliminator } from '@/components/accessibility/aria-eliminator'
+import { ClerkWrapper } from '@/components/auth/clerk-wrapper'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -26,57 +30,40 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <ClerkProvider
-      publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-      signInUrl="https://debatepolitix.com/sign-in"
-      signUpUrl="https://debatepolitix.com/sign-up"
-      afterSignInUrl="https://debatepolitix.com/"
-      afterSignUpUrl="https://debatepolitix.com/"
-    >
+    <ClerkWrapper>
       <html lang="en" suppressHydrationWarning>
         <head>
-          <script
-            dangerouslySetInnerHTML={{
-              __html: `
-                (function() {
-                  try {
-                    const root = document.documentElement;
-                    
-                    // Force light theme
-                    root.classList.remove('dark');
-                    root.setAttribute('data-theme', 'light');
-                  } catch (e) {
-                    console.log('Font size initialization failed:', e);
-                  }
-                })();
-              `,
-            }}
-          />
+          {/* Removed problematic script that was causing hydration issues */}
+          {/* CSP is handled via HTTP headers in next.config.js for better security */}
         </head>
         <body className={inter.className}>
           <ThemeProvider
             attribute="class"
-            defaultTheme="system"
-            enableSystem
+            defaultTheme="light"
+            enableSystem={false}
             disableTransitionOnChange
           >
-            <DebateProvider>
-              <FontSizeProvider>
-                <Toaster position="bottom-right" />
-                <div className="flex flex-col h-screen">
-                  <main className="flex-1 flex">
-                    <Sidebar />
-                    <div className="flex-1 h-screen overflow-y-auto">
-                      {children}
+                <DebateProvider>
+                  <FontSizeProvider>
+                    <ClerkModalFix />
+                    <AriaViolationPreventer />
+                    <AriaBlocker />
+                    <AriaEliminator />
+                    <Toaster position="bottom-right" />
+                    <div className="flex flex-col h-screen">
+                      <main className="flex-1 flex">
+                        <Sidebar />
+                        <div className="flex-1 h-screen overflow-y-auto">
+                          {children}
+                        </div>
+                      </main>
                     </div>
-                  </main>
-                </div>
-              </FontSizeProvider>
-              <Analytics />
-            </DebateProvider>
+                  </FontSizeProvider>
+                  <Analytics />
+                </DebateProvider>
           </ThemeProvider>
         </body>
       </html>
-    </ClerkProvider>
+    </ClerkWrapper>
   )
 } 

@@ -1,11 +1,19 @@
 "use client";
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 
 export function FontSizeProvider({ children }: { children: React.ReactNode }) {
   const { getPreference } = useUserPreferences();
+  const [isClient, setIsClient] = useState(false);
+
+  // Ensure we're on the client side before accessing DOM
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   useEffect(() => {
+    if (!isClient) return; // Don't run on server side
+    
     try {
       const savedFontSize = getPreference('fontSize', 'medium');
       const root = document.documentElement;
@@ -20,7 +28,7 @@ export function FontSizeProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       console.log('Font size initialization failed:', e);
     }
-  }, [getPreference]);
+  }, [getPreference, isClient]);
 
   return <>{children}</>;
 }
