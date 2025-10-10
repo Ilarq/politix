@@ -14,9 +14,12 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
   useEffect(() => {
     const fetchVoteCounts = async () => {
       try {
-        // Generate a consistent user ID for anonymous users only
+        // Generate a consistent user ID
         let userId = null;
-        if (!isSignedIn && typeof window !== 'undefined') {
+        if (isSignedIn) {
+          // For signed-in users, let the API route handle getting the Clerk userId
+          userId = 'signed-in-user'; // Placeholder - API will get real userId
+        } else if (typeof window !== 'undefined') {
           // For anonymous users, generate a consistent ID
           let anonymousId = getPreference('anonymousId', '');
           if (!anonymousId) {
@@ -101,9 +104,12 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      // Generate a consistent user ID for anonymous users only
+      // Generate a consistent user ID
       let userId = null;
-      if (!isSignedIn && typeof window !== 'undefined') {
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else if (typeof window !== 'undefined') {
         // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
@@ -113,10 +119,10 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
         userId = anonymousId;
       }
 
-      const response = await fetch(`/api/comments/${commentId}/votes`, {
+      const response = await fetch(`/api/test-comment-vote-new`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ value, userId }),
+        body: JSON.stringify({ commentId, value, userId }),
       })
       if (!response.ok) throw new Error('Failed to vote')
       const data = await response.json()

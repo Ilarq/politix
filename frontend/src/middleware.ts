@@ -27,7 +27,13 @@ export default authMiddleware({
     '/api/posts(.*)',
     '/api/test-simple-vote(.*)',
     '/api/test-comment-vote-direct(.*)',
-    '/offline-test(.*)'
+    '/api/test-db-direct(.*)',
+    '/api/test-schema(.*)',
+        '/api/test-service-key(.*)',
+        '/api/test-rls(.*)',
+        '/api/test-current-state(.*)',
+        '/api/test-comment-vote-new(.*)',
+        '/offline-test(.*)'
   ]
 });
 

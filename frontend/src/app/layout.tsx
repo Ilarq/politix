@@ -6,11 +6,13 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { DebateProvider } from '@/contexts/debate-context'
 import { Analytics } from '@vercel/analytics/next'
 import { FontSizeProvider } from '@/components/font-size-provider'
-import { ClerkModalFix } from '@/components/accessibility/clerk-modal-fix'
-import { AriaViolationPreventer } from '@/components/accessibility/aria-violation-preventer'
-import { AriaBlocker } from '@/components/accessibility/aria-blocker'
-import { AriaEliminator } from '@/components/accessibility/aria-eliminator'
+// Temporarily removed accessibility components to fix hydration errors
+// import { ClerkModalFix } from '@/components/accessibility/clerk-modal-fix'
+// import { AriaViolationPreventer } from '@/components/accessibility/aria-violation-preventer'
+// import { AriaBlocker } from '@/components/accessibility/aria-blocker'
+// import { AriaEliminator } from '@/components/accessibility/aria-eliminator'
 import { ClerkWrapper } from '@/components/auth/clerk-wrapper'
+import { ClientOnly } from '@/components/client-only'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -30,40 +32,45 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <ClerkWrapper>
-      <html lang="en" suppressHydrationWarning>
-        <head>
-          {/* Removed problematic script that was causing hydration issues */}
-          {/* CSP is handled via HTTP headers in next.config.js for better security */}
-        </head>
-        <body className={inter.className}>
-          <ThemeProvider
-            attribute="class"
-            defaultTheme="light"
-            enableSystem={false}
-            disableTransitionOnChange
-          >
-                <DebateProvider>
-                  <FontSizeProvider>
-                    <ClerkModalFix />
-                    <AriaViolationPreventer />
-                    <AriaBlocker />
-                    <AriaEliminator />
-                    <Toaster position="bottom-right" />
-                    <div className="flex flex-col h-screen">
-                      <main className="flex-1 flex">
-                        <Sidebar />
-                        <div className="flex-1 h-screen overflow-y-auto">
-                          {children}
-                        </div>
-                      </main>
-                    </div>
-                  </FontSizeProvider>
-                  <Analytics />
-                </DebateProvider>
-          </ThemeProvider>
-        </body>
-      </html>
-    </ClerkWrapper>
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Removed problematic script that was causing hydration issues */}
+        {/* CSP is handled via HTTP headers in next.config.js for better security */}
+      </head>
+      <body className={inter.className}>
+        <ClientOnly fallback={
+          <div className="min-h-screen flex items-center justify-center bg-gray-50">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+              <p className="text-gray-600">Loading Politix...</p>
+            </div>
+          </div>
+        }>
+          <ClerkWrapper>
+            <ThemeProvider
+              attribute="class"
+              defaultTheme="light"
+              enableSystem={false}
+              disableTransitionOnChange
+            >
+              <DebateProvider>
+                <FontSizeProvider>
+                  <Toaster position="bottom-right" />
+                  <div className="flex flex-col h-screen">
+                    <main className="flex-1 flex">
+                      <Sidebar />
+                      <div className="flex-1 h-screen overflow-y-auto">
+                        {children}
+                      </div>
+                    </main>
+                  </div>
+                </FontSizeProvider>
+                <Analytics />
+              </DebateProvider>
+            </ThemeProvider>
+          </ClerkWrapper>
+        </ClientOnly>
+      </body>
+    </html>
   )
 } 

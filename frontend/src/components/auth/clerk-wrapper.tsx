@@ -16,13 +16,15 @@ export function ClerkWrapper({ children }: ClerkWrapperProps) {
   useEffect(() => {
     setIsClient(true)
     
-    // Check if offline mode is enabled
-    const offlineMode = localStorage.getItem('politix_offline_mode') === 'true'
-    setIsOfflineMode(offlineMode)
+    // Check if offline mode is enabled - only after client-side hydration
+    if (typeof window !== 'undefined') {
+      const offlineMode = localStorage.getItem('politix_offline_mode') === 'true'
+      setIsOfflineMode(offlineMode)
+    }
 
     // Listen for network changes
     const handleOnline = () => {
-      if (offlineMode) {
+      if (typeof window !== 'undefined' && localStorage.getItem('politix_offline_mode') === 'true') {
         // Ask user if they want to re-enable online mode
         const reEnable = confirm('Network connection restored. Would you like to re-enable online authentication?')
         if (reEnable) {

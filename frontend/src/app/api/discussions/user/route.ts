@@ -72,7 +72,10 @@ export async function POST(request: NextRequest) {
     
     // If no user ID, use a temporary user ID for testing
     if (!userId) {
-      userId = 'temp-user-' + Date.now();
+      // Generate a proper UUID format for temporary user
+      const crypto = require('crypto');
+      const hash = crypto.createHash('md5').update(`temp-user-${Date.now()}`).digest('hex');
+      userId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-4${hash.substring(12, 15)}-8${hash.substring(15, 18)}-${hash.substring(18, 30)}`;
       console.log('Using temporary user ID:', userId);
     }
 
