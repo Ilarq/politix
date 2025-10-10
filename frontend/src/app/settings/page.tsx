@@ -7,6 +7,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useForm } from '@formspree/react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
@@ -49,6 +50,7 @@ export default function SettingsPage() {
   const [hasUnsavedAppearanceChanges, setHasUnsavedAppearanceChanges] = useState(false);
   const [showAllSavedMessage, setShowAllSavedMessage] = useState(false);
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
+  const [feedbackState, handleFeedbackSubmit] = useForm("movdbqae");
   const [platformStats, setPlatformStats] = useState<{
     activeUsers: number;
     totalDiscussions: number;
@@ -566,7 +568,100 @@ export default function SettingsPage() {
                 {activeTab === 'help' && (
                   <div className="space-y-6">
                     <h2 className="text-xl font-semibold text-gray-900 mb-4">Help & Support</h2>
-                    <p className="text-gray-600">Help and support information will be available soon.</p>
+                    
+                    {/* Support Email */}
+                    <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-3">📧 Contact Support</h3>
+                      <p className="text-gray-600 mb-4">
+                        Need help or have questions? Reach out to our support team directly.
+                      </p>
+                      <div className="flex items-center gap-3">
+                        <a 
+                          href="mailto:daniel@debatepolitix.com?subject=Politix Support Request"
+                          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                          </svg>
+                          Email Support
+                        </a>
+                        <span className="text-sm text-gray-500">daniel@debatepolitix.com</span>
+                      </div>
+                    </div>
+
+                    {/* Quick Feedback Form */}
+                    <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-3">💬 Quick Feedback</h3>
+                      <p className="text-gray-600 mb-4">
+                        Have suggestions or found a bug? Send us quick feedback below.
+                      </p>
+                      {feedbackState.succeeded ? (
+                        <div className="text-center py-4">
+                          <div className="text-green-600 font-medium mb-2">✅ Thank you for your feedback!</div>
+                          <p className="text-sm text-gray-600">We'll review your message and get back to you if needed.</p>
+                        </div>
+                      ) : (
+                        <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+                          <div>
+                            <label htmlFor="feedback-email" className="block text-sm font-medium text-gray-700 mb-1">
+                              Email (optional)
+                            </label>
+                            <input
+                              type="email"
+                              id="feedback-email"
+                              name="email"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              placeholder="your@email.com"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="feedback-message" className="block text-sm font-medium text-gray-700 mb-1">
+                              Your Feedback
+                            </label>
+                            <textarea
+                              id="feedback-message"
+                              name="message"
+                              rows={4}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              placeholder="Tell us what you think, report a bug, or suggest an improvement..."
+                              required
+                            />
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={feedbackState.submitting}
+                            className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+                          >
+                            {feedbackState.submitting ? 'Sending...' : 'Send Feedback'}
+                          </button>
+                        </form>
+                      )}
+                    </div>
+
+                    {/* FAQ Section */}
+                    <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                      <h3 className="text-lg font-semibold text-gray-900 mb-3">❓ Frequently Asked Questions</h3>
+                      <div className="space-y-4">
+                        <div>
+                          <h4 className="font-medium text-gray-900 mb-2">How do I change my political affiliation?</h4>
+                          <p className="text-sm text-gray-600">
+                            Go to Settings → Profile and select your political affiliation from the dropdown. Don't forget to save your changes!
+                          </p>
+                        </div>
+                        <div>
+                          <h4 className="font-medium text-gray-900 mb-2">How do I participate in discussions?</h4>
+                          <p className="text-sm text-gray-600">
+                            You need to be signed in to comment and vote. Click "Sign Up" to create an account, then you can join any discussion.
+                          </p>
+                        </div>
+                        <div>
+                          <h4 className="font-medium text-gray-900 mb-2">How do I report inappropriate content?</h4>
+                          <p className="text-sm text-gray-600">
+                            Use the report button on any comment or post, or contact us directly at daniel@debatepolitix.com.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
               </Card>
