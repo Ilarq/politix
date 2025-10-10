@@ -33,14 +33,6 @@ export function SignupPrompt({ action, onClose }: SignupPromptProps) {
             <SignUpButton 
               mode="modal"
               redirectUrl="/"
-              appearance={{
-                elements: {
-                  modalContent: "w-full max-w-md",
-                  card: "shadow-lg border-0",
-                  headerTitle: "text-xl font-bold",
-                  headerSubtitle: "text-sm text-gray-600"
-                }
-              }}
             >
               <button className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-md flex items-center justify-center">
                 Sign Up

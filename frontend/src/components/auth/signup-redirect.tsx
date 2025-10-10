@@ -102,14 +102,6 @@ export function SignupRedirect() {
             <SignUpButton 
               mode="modal"
               redirectUrl="/"
-              appearance={{
-                elements: {
-                  modalContent: "w-full max-w-md",
-                  card: "shadow-lg border-0",
-                  headerTitle: "text-xl font-bold",
-                  headerSubtitle: "text-sm text-gray-600"
-                }
-              }}
             >
               <button 
                 className="w-full h-12 text-lg font-semibold text-black border-2 border-primary-foreground hover:shadow-md transition-all duration-200 bg-white rounded-md px-4 py-2 flex items-center justify-center"
