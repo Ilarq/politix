@@ -120,6 +120,18 @@ export default function SettingsPage() {
     }
   }, [isSignedIn, preferencesLoading, getPreference, politicalAffiliation, fontSize]);
 
+  // Cleanup effect to revert font size changes if user navigates away without saving
+  useEffect(() => {
+    return () => {
+      // Only revert if there are unsaved changes
+      if (hasUnsavedAppearanceChanges && typeof window !== 'undefined') {
+        const root = document.documentElement;
+        root.className = root.className.replace(/font-\w+/g, '');
+        root.classList.add('font-' + originalFontSize);
+      }
+    };
+  }, [hasUnsavedAppearanceChanges, originalFontSize]);
+
   const handlePartyChange = (party: string) => {
     setPoliticalAffiliation(party);
     setHasUnsavedChanges(party !== originalPoliticalAffiliation);
@@ -128,6 +140,13 @@ export default function SettingsPage() {
   const handleFontSizeChange = (size: string) => {
     setFontSize(size);
     setHasUnsavedAppearanceChanges(size !== originalFontSize);
+    
+    // Apply font size immediately for preview
+    if (typeof window !== 'undefined') {
+      const root = document.documentElement;
+      root.className = root.className.replace(/font-\w+/g, '');
+      root.classList.add('font-' + size);
+    }
   };
 
   const saveAllChanges = async () => {
@@ -367,17 +386,15 @@ export default function SettingsPage() {
                     </div>
                     
                     {/* Save Button for Appearance Settings */}
-                    {hasUnsavedAppearanceChanges && (
-                      <div className="flex justify-end pt-4">
-                        <Button
-                          onClick={saveAllChanges}
-                          disabled={isLoading}
-                          className="bg-blue-600 hover:bg-blue-700 text-white"
-                        >
-                          {isLoading ? 'Saving...' : 'Save Appearance Settings'}
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex justify-end pt-4">
+                      <Button
+                        onClick={saveAllChanges}
+                        disabled={isLoading || !hasUnsavedAppearanceChanges}
+                        className="bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-400 disabled:cursor-not-allowed"
+                      >
+                        {isLoading ? 'Saving...' : 'Save Appearance Settings'}
+                      </Button>
+                    </div>
                   </div>
                 )}
 
