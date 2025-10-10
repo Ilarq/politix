@@ -21,9 +21,6 @@ const navLinks = [
   { href: '/stocks', label: 'Stocks', icon: (
     <LineChart size={20} />
   ) },
-  { href: '/offline-test', label: 'Offline Test', icon: (
-    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Z" /><path d="M12 6v6l4 2" /></svg>
-  ) },
 ];
 
 export function Sidebar() {
@@ -121,7 +118,7 @@ export function Sidebar() {
             <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
               <SettingsIcon size={20} />
             </span>
-            {!collapsed && <span className="truncate">User Settings</span>}
+            {!collapsed && <span className="truncate">Settings</span>}
           </Link>
         </nav>
         {/* Profile/UserButton or Sign Up/In styled as a sidebar link */}
@@ -144,7 +141,7 @@ export function Sidebar() {
                 }} 
               />
             </div>
-              {!collapsed && <span className="truncate">Clerk</span>}
+              {!collapsed && <span className="truncate">User</span>}
           </div>
         ) : (
           <Link
