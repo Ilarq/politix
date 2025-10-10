@@ -418,113 +418,8 @@ export default function DiscussionsPage() {
     fetchUserDiscussions();
   }, [postId, articleId]);
 
-  // Add discussion to user's list when they join
-  const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
-    console.log('addDiscussionToUserList called with:', { 
-      articleTitle, 
-      articleId, 
-      isSignedIn, 
-      user: user ? { id: user.id, username: user.username } : null,
-      clerkLoaded,
-      authStatus: 'checking auth...'
-    });
-    
-    if (!articleTitle || !articleId) {
-      console.log('addDiscussionToUserList: Missing article data', { articleTitle, articleId });
-      return;
-    }
-    
-    // Wait for Clerk to finish loading AND user to be signed in
-    if (!clerkLoaded || !isSignedIn) {
-      console.log('addDiscussionToUserList: Clerk still loading or user not signed in, waiting...', {
-        clerkLoaded,
-        isSignedIn,
-        user: user ? { id: user.id, username: user.username } : null
-      });
-      return;
-    }
-    
-    try {
-      // Check if discussion already exists in user's list
-      const existingDiscussion = userDiscussions.find(d => d.articleId === articleId || d.article_id === articleId);
-      if (existingDiscussion) {
-        console.log('Discussion already exists, skipping add');
-        return; // Already exists, no need to add
-      }
-      
-      // Create new discussion entry for user
-      const newUserDiscussion = {
-        id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-        title: articleTitle,
-        content: `Discussion about: ${articleTitle}`,
-        articleId: articleId,
-        author: 'You',
-        createdAt: new Date().toISOString(),
-        upvotes: 0,
-        downvotes: 0,
-        commentCount: 0,
-        topComment: null,
-        type: 'article_discussion'
-      };
-      
-      // Save to backend first
-      console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'article_discussion' });
-      
-      try {
-        const response = await fetch('/api/discussions/user', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            title: articleTitle,
-            content: `Discussion about: ${articleTitle}`,
-            articleId: articleId,
-            type: 'article_discussion'
-          }),
-        });
-        
-        console.log('Backend response status:', response.status);
-        
-        if (response.ok) {
-          const result = await response.json();
-          // Use the discussion returned from the backend
-          const savedDiscussion = result.discussion || newUserDiscussion;
-          
-          // Normalize field names for consistency
-          const normalizedDiscussion = {
-            ...savedDiscussion,
-            articleId: savedDiscussion.article_id || savedDiscussion.articleId,
-            createdAt: savedDiscussion.created_at || savedDiscussion.createdAt,
-            commentCount: savedDiscussion.comment_count || savedDiscussion.commentCount,
-            topComment: savedDiscussion.top_comment || savedDiscussion.topComment
-          };
-          
-          // Add to user discussions using state setter
-          setUserDiscussions(prev => [...prev, normalizedDiscussion]);
-          console.log('Discussion added successfully to user list');
-          
-          // Refresh discussions from server after a short delay to ensure consistency
-          setTimeout(() => {
-            console.log('Refreshing discussions from server after adding new discussion');
-            fetchUserDiscussions();
-          }, 2000); // 2 second delay to ensure database consistency
-        } else {
-          // If backend save fails, still add to local state as fallback
-          setUserDiscussions(prev => [...prev, newUserDiscussion]);
-          console.log('Backend save failed, added to local state as fallback');
-        }
-      } catch (error) {
-        console.error('Error saving discussion to backend:', error);
-        // Fallback: add to local state even if backend fails
-        setUserDiscussions(prev => [...prev, newUserDiscussion]);
-        console.log('Backend error, added to local state as fallback');
-      }
-      
-    } catch (error) {
-      console.error('Error adding discussion to user list:', error);
-    }
-  };
+  // Note: Removed addDiscussionToUserList function to prevent duplicate entries
+  // User discussions should only be created when users explicitly create them
 
 
   // Remove discussion from user's list
@@ -576,13 +471,7 @@ export default function DiscussionsPage() {
     }
   }, [isSignedIn]);
 
-  // Retry adding discussions when Clerk finishes loading
-  useEffect(() => {
-    if (clerkLoaded && isSignedIn && articleId && articleTitle) {
-      console.log('Clerk loaded, retrying addDiscussionToUserList for:', { articleId, articleTitle });
-      addDiscussionToUserList(articleTitle, articleId);
-    }
-  }, [clerkLoaded, isSignedIn, articleId, articleTitle]);
+  // Note: Removed automatic discussion addition to prevent duplicates
 
   // Also fetch discussions when component mounts
   useEffect(() => {
@@ -597,8 +486,7 @@ export default function DiscussionsPage() {
       const data = await res.json();
       setPost(data);
       
-      // Add this discussion to user's list
-      addDiscussionToUserList(data.title, data.id);
+      // Note: Removed automatic discussion addition to prevent duplicates
     } catch (err: any) {
       setError(err.message || 'Failed to fetch post');
     }
@@ -622,8 +510,7 @@ export default function DiscussionsPage() {
           downvotes: 0
         });
         
-        // Add this discussion to user's list
-        addDiscussionToUserList(articleTitle, 'unknown');
+        // Note: Removed automatic discussion addition to prevent duplicates
       } else {
         setError('No article ID or title provided');
       }
@@ -653,8 +540,7 @@ export default function DiscussionsPage() {
           downvotes: 0
         });
         
-        // Add this discussion to user's list
-        addDiscussionToUserList(data.title, data.id);
+        // Note: Removed automatic discussion addition to prevent duplicates
       } else {
         // If article not found in database, create a placeholder article from URL params
         if (res.status === 404 && articleTitle) {
@@ -669,8 +555,7 @@ export default function DiscussionsPage() {
             downvotes: 0
           });
           
-          // Add this discussion to user's list even for placeholder articles
-          addDiscussionToUserList(articleTitle, articleId || 'unknown');
+          // Note: Removed automatic discussion addition to prevent duplicates
         } else {
           // Only log error for non-404 cases
           console.error('Failed to fetch article:', res.status, res.statusText);
@@ -691,8 +576,7 @@ export default function DiscussionsPage() {
           downvotes: 0
         });
         
-        // Add this discussion to user's list even for error cases
-        addDiscussionToUserList(articleTitle, articleId || 'unknown');
+        // Note: Removed automatic discussion addition to prevent duplicates
       } else {
         console.error('Failed to fetch article details:', err);
         setError('Failed to fetch article details');
