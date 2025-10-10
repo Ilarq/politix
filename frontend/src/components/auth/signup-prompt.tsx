@@ -1,6 +1,6 @@
 "use client";
 
-import { SignUpButton } from '@clerk/nextjs';
+import { useClerk } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Lock, ArrowRight } from 'lucide-react';
@@ -11,6 +11,29 @@ interface SignupPromptProps {
 }
 
 export function SignupPrompt({ action, onClose }: SignupPromptProps) {
+  const { openSignUp } = useClerk();
+
+  const handleSignUp = async () => {
+    try {
+      console.log('Sign up button clicked in prompt, attempting to open modal...');
+      await openSignUp({
+        redirectUrl: '/',
+        appearance: {
+          elements: {
+            modalContent: 'w-full max-w-md',
+            card: 'shadow-lg'
+          }
+        }
+      });
+      console.log('Modal should be opening...');
+      if (onClose) onClose();
+    } catch (error) {
+      console.error('Error opening sign up modal:', error);
+      // Fallback: redirect to sign-up page
+      window.location.href = '/sign-up';
+    }
+  };
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-md">
@@ -28,14 +51,13 @@ export function SignupPrompt({ action, onClose }: SignupPromptProps) {
             Join Politix to participate in discussions, vote on topics, and engage with the community.
           </p>
           <div className="flex gap-3">
-            <SignUpButton mode="modal" redirectUrl="/">
-              <button
-                className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-md flex items-center justify-center"
-              >
-                Sign Up
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </button>
-            </SignUpButton>
+            <Button
+              onClick={handleSignUp}
+              className="flex-1"
+            >
+              Sign Up
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
             {onClose && (
               <Button
                 variant="outline"
