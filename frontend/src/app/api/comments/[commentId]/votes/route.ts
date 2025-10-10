@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { auth } from '@clerk/nextjs/server';
 import crypto from 'crypto';
 
 export const dynamic = 'force-dynamic';
@@ -84,9 +85,30 @@ export async function POST(
     const { commentId } = params;
     const body = await request.json();
     const value = body.value; // 1 for upvote, -1 for downvote
-    const userId = body.userId || 'anonymous-user';
+    const clientUserId = body.userId || 'anonymous-user';
 
-    console.log('Comment vote POST (v3 - cache bust):', { commentId, value, userId });
+    console.log('Comment vote POST (v3 - cache bust):', { commentId, value, clientUserId });
+
+    // Get the actual user ID from Clerk authentication
+    let actualUserId = clientUserId; // Default to client-provided userId for anonymous users
+    
+    try {
+      const authResult = await auth();
+      if (authResult?.userId) {
+        actualUserId = authResult.userId;
+        console.log('Got Clerk userId:', actualUserId);
+      } else {
+        console.log('No Clerk userId, using client userId:', actualUserId);
+      }
+    } catch (authError) {
+      console.log('Clerk auth not available, using client userId:', actualUserId);
+    }
+
+    if (!actualUserId) {
+      return NextResponse.json({
+        error: 'User ID is required'
+      }, { status: 400 });
+    }
 
     if (!supabase) {
       console.error('Supabase not configured - v2');
@@ -120,7 +142,7 @@ export async function POST(
         error: 'Failed to create article', 
         details: articleError,
         success: false,
-        debug: { commentId, commentUuid, userId, voteType }
+        debug: { commentId, commentUuid, actualUserId, voteType }
       }, { status: 500 });
     }
     console.log('Article upsert successful');
@@ -130,7 +152,7 @@ export async function POST(
           .from('votes')
           .select('id, vote_type')
           .eq('article_id', commentUuid)
-          .eq('user_id', userId)
+          .eq('user_id', actualUserId)
           .single();
 
     console.log('Existing vote check:', { existingVote, existingVoteError });
@@ -189,7 +211,7 @@ export async function POST(
             .from('votes')
             .insert({
               article_id: commentUuid,
-              user_id: userId,
+              user_id: actualUserId,
               vote_type: voteType
             });
       
@@ -199,7 +221,7 @@ export async function POST(
           error: 'Failed to record vote', 
           details: insertError,
           success: false,
-          debug: { commentId, commentUuid, userId, voteType, insertData: { article_id: commentUuid, user_id: userId, vote_type: voteType } }
+          debug: { commentId, commentUuid, actualUserId, voteType, insertData: { article_id: commentUuid, user_id: actualUserId, vote_type: voteType } }
         }, { status: 500 });
       }
       console.log('Vote inserted successfully');
@@ -230,7 +252,7 @@ export async function POST(
       else if (vote.vote_type === -1) downvotes++;
       
       // Check if this is the current user's vote
-      if (vote.user_id === userId) {
+      if (vote.user_id === actualUserId) {
         userVote = vote.vote_type;
       }
     });
@@ -247,7 +269,7 @@ export async function POST(
             commentUuid: commentUuid,
             votesCount: votes?.length || 0,
             votes: votes,
-            userId,
+            actualUserId,
             voteType
           }
         };
