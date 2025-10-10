@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { randomUUID } from 'crypto';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     // Create the user_discussions table
     const createTableSQL = `
       CREATE TABLE IF NOT EXISTS user_discussions (
-          id TEXT PRIMARY KEY,
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           user_id TEXT NOT NULL,
           title TEXT NOT NULL,
           content TEXT NOT NULL,
@@ -74,7 +75,7 @@ export async function GET(request: NextRequest) {
 
     // Test the table by inserting a test record
     const testDiscussion = {
-      id: `test-${Date.now()}`,
+      id: randomUUID(), // Use proper UUID format
       user_id: 'test-user',
       title: 'Test Discussion',
       content: 'This is a test discussion',

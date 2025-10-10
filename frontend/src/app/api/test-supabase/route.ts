@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { randomUUID } from 'crypto';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
 
     // Try to create a simple test discussion
     const simpleTestDiscussion = {
-      id: `simple-test-${Date.now()}`,
+      id: randomUUID(), // Use proper UUID format
       user_id: 'test-user-simple',
       title: 'Simple Test',
       content: 'Simple test content',

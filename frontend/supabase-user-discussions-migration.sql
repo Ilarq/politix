@@ -1,6 +1,6 @@
 -- Create user_discussions table
 CREATE TABLE IF NOT EXISTS user_discussions (
-    id TEXT PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
     content TEXT NOT NULL,
