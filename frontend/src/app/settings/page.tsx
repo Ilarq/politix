@@ -417,8 +417,125 @@ export default function SettingsPage() {
 
                 {activeTab === 'privacy' && (
                   <div className="space-y-6">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Privacy Settings</h2>
-                    <p className="text-gray-600">Privacy settings will be available soon.</p>
+                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Privacy Policy</h2>
+                    <div className="prose prose-sm max-w-none text-gray-700">
+                      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                        <div className="mb-6">
+                          <h3 className="text-lg font-semibold text-gray-900 mb-2">🔒 Privacy Policy for Politix (debatepolitix.com)</h3>
+                          <p className="text-sm text-gray-600">
+                            <strong>Effective Date:</strong> October 9, 2025<br />
+                            <strong>Last Updated:</strong> October 9, 2025
+                          </p>
+                        </div>
+
+                        <p className="mb-6">
+                          Politix ("we," "our," or "us") operates the website debatepolitix.com (the "Site"). This Privacy Policy explains how we collect, use, and protect your personal information when you use our website.
+                        </p>
+
+                        <div className="space-y-6">
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">1. Information We Collect</h4>
+                            <p className="mb-3">We collect limited information to provide and improve our services.</p>
+                            
+                            <div className="ml-4 space-y-3">
+                              <div>
+                                <h5 className="font-medium text-gray-800 mb-2">a. Information You Provide</h5>
+                                <ul className="list-disc list-inside space-y-1 text-sm">
+                                  <li><strong>Account Information:</strong> When you sign up or log in, we collect your name, email, and authentication details through Clerk, our identity provider.</li>
+                                  <li><strong>User-Generated Content:</strong> When you participate in discussions, vote, or post comments, we store that content securely on Supabase.</li>
+                                  <li><strong>Support Inquiries:</strong> If you contact us at daniel@debatepolitix.com, we collect your email and message content.</li>
+                                </ul>
+                              </div>
+                              
+                              <div>
+                                <h5 className="font-medium text-gray-800 mb-2">b. Information Collected Automatically</h5>
+                                <ul className="list-disc list-inside space-y-1 text-sm">
+                                  <li>Basic log data such as browser type, device, and pages visited (for analytics and performance).</li>
+                                  <li>Cookies and similar technologies for login sessions and improving user experience.</li>
+                                </ul>
+                              </div>
+                            </div>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">2. How We Use Your Information</h4>
+                            <p className="mb-2">We use your data to:</p>
+                            <ul className="list-disc list-inside space-y-1 text-sm ml-4">
+                              <li>Provide and maintain the Politix platform.</li>
+                              <li>Manage your account and authentication.</li>
+                              <li>Improve features, performance, and content.</li>
+                              <li>Communicate with you (e.g., support, updates, or policy changes).</li>
+                              <li>Prevent abuse or violations of our Terms of Service.</li>
+                            </ul>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">3. How We Store and Protect Information</h4>
+                            <p className="mb-2">Your data is securely stored on Supabase, a trusted cloud service provider.</p>
+                            <p className="mb-2">We take reasonable measures to protect your personal information from unauthorized access or disclosure.</p>
+                            <p className="text-sm text-gray-600">However, no system is perfectly secure — by using Politix, you acknowledge and accept this risk.</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">4. Data Sharing and Disclosure</h4>
+                            <p className="mb-3">We do not sell, rent, or trade your personal information to third parties.</p>
+                            <p className="mb-2">We may share limited data only when:</p>
+                            <ul className="list-disc list-inside space-y-1 text-sm ml-4">
+                              <li>Required by law or government request.</li>
+                              <li>Necessary to protect the rights, property, or safety of Politix or its users.</li>
+                              <li>To support core service providers (e.g., Clerk for authentication, Supabase for hosting).</li>
+                            </ul>
+                            <p className="mt-2 text-sm">If we add advertising partners in the future, we will update this policy to explain how ad data is handled.</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">5. Cookies and Tracking</h4>
+                            <p className="mb-2">Politix uses cookies and similar technologies for:</p>
+                            <ul className="list-disc list-inside space-y-1 text-sm ml-4">
+                              <li>Authentication (via Clerk).</li>
+                              <li>Session management and analytics.</li>
+                            </ul>
+                            <p className="mt-2 text-sm">You can manage or delete cookies through your browser settings. For more details, see our Cookie Policy (coming soon).</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">6. Your Rights</h4>
+                            <p className="mb-2">If you are in the U.S. (California), you have rights under the California Consumer Privacy Act (CCPA):</p>
+                            <ul className="list-disc list-inside space-y-1 text-sm ml-4">
+                              <li>The right to know what personal data we collect.</li>
+                              <li>The right to request deletion of your personal data.</li>
+                              <li>The right to opt out of data sale (we don't sell data).</li>
+                            </ul>
+                            <p className="mt-2 text-sm">To exercise your rights, contact daniel@debatepolitix.com.</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">7. Data Retention</h4>
+                            <p className="text-sm">We retain your data only as long as your account is active or as needed to provide services. You may request deletion of your account and data at any time.</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">8. Children's Privacy</h4>
+                            <p className="mb-2 text-sm">Politix is not directed to children under 13.</p>
+                            <p className="text-sm">We do not knowingly collect data from anyone under 13 years old. If you believe a child has provided us personal data, please contact us immediately.</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">9. Policy Updates</h4>
+                            <p className="text-sm">We may update this Privacy Policy from time to time.</p>
+                            <p className="text-sm">When we do, we'll update the "Last Updated" date at the top of this page. Continued use of the site after changes constitutes your acceptance.</p>
+                          </section>
+
+                          <section>
+                            <h4 className="font-semibold text-gray-900 mb-3">10. Contact</h4>
+                            <p className="mb-2 text-sm">If you have questions or concerns about this Privacy Policy, contact us at:</p>
+                            <p className="text-sm">
+                              📧 <a href="mailto:daniel@debatepolitix.com" className="text-blue-600 hover:text-blue-800 underline">daniel@debatepolitix.com</a>
+                            </p>
+                          </section>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 )}
 
