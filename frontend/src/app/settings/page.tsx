@@ -387,14 +387,11 @@ export default function SettingsPage() {
                       <Label htmlFor="font-size">Font Size</Label>
                       <div className="mt-1">
                         <Select
-                          key={fontSize} // Force re-render when fontSize changes
                           value={fontSize}
                           onValueChange={handleFontSizeChange}
                         >
                           <SelectTrigger>
-                            <SelectValue placeholder="Select font size">
-                              {fontSize === 'small' ? 'Small' : fontSize === 'medium' ? 'Medium' : fontSize === 'large' ? 'Large' : 'Select font size'}
-                            </SelectValue>
+                            <SelectValue placeholder="Select font size" />
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="small">Small</SelectItem>
