@@ -144,10 +144,26 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
       }
       const data = await response.json()
       console.log('Vote submission response:', data);
-      setUpvotes(data.upvotes)
-      setDownvotes(data.downvotes)
-      console.log('Updated vote counts:', data.upvotes, data.downvotes);
-      return { upvotes: data.upvotes, downvotes: data.downvotes }
+      
+      // Handle different response structures
+      let newUpvotes = 0;
+      let newDownvotes = 0;
+      
+      if (data.success && data.data) {
+        // Wrapped response structure
+        newUpvotes = data.data.upvotes || 0;
+        newDownvotes = data.data.downvotes || 0;
+      } else if (data.upvotes !== undefined && data.downvotes !== undefined) {
+        // Direct response structure
+        newUpvotes = data.upvotes || 0;
+        newDownvotes = data.downvotes || 0;
+      }
+      
+      console.log('Extracted vote counts:', newUpvotes, newDownvotes);
+      setUpvotes(newUpvotes)
+      setDownvotes(newDownvotes)
+      console.log('Updated vote counts:', newUpvotes, newDownvotes);
+      return { upvotes: newUpvotes, downvotes: newDownvotes }
     } catch (error) {
       toast.error('Failed to vote. Please try again.')
       return null
