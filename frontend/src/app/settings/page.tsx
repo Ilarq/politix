@@ -138,6 +138,7 @@ export default function SettingsPage() {
   };
 
   const handleFontSizeChange = (size: string) => {
+    console.log('Font size changing from', fontSize, 'to', size);
     setFontSize(size);
     setHasUnsavedAppearanceChanges(size !== originalFontSize);
     
@@ -370,6 +371,7 @@ export default function SettingsPage() {
                       <Label htmlFor="font-size">Font Size</Label>
                       <div className="mt-1">
                         <Select
+                          key={fontSize} // Force re-render when fontSize changes
                           value={fontSize}
                           onValueChange={handleFontSizeChange}
                         >
