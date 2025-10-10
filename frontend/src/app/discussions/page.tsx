@@ -690,38 +690,8 @@ export default function DiscussionsPage() {
           })
         );
         
-        // Merge with existing discussions to avoid overwriting recently added ones
-        setUserDiscussions(prevDiscussions => {
-          // Create a map of existing discussions by articleId for quick lookup
-          const existingMap = new Map();
-          prevDiscussions.forEach(discussion => {
-            const key = discussion.articleId || discussion.article_id;
-            if (key) {
-              existingMap.set(key, discussion);
-            }
-          });
-          
-          // Merge server discussions with existing ones
-          const mergedDiscussions = [...discussionsWithVotes];
-          
-          // Add any existing discussions that aren't in the server response
-          prevDiscussions.forEach(discussion => {
-            const key = discussion.articleId || discussion.article_id;
-            if (key && !discussionsWithVotes.some(server => 
-              (server.articleId || server.article_id) === key
-            )) {
-              mergedDiscussions.push(discussion);
-            }
-          });
-          
-          console.log('Merged discussions:', {
-            serverCount: discussionsWithVotes.length,
-            existingCount: prevDiscussions.length,
-            mergedCount: mergedDiscussions.length
-          });
-          
-          return mergedDiscussions;
-        });
+        // Use only server discussions to prevent duplicates
+        setUserDiscussions(discussionsWithVotes);
       } else {
         const errorText = await res.text();
         console.error('Failed to fetch discussions:', res.status, res.statusText, errorText);
