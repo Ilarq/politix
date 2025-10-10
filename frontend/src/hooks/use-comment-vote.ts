@@ -30,13 +30,26 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
         }
 
         const url = userId ? `/api/comments/${commentId}/votes?userId=${userId}` : `/api/comments/${commentId}/votes`;
+        console.log('Fetching vote counts from:', url);
         const response = await fetch(url);
         if (response.ok) {
           const data = await response.json()
+          console.log('Vote fetch response:', data);
           if (data.success && data.data) {
+            // Handle wrapped response structure
+            console.log('Setting vote counts (wrapped):', data.data.upvotes, data.data.downvotes);
             setUpvotes(data.data.upvotes)
             setDownvotes(data.data.downvotes)
+          } else if (data.upvotes !== undefined && data.downvotes !== undefined) {
+            // Handle direct response structure
+            console.log('Setting vote counts (direct):', data.upvotes, data.downvotes);
+            setUpvotes(data.upvotes)
+            setDownvotes(data.downvotes)
+          } else {
+            console.log('Vote fetch failed - no valid vote data:', data);
           }
+        } else {
+          console.log('Vote fetch failed with status:', response.status);
         }
       } catch (error) {
         // Silent error handling
@@ -119,15 +132,21 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
         userId = anonymousId;
       }
 
+      console.log('Submitting vote:', { commentId, value, userId });
       const response = await fetch(`/api/test-comment-vote-new`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ commentId, value, userId }),
       })
-      if (!response.ok) throw new Error('Failed to vote')
+      if (!response.ok) {
+        console.log('Vote submission failed with status:', response.status);
+        throw new Error('Failed to vote')
+      }
       const data = await response.json()
+      console.log('Vote submission response:', data);
       setUpvotes(data.upvotes)
       setDownvotes(data.downvotes)
+      console.log('Updated vote counts:', data.upvotes, data.downvotes);
       return { upvotes: data.upvotes, downvotes: data.downvotes }
     } catch (error) {
       toast.error('Failed to vote. Please try again.')
