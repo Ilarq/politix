@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth } from '@clerk/nextjs';
+import { useAuth, SignUpButton } from '@clerk/nextjs';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -47,11 +47,7 @@ export function SignupRedirect() {
 
   // No need for waves effect anymore - using video background
 
-  const handleSignUp = () => {
-    console.log('Sign up button clicked, redirecting to sign-up page...');
-    // Direct redirect to sign-up page instead of modal
-    router.push('/sign-up');
-  };
+  // Remove the custom handler - let SignUpButton handle it
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative">
@@ -103,14 +99,25 @@ export function SignupRedirect() {
 
           {/* Action Buttons */}
           <div className="space-y-4">
-            <Button 
-              onClick={handleSignUp}
-              className="w-full h-12 text-lg font-semibold text-black border-2 border-primary-foreground hover:shadow-md transition-all duration-200"
-              size="lg"
+            <SignUpButton 
+              mode="modal"
+              redirectUrl="/"
+              appearance={{
+                elements: {
+                  modalContent: "w-full max-w-md",
+                  card: "shadow-lg border-0",
+                  headerTitle: "text-xl font-bold",
+                  headerSubtitle: "text-sm text-gray-600"
+                }
+              }}
             >
-              Sign Up to Join the Discussion
-              <ArrowRight className="ml-2 h-5 w-5" />
-            </Button>
+              <button 
+                className="w-full h-12 text-lg font-semibold text-black border-2 border-primary-foreground hover:shadow-md transition-all duration-200 bg-white rounded-md px-4 py-2 flex items-center justify-center"
+              >
+                Sign Up to Join the Discussion
+                <ArrowRight className="ml-2 h-5 w-5" />
+              </button>
+            </SignUpButton>
           </div>
 
           {/* Benefits */}
