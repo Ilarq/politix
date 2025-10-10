@@ -13,6 +13,7 @@ import { FontSizeProvider } from '@/components/font-size-provider'
 // import { AriaEliminator } from '@/components/accessibility/aria-eliminator'
 import { ClerkWrapper } from '@/components/auth/clerk-wrapper'
 import { ClientOnly } from '@/components/client-only'
+import { ConditionalLayout } from '@/components/layout/conditional-layout'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -56,14 +57,9 @@ export default function RootLayout({
               <DebateProvider>
                 <FontSizeProvider>
                   <Toaster position="bottom-right" />
-                  <div className="flex flex-col h-screen">
-                    <main className="flex-1 flex">
-                      <Sidebar />
-                      <div className="flex-1 h-screen overflow-y-auto">
-                        {children}
-                      </div>
-                    </main>
-                  </div>
+                  <ConditionalLayout>
+                    {children}
+                  </ConditionalLayout>
                 </FontSizeProvider>
                 <Analytics />
               </DebateProvider>

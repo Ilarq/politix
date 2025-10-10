@@ -1,6 +1,5 @@
 "use client";
 
-import { SignUpButton } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Lock, ArrowRight } from 'lucide-react';
@@ -11,7 +10,12 @@ interface SignupPromptProps {
 }
 
 export function SignupPrompt({ action, onClose }: SignupPromptProps) {
-  // Remove custom handler - let SignUpButton handle it
+  const handleSignUp = () => {
+    console.log('Sign up button clicked in prompt, redirecting to sign-up page...');
+    // Direct redirect to sign-up page instead of modal
+    window.location.href = '/sign-up';
+    if (onClose) onClose();
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -30,15 +34,13 @@ export function SignupPrompt({ action, onClose }: SignupPromptProps) {
             Join Politix to participate in discussions, vote on topics, and engage with the community.
           </p>
           <div className="flex gap-3">
-            <SignUpButton 
-              mode="modal"
-              redirectUrl="/"
+            <Button
+              onClick={handleSignUp}
+              className="flex-1"
             >
-              <button className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-md flex items-center justify-center">
-                Sign Up
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </button>
-            </SignUpButton>
+              Sign Up
+              <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
             {onClose && (
               <Button
                 variant="outline"
