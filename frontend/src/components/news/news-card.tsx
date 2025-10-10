@@ -540,8 +540,57 @@ export function NewsCard({
       const token = await getToken()
       if (!token) return
 
-      // Note: Removed automatic discussion creation to prevent duplicates
-      // Users should manually create discussions if they want to discuss articles
+      // First, try to create a discussion for this article
+      const discussionResponse = await fetch(`/api/discussions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: title,
+          description: `Discussion about: ${title}`,
+          type: 'article',
+          articleId: id
+        }),
+      })
+
+      let discussionId = null;
+
+      if (discussionResponse.ok) {
+        const discussionData = await discussionResponse.json();
+        discussionId = discussionData.id;
+      } else if (discussionResponse.status === 409) {
+        // Discussion already exists, find it
+        const existingDiscussionResponse = await fetch(`/api/discussions/user`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        
+        if (existingDiscussionResponse.ok) {
+          const userDiscussions = await existingDiscussionResponse.json();
+          const existingDiscussion = userDiscussions.find((d: any) => d.articleId === id);
+          if (existingDiscussion) {
+            discussionId = existingDiscussion.id;
+          }
+        }
+      }
+
+      // If we have a discussion ID, join it
+      if (discussionId) {
+        try {
+          await fetch(`/api/discussions/${discussionId}/join`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+          });
+        } catch (joinError) {
+          // Failed to join discussion, continue anyway
+        }
+      }
 
       // Navigate to discussions page
       window.location.href = `/discussions?id=${id}&article=${encodeURIComponent(title)}`
