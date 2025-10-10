@@ -16,7 +16,6 @@ declare global {
 
 export function SignupRedirect() {
   const { isSignedIn, isLoaded } = useAuth();
-  const { openSignUp } = useClerk();
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
 
