@@ -11,11 +11,6 @@ interface SignupPromptProps {
 }
 
 export function SignupPrompt({ action, onClose }: SignupPromptProps) {
-  const handleSignUp = () => {
-    // This will be handled by the SignUpButton component
-    console.log('Sign up button clicked');
-  };
-
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <Card className="w-full max-w-md">
@@ -33,14 +28,13 @@ export function SignupPrompt({ action, onClose }: SignupPromptProps) {
             Join Politix to participate in discussions, vote on topics, and engage with the community.
           </p>
           <div className="flex gap-3">
-            <SignUpButton mode="modal">
-              <Button
-                onClick={handleSignUp}
-                className="flex-1"
+            <SignUpButton mode="modal" redirectUrl="/">
+              <button
+                className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-md flex items-center justify-center"
               >
                 Sign Up
                 <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
+              </button>
             </SignUpButton>
             {onClose && (
               <Button

@@ -47,11 +47,6 @@ export function SignupRedirect() {
 
   // No need for waves effect anymore - using video background
 
-  const handleSignUp = () => {
-    // This will be handled by the SignUpButton component
-    console.log('Sign up button clicked');
-  };
-
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative">
@@ -103,15 +98,13 @@ export function SignupRedirect() {
 
           {/* Action Buttons */}
           <div className="space-y-4">
-            <SignUpButton mode="modal">
-              <Button 
-                onClick={handleSignUp}
-                className="w-full h-12 text-lg font-semibold text-black border-2 border-primary-foreground hover:shadow-md transition-all duration-200"
-                size="lg"
+            <SignUpButton mode="modal" redirectUrl="/">
+              <button 
+                className="w-full h-12 text-lg font-semibold text-black border-2 border-primary-foreground hover:shadow-md transition-all duration-200 bg-white rounded-md px-4 py-2 flex items-center justify-center"
               >
                 Sign Up to Join the Discussion
                 <ArrowRight className="ml-2 h-5 w-5" />
-              </Button>
+              </button>
             </SignUpButton>
           </div>
 
