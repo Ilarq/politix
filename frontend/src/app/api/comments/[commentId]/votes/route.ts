@@ -97,8 +97,10 @@ export async function POST(
       if (authResult?.userId) {
         actualUserId = authResult.userId;
         console.log('Got Clerk userId:', actualUserId);
-      } else {
+      } else if (clientUserId) {
         console.log('No Clerk userId, using client userId:', actualUserId);
+      } else {
+        console.log('No Clerk userId and no client userId provided');
       }
     } catch (authError) {
       console.log('Clerk auth not available, using client userId:', actualUserId);
