@@ -414,8 +414,8 @@ export default function DiscussionsPage() {
       fetchArticleDetails();
       fetchArticleComments();
     }
-    // Always fetch user discussions
-    fetchUserDiscussions();
+    // Note: Removed fetchUserDiscussions() call to prevent duplicate fetches
+    // User discussions are now fetched only when user is signed in
   }, [postId, articleId]);
 
   // Note: Removed addDiscussionToUserList function to prevent duplicate entries
@@ -464,19 +464,12 @@ export default function DiscussionsPage() {
     }
   };
 
-  // Always fetch discussions on page load
+  // Fetch user discussions when signed in (consolidated to prevent duplicates)
   useEffect(() => {
     if (isSignedIn) {
       fetchUserDiscussions();
     }
   }, [isSignedIn]);
-
-  // Note: Removed automatic discussion addition to prevent duplicates
-
-  // Also fetch discussions when component mounts
-  useEffect(() => {
-    fetchUserDiscussions();
-  }, []);
 
 
   const fetchPost = async () => {
