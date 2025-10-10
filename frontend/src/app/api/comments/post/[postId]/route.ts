@@ -71,21 +71,7 @@ export async function POST(
     const hash = crypto.createHash('md5').update(postId).digest('hex');
     const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
 
-    // Ensure the article exists in the articles table
-    const { error: upsertError } = await supabase
-      .from('articles')
-      .upsert({
-        id: uuidArticleId,
-        title: `Discussion for ${postId}`,
-        content: `Discussion thread for ${postId}`,
-        source: 'Politix',
-        url: `#${postId}`,
-        published_at: new Date().toISOString()
-      });
-
-    if (upsertError) {
-      console.error('Error upserting article:', upsertError);
-    }
+    // Note: Removed automatic article creation to prevent duplicate discussions
 
     // Generate UUID for the comment
     const commentHash = crypto.createHash('md5').update(`comment-${Date.now()}-${Math.random()}`).digest('hex');

@@ -148,28 +148,7 @@ export async function POST(
     // Determine vote type
     const voteType = value === 1 ? 1 : -1;
 
-        // First, ensure the article exists in the articles table
-        const { error: articleError } = await supabase
-          .from('articles')
-          .upsert({
-            id: commentUuid,
-            title: `Comment Article ${commentId}`,
-            content: `Article for comment ${commentId}`,
-            source: 'Politix Platform',
-            published_at: new Date().toISOString(),
-            created_at: new Date().toISOString()
-          });
-
-    if (articleError) {
-      console.error('Article upsert error:', articleError);
-      return NextResponse.json({ 
-        error: 'Failed to create article', 
-        details: articleError,
-        success: false,
-        debug: { commentId, commentUuid, actualUserId, voteType }
-      }, { status: 500 });
-    }
-    console.log('Article upsert successful');
+        // Note: Removed automatic article creation to prevent duplicate discussions
 
         // First, check if user already has a vote for this comment
         const { data: existingVote, error: existingVoteError } = await supabase
