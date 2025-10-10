@@ -1,6 +1,6 @@
 "use client";
 
-import { useClerk } from '@clerk/nextjs';
+import { SignUpButton } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Lock, ArrowRight } from 'lucide-react';
@@ -11,11 +11,9 @@ interface SignupPromptProps {
 }
 
 export function SignupPrompt({ action, onClose }: SignupPromptProps) {
-  const { openSignUp } = useClerk();
-
   const handleSignUp = () => {
-    openSignUp();
-    if (onClose) onClose();
+    // This will be handled by the SignUpButton component
+    console.log('Sign up button clicked');
   };
 
   return (
@@ -35,13 +33,15 @@ export function SignupPrompt({ action, onClose }: SignupPromptProps) {
             Join Politix to participate in discussions, vote on topics, and engage with the community.
           </p>
           <div className="flex gap-3">
-            <Button
-              onClick={handleSignUp}
-              className="flex-1"
-            >
-              Sign Up
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
+            <SignUpButton mode="modal">
+              <Button
+                onClick={handleSignUp}
+                className="flex-1"
+              >
+                Sign Up
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+            </SignUpButton>
             {onClose && (
               <Button
                 variant="outline"
