@@ -49,8 +49,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Convert comment ID to UUID for Supabase compatibility
-    const commentUuid = generateDeterministicUUID(commentId);
-    console.log('Generated UUID:', commentUuid);
+    // If commentId is already a UUID, use it directly, otherwise generate one
+    const commentUuid = commentId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) 
+      ? commentId 
+      : generateDeterministicUUID(commentId);
+    console.log('POST: Using commentUuid:', commentUuid, 'for commentId:', commentId);
 
     // Determine vote type
     const voteType = value === 1 ? 1 : -1;

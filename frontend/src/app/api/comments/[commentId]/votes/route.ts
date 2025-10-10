@@ -53,6 +53,7 @@ export async function GET(
       : generateDeterministicUUID(commentId);
 
     // Get vote counts from Supabase using the existing votes table
+    console.log('GET: Fetching votes for commentUuid:', commentUuid, 'actualUserId:', actualUserId);
     const { data: votes, error } = await supabase
       .from('votes')
       .select('vote_type, user_id')
@@ -62,6 +63,8 @@ export async function GET(
       console.error('Error fetching comment votes:', error);
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
+
+    console.log('GET: Found votes:', votes);
 
     // Calculate totals
     let upvotes = 0;
@@ -77,6 +80,8 @@ export async function GET(
         userVote = vote.vote_type;
       }
     });
+
+    console.log('GET: Calculated totals - upvotes:', upvotes, 'downvotes:', downvotes, 'userVote:', userVote);
     
     const result = {
       commentId,
