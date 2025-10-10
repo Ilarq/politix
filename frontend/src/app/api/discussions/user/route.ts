@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     // Fetch discussions from Supabase filtered by user_id
     const { data: discussions, error } = await supabase
-      .from('discussions')
+      .from('user_discussions')
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
     if (articleId) {
       console.log('Checking for existing discussion with articleId:', articleId, 'userId:', userId);
       const { data: existingDiscussion, error: checkError } = await supabase
-        .from('discussions')
+        .from('user_discussions')
         .select('*')
         .eq('article_id', articleId)
         .eq('user_id', userId)
@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
 
     // Store the discussion in Supabase
     const { data: savedDiscussion, error } = await supabase
-      .from('discussions')
+      .from('user_discussions')
       .insert([newDiscussion])
       .select()
       .single();
@@ -186,7 +186,7 @@ export async function DELETE(request: NextRequest) {
 
     // Delete the discussion from Supabase (filtered by user_id and discussion ID)
     const { error } = await supabase
-      .from('discussions')
+      .from('user_discussions')
       .delete()
       .eq('id', discussionId)
       .eq('user_id', userId);
