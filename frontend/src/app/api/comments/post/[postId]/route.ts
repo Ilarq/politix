@@ -160,9 +160,9 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       replies: [],
       parent_id: comment.parent_id,
       userId: comment.user_id || null, // Add user_id for delete functionality
-      user: politicalAffiliation ? {
+      user: {
         politicalAffiliation: politicalAffiliation
-      } : null
+      }
     });
   });
 
