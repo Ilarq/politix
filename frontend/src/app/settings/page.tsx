@@ -164,6 +164,11 @@ export default function SettingsPage() {
       console.log('Applied font class:', 'font-' + size);
       console.log('Root classes after change:', root.className);
     }
+    
+    // Force a small delay to ensure state update
+    setTimeout(() => {
+      console.log('Font size state after change:', fontSize);
+    }, 100);
   };
 
   const saveAllChanges = async () => {
@@ -387,11 +392,14 @@ export default function SettingsPage() {
                       <Label htmlFor="font-size">Font Size</Label>
                       <div className="mt-1">
                         <Select
+                          key={`font-size-${fontSize}`}
                           value={fontSize}
                           onValueChange={handleFontSizeChange}
                         >
                           <SelectTrigger>
-                            <SelectValue placeholder="Select font size" />
+                            <SelectValue placeholder="Select font size">
+                              {fontSize === 'small' ? 'Small' : fontSize === 'medium' ? 'Medium' : fontSize === 'large' ? 'Large' : 'Select font size'}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="small">Small</SelectItem>
@@ -399,6 +407,9 @@ export default function SettingsPage() {
                             <SelectItem value="large">Large</SelectItem>
                           </SelectContent>
                         </Select>
+                      </div>
+                      <div className="mt-2 text-xs text-gray-500">
+                        Current: {fontSize} | Original: {originalFontSize} | Unsaved: {hasUnsavedAppearanceChanges ? 'Yes' : 'No'}
                       </div>
                     </div>
                     
