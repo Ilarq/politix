@@ -99,7 +99,6 @@ export default function SettingsPage() {
       
       // Load font size from Supabase preferences
       const savedFontSize = getPreference('fontSize', 'medium');
-      console.log('Loading font size from preferences:', savedFontSize);
       setFontSize(savedFontSize);
       setOriginalFontSize(savedFontSize);
     }
@@ -115,16 +114,14 @@ export default function SettingsPage() {
         setOriginalPoliticalAffiliation(savedAffiliation);
       }
       
-      // Load font size from Supabase preferences
+      // Load font size from Supabase preferences (only on initial load, not when fontSize changes)
       const savedFontSize = getPreference('fontSize', 'medium');
-      console.log('Optimization effect - savedFontSize:', savedFontSize, 'current fontSize:', fontSize);
-      if (savedFontSize && fontSize === 'medium') {
-        console.log('Setting font size from optimization effect:', savedFontSize);
+      if (savedFontSize && fontSize === 'medium' && originalFontSize === 'medium') {
         setFontSize(savedFontSize);
         setOriginalFontSize(savedFontSize);
       }
     }
-  }, [isSignedIn, preferencesLoading, getPreference, politicalAffiliation, fontSize]);
+  }, [isSignedIn, preferencesLoading, getPreference, politicalAffiliation]); // Removed fontSize from dependencies
 
   // Cleanup effect to revert font size changes if user navigates away without saving
   useEffect(() => {
@@ -138,10 +135,6 @@ export default function SettingsPage() {
     };
   }, [hasUnsavedAppearanceChanges, originalFontSize]);
 
-  // Debug effect to log fontSize changes
-  useEffect(() => {
-    console.log('FontSize state changed to:', fontSize, 'type:', typeof fontSize);
-  }, [fontSize]);
 
   const handlePartyChange = (party: string) => {
     setPoliticalAffiliation(party);
@@ -149,10 +142,6 @@ export default function SettingsPage() {
   };
 
   const handleFontSizeChange = (size: string) => {
-    console.log('Font size changing from', fontSize, 'to', size);
-    console.log('Original font size:', originalFontSize);
-    console.log('Will set hasUnsavedAppearanceChanges to:', size !== originalFontSize);
-    
     setFontSize(size);
     setHasUnsavedAppearanceChanges(size !== originalFontSize);
     
@@ -161,14 +150,7 @@ export default function SettingsPage() {
       const root = document.documentElement;
       root.className = root.className.replace(/font-\w+/g, '');
       root.classList.add('font-' + size);
-      console.log('Applied font class:', 'font-' + size);
-      console.log('Root classes after change:', root.className);
     }
-    
-    // Force a small delay to ensure state update
-    setTimeout(() => {
-      console.log('Font size state after change:', fontSize);
-    }, 100);
   };
 
   const saveAllChanges = async () => {
@@ -407,9 +389,6 @@ export default function SettingsPage() {
                             <SelectItem value="large">Large</SelectItem>
                           </SelectContent>
                         </Select>
-                      </div>
-                      <div className="mt-2 text-xs text-gray-500">
-                        Current: {fontSize} | Original: {originalFontSize} | Unsaved: {hasUnsavedAppearanceChanges ? 'Yes' : 'No'}
                       </div>
                     </div>
                     
