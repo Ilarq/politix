@@ -66,15 +66,6 @@ export default function SettingsPage() {
     if (!isSignedIn) {
       router.push('/sign-in');
     } else {
-      // Load political affiliation from Supabase preferences
-      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
-      setPoliticalAffiliation(savedAffiliation);
-      setOriginalPoliticalAffiliation(savedAffiliation);
-      
-      // Load font size from Supabase preferences
-      const savedFontSize = getPreference('fontSize', 'medium');
-      setFontSize(savedFontSize);
-
       // Fetch platform stats
       fetch('/api/stats/platform').then(async (res) => {
         if (res.ok) {
@@ -91,7 +82,21 @@ export default function SettingsPage() {
       setSuccess(null);
       setShowAllSavedMessage(false);
     };
-  }, []);
+  }, [isSignedIn, router]);
+
+  // Load preferences when they're available (separate effect to wait for preferences to load)
+  useEffect(() => {
+    if (!preferencesLoading && isSignedIn) {
+      // Load political affiliation from Supabase preferences
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+      setPoliticalAffiliation(savedAffiliation);
+      setOriginalPoliticalAffiliation(savedAffiliation);
+      
+      // Load font size from Supabase preferences
+      const savedFontSize = getPreference('fontSize', 'medium');
+      setFontSize(savedFontSize);
+    }
+  }, [preferencesLoading, isSignedIn, getPreference]);
 
   const handlePartyChange = (party: string) => {
     setPoliticalAffiliation(party);
@@ -148,6 +153,18 @@ export default function SettingsPage() {
 
   if (!isSignedIn) {
     return null;
+  }
+
+  // Show loading state while preferences are being loaded
+  if (preferencesLoading) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading settings...</p>
+        </div>
+      </div>
+    );
   }
 
   const getDisplayName = () => {
