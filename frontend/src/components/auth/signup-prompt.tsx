@@ -1,6 +1,5 @@
 "use client";
 
-import { useClerk } from '@clerk/nextjs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Lock, ArrowRight } from 'lucide-react';
@@ -11,27 +10,11 @@ interface SignupPromptProps {
 }
 
 export function SignupPrompt({ action, onClose }: SignupPromptProps) {
-  const { openSignUp } = useClerk();
-
-  const handleSignUp = async () => {
-    try {
-      console.log('Sign up button clicked in prompt, attempting to open modal...');
-      await openSignUp({
-        redirectUrl: '/',
-        appearance: {
-          elements: {
-            modalContent: 'w-full max-w-md',
-            card: 'shadow-lg'
-          }
-        }
-      });
-      console.log('Modal should be opening...');
-      if (onClose) onClose();
-    } catch (error) {
-      console.error('Error opening sign up modal:', error);
-      // Fallback: redirect to sign-up page
-      window.location.href = '/sign-up';
-    }
+  const handleSignUp = () => {
+    console.log('Sign up button clicked in prompt, redirecting to sign-up page...');
+    // Direct redirect to sign-up page instead of modal
+    window.location.href = '/sign-up';
+    if (onClose) onClose();
   };
 
   return (

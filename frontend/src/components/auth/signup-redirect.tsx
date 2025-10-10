@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth, useClerk } from '@clerk/nextjs';
+import { useAuth } from '@clerk/nextjs';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -48,24 +48,10 @@ export function SignupRedirect() {
 
   // No need for waves effect anymore - using video background
 
-  const handleSignUp = async () => {
-    try {
-      console.log('Sign up button clicked, attempting to open modal...');
-      await openSignUp({
-        redirectUrl: '/',
-        appearance: {
-          elements: {
-            modalContent: 'w-full max-w-md',
-            card: 'shadow-lg'
-          }
-        }
-      });
-      console.log('Modal should be opening...');
-    } catch (error) {
-      console.error('Error opening sign up modal:', error);
-      // Fallback: redirect to sign-up page
-      router.push('/sign-up');
-    }
+  const handleSignUp = () => {
+    console.log('Sign up button clicked, redirecting to sign-up page...');
+    // Direct redirect to sign-up page instead of modal
+    router.push('/sign-up');
   };
 
   return (
