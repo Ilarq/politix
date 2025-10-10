@@ -44,7 +44,9 @@ export default function SettingsPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('profile');
   const [fontSize, setFontSize] = useState('medium');
+  const [originalFontSize, setOriginalFontSize] = useState('medium');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [hasUnsavedAppearanceChanges, setHasUnsavedAppearanceChanges] = useState(false);
   const [showAllSavedMessage, setShowAllSavedMessage] = useState(false);
   const [platformStats, setPlatformStats] = useState<{
     activeUsers: number;
@@ -95,17 +97,42 @@ export default function SettingsPage() {
       // Load font size from Supabase preferences
       const savedFontSize = getPreference('fontSize', 'medium');
       setFontSize(savedFontSize);
+      setOriginalFontSize(savedFontSize);
     }
   }, [preferencesLoading, isSignedIn, getPreference]);
+
+  // Also try to load preferences immediately if they're available (optimization)
+  useEffect(() => {
+    if (isSignedIn && !preferencesLoading) {
+      // Load political affiliation from Supabase preferences
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+      if (savedAffiliation && !politicalAffiliation) {
+        setPoliticalAffiliation(savedAffiliation);
+        setOriginalPoliticalAffiliation(savedAffiliation);
+      }
+      
+      // Load font size from Supabase preferences
+      const savedFontSize = getPreference('fontSize', 'medium');
+      if (savedFontSize && fontSize === 'medium') {
+        setFontSize(savedFontSize);
+        setOriginalFontSize(savedFontSize);
+      }
+    }
+  }, [isSignedIn, preferencesLoading, getPreference, politicalAffiliation, fontSize]);
 
   const handlePartyChange = (party: string) => {
     setPoliticalAffiliation(party);
     setHasUnsavedChanges(party !== originalPoliticalAffiliation);
   };
 
+  const handleFontSizeChange = (size: string) => {
+    setFontSize(size);
+    setHasUnsavedAppearanceChanges(size !== originalFontSize);
+  };
+
   const saveAllChanges = async () => {
-    // Only handle political affiliation changes now
-    if (!hasUnsavedChanges) {
+    // Check if there are any changes to save
+    if (!hasUnsavedChanges && !hasUnsavedAppearanceChanges) {
       return;
     }
 
@@ -139,6 +166,16 @@ export default function SettingsPage() {
         successMessages.push('Political affiliation updated successfully');
       }
 
+      // Save font size if there are changes
+      if (hasUnsavedAppearanceChanges) {
+        // Store in Supabase preferences
+        await setPreference('fontSize', fontSize);
+        
+        setOriginalFontSize(fontSize);
+        setHasUnsavedAppearanceChanges(false);
+        successMessages.push('Font size updated successfully');
+      }
+
       if (successMessages.length > 0) {
         setSuccess(successMessages.join(', '));
         setShowAllSavedMessage(true);
@@ -155,13 +192,13 @@ export default function SettingsPage() {
     return null;
   }
 
-  // Show loading state while preferences are being loaded
-  if (preferencesLoading) {
+  // Show a minimal loading state only if preferences are still loading and we haven't loaded them yet
+  if (preferencesLoading && !politicalAffiliation && !fontSize) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading settings...</p>
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+          <p className="text-gray-600 text-sm">Loading settings...</p>
         </div>
       </div>
     );
@@ -315,10 +352,7 @@ export default function SettingsPage() {
                       <div className="mt-1">
                         <Select
                           value={fontSize}
-                          onValueChange={(value) => {
-                            setFontSize(value);
-                            setPreference('fontSize', value);
-                          }}
+                          onValueChange={handleFontSizeChange}
                         >
                           <SelectTrigger>
                             <SelectValue placeholder="Select font size" />
@@ -331,6 +365,19 @@ export default function SettingsPage() {
                         </Select>
                       </div>
                     </div>
+                    
+                    {/* Save Button for Appearance Settings */}
+                    {hasUnsavedAppearanceChanges && (
+                      <div className="flex justify-end pt-4">
+                        <Button
+                          onClick={saveAllChanges}
+                          disabled={isLoading}
+                          className="bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                          {isLoading ? 'Saving...' : 'Save Appearance Settings'}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
 
