@@ -21,7 +21,24 @@ export async function GET(
   try {
     const { commentId } = params;
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
+    const clientUserId = searchParams.get('userId');
+
+    // Get the actual user ID from Clerk authentication
+    let actualUserId = clientUserId; // Default to client-provided userId for anonymous users
+    
+    try {
+      const authResult = await auth();
+      if (authResult?.userId) {
+        actualUserId = authResult.userId;
+        console.log('GET: Got Clerk userId:', actualUserId);
+      } else if (clientUserId) {
+        console.log('GET: No Clerk userId, using client userId:', actualUserId);
+      } else {
+        console.log('GET: No Clerk userId and no client userId provided');
+      }
+    } catch (authError) {
+      console.log('GET: Clerk auth not available, using client userId:', actualUserId);
+    }
 
     if (!supabase) {
       return NextResponse.json({
@@ -56,7 +73,7 @@ export async function GET(
       else if (vote.vote_type === -1) downvotes++;
       
       // Check if this is the current user's vote
-      if (userId && vote.user_id === userId) {
+      if (actualUserId && vote.user_id === actualUserId) {
         userVote = vote.vote_type;
       }
     });

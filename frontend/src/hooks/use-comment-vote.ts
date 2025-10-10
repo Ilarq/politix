@@ -17,8 +17,8 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
         // Generate a consistent user ID
         let userId = null;
         if (isSignedIn) {
-          // For signed-in users, let the API route handle getting the Clerk userId
-          userId = 'signed-in-user'; // Placeholder - API will get real userId
+          // For signed-in users, don't send userId - let the API route handle getting the Clerk userId
+          userId = null; // API will get real userId from Clerk auth
         } else if (typeof window !== 'undefined') {
           // For anonymous users, generate a consistent ID
           let anonymousId = getPreference('anonymousId', '');
