@@ -118,11 +118,23 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Get user information for the author field
+    let authorName = 'You'; // Default fallback
+    try {
+      const { user } = await auth();
+      if (user) {
+        // Try to get the user's preferred name
+        authorName = user.firstName || user.username || user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
+      }
+    } catch (authError) {
+      console.log('Could not get user info for author name, using default');
+    }
+
     // Create new discussion with user-specific fields
     const newDiscussion = {
       title,
       content,
-      author: 'You',
+      author: authorName,
       user_id: userId,
       article_id: articleId || null,
       type: type || 'user'
