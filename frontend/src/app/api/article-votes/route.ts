@@ -1,0 +1,99 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { auth } from '@clerk/nextjs/server';
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+export async function GET(request: NextRequest) {
+  try {
+    const authResult = await auth();
+    const userId = authResult?.userId;
+    
+    if (!userId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const articleId = searchParams.get('articleId');
+
+    if (!articleId) {
+      return NextResponse.json({ error: 'Article ID is required' }, { status: 400 });
+    }
+
+    // Get vote counts for the article
+    const { data: votes, error: votesError } = await supabase
+      .from('article_votes')
+      .select('vote_value')
+      .eq('article_id', articleId);
+
+    if (votesError) {
+      console.error('Error fetching article votes:', votesError);
+      return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
+    }
+
+    // Calculate vote counts
+    const upvotes = votes.filter(v => v.vote_value === 1).length;
+    const downvotes = votes.filter(v => v.vote_value === -1).length;
+
+    // Get user's vote
+    const { data: userVote, error: userVoteError } = await supabase
+      .from('article_votes')
+      .select('vote_value')
+      .eq('article_id', articleId)
+      .eq('user_id', userId)
+      .single();
+
+    const userVoteValue = userVoteError ? 0 : userVote.vote_value;
+
+    return NextResponse.json({
+      upvotes,
+      downvotes,
+      userVote: userVoteValue
+    });
+  } catch (error) {
+    console.error('Error in article votes API:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const authResult = await auth();
+    const userId = authResult?.userId;
+    
+    if (!userId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
+    const { articleId, voteValue } = await request.json();
+
+    if (!articleId || voteValue === undefined) {
+      return NextResponse.json({ error: 'Article ID and vote value are required' }, { status: 400 });
+    }
+
+    if (![-1, 0, 1].includes(voteValue)) {
+      return NextResponse.json({ error: 'Invalid vote value' }, { status: 400 });
+    }
+
+    const { error } = await supabase
+      .from('article_votes')
+      .upsert({
+        user_id: userId,
+        article_id: articleId,
+        vote_value: voteValue,
+        updated_at: new Date().toISOString()
+      });
+
+    if (error) {
+      console.error('Error saving article vote:', error);
+      return NextResponse.json({ error: 'Failed to save vote' }, { status: 500 });
+    }
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error in article votes API:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}
