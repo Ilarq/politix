@@ -93,7 +93,37 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save vote' }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true });
+    // Get updated vote counts
+    const { data: votes, error: votesError } = await supabase
+      .from('article_votes')
+      .select('vote_value')
+      .eq('article_id', articleId);
+
+    if (votesError) {
+      console.error('Error fetching updated votes:', votesError);
+      return NextResponse.json({ error: 'Failed to fetch updated votes' }, { status: 500 });
+    }
+
+    // Calculate updated vote counts
+    const upvotes = votes.filter(v => v.vote_value === 1).length;
+    const downvotes = votes.filter(v => v.vote_value === -1).length;
+
+    // Get user's current vote
+    const { data: userVote, error: userVoteError } = await supabase
+      .from('article_votes')
+      .select('vote_value')
+      .eq('article_id', articleId)
+      .eq('user_id', userId)
+      .single();
+
+    const userVoteValue = userVoteError ? 0 : userVote.vote_value;
+
+    return NextResponse.json({ 
+      success: true,
+      upvotes,
+      downvotes,
+      userVote: userVoteValue
+    });
   } catch (error) {
     console.error('Error in article votes API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
