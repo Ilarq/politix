@@ -84,6 +84,8 @@ export async function POST(request: NextRequest) {
         article_id: articleId,
         vote_value: voteValue,
         updated_at: new Date().toISOString()
+      }, {
+        onConflict: 'user_id,article_id'
       });
 
     if (error) {
