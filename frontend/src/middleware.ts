@@ -33,6 +33,7 @@ export default authMiddleware({
         '/api/test-rls(.*)',
         '/api/test-current-state(.*)',
         '/api/test-comment-vote-new(.*)',
+        '/api/create-discussion-votes-table(.*)',
         '/offline-test(.*)'
   ]
 });
