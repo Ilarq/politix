@@ -92,7 +92,7 @@ CREATE POLICY "Allow users to delete their own discussion votes" ON discussion_v
     console.log('Successfully created discussion_votes table');
 
     // Test the table by inserting a test vote
-    const { data: testVote, error: testError } = await supabase
+    const { data: testVote, error: testVoteError } = await supabase
       .from('discussion_votes')
       .insert({
         user_id: 'test-user',
@@ -102,11 +102,11 @@ CREATE POLICY "Allow users to delete their own discussion votes" ON discussion_v
       .select()
       .single();
 
-    if (testError) {
-      console.error('Error testing discussion_votes table:', testError);
+    if (testVoteError) {
+      console.error('Error testing discussion_votes table:', testVoteError);
       return NextResponse.json({ 
         error: 'Failed to test discussion_votes table', 
-        details: testError 
+        details: testVoteError 
       }, { status: 500 });
     }
 
