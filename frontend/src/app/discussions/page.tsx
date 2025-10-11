@@ -548,6 +548,38 @@ export default function DiscussionsPage() {
     setSortedArticles(sorted);
   }, [articleDiscussions, articleId, articleFilter]);
 
+  // Filter and sort comments based on filter settings
+  useEffect(() => {
+    console.log('Filtering comments - comments:', comments.length, 'commentFilter:', commentFilter);
+    
+    let filtered = comments;
+    
+    // Filter by search term if provided
+    if (commentFilter.trim()) {
+      const searchLower = commentFilter.toLowerCase();
+      filtered = comments.filter(comment => 
+        comment.content.toLowerCase().includes(searchLower) ||
+        (comment.author && comment.author.toLowerCase().includes(searchLower)) ||
+        (comment.user?.username && comment.user.username.toLowerCase().includes(searchLower))
+      );
+      console.log('Filtered by search term:', filtered.length, 'comments');
+    }
+    
+    // Sort based on filter setting (default to recent)
+    const sorted = [...filtered].sort((a, b) => {
+      switch (commentFilter) {
+        case 'popular':
+          return (b.votes?.length || 0) - (a.votes?.length || 0);
+        case 'recent':
+        default:
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      }
+    });
+    
+    console.log('Setting sortedComments with', sorted.length, 'comments');
+    setSortedComments(sorted);
+  }, [comments, commentFilter]);
+
 
   const fetchPost = async () => {
     try {
