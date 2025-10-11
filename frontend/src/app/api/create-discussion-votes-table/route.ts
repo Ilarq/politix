@@ -26,57 +26,68 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Create the table using raw SQL
-    const createTableSQL = `
-      -- Enable UUID extension
-      CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+    // Try to create a test record to see if table exists
+    const { data: testInsert, error: testError } = await supabase
+      .from('discussion_votes')
+      .insert({
+        user_id: 'test-user-table-check',
+        discussion_id: 'test-discussion-table-check',
+        vote_value: 1
+      })
+      .select()
+      .single();
 
-      -- Create discussion_votes table
-      CREATE TABLE IF NOT EXISTS discussion_votes (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          user_id TEXT NOT NULL,
-          discussion_id TEXT NOT NULL,
-          vote_value INTEGER NOT NULL CHECK (vote_value IN (-1, 0, 1)),
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-          updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-          UNIQUE(user_id, discussion_id)
-      );
-
-      -- Create indexes for better performance
-      CREATE INDEX IF NOT EXISTS idx_discussion_votes_discussion_id ON discussion_votes(discussion_id);
-      CREATE INDEX IF NOT EXISTS idx_discussion_votes_user_id ON discussion_votes(user_id);
-      CREATE INDEX IF NOT EXISTS idx_discussion_votes_vote_value ON discussion_votes(vote_value);
-
-      -- Enable RLS
-      ALTER TABLE discussion_votes ENABLE ROW LEVEL SECURITY;
-
-      -- Policy to allow users to see all votes (for aggregation)
-      CREATE POLICY "Allow read access to all discussion votes" ON discussion_votes
-          FOR SELECT USING (true);
-
-      -- Policy to allow users to insert their own votes
-      CREATE POLICY "Allow users to insert their own discussion votes" ON discussion_votes
-          FOR INSERT WITH CHECK (true);
-
-      -- Policy to allow users to update their own votes
-      CREATE POLICY "Allow users to update their own discussion votes" ON discussion_votes
-          FOR UPDATE USING (true);
-
-      -- Policy to allow users to delete their own votes
-      CREATE POLICY "Allow users to delete their own discussion votes" ON discussion_votes
-          FOR DELETE USING (true);
-    `;
-
-    // Execute the SQL
-    const { error: createError } = await supabase.rpc('exec_sql', { sql: createTableSQL });
-
-    if (createError) {
-      console.error('Error creating discussion_votes table:', createError);
+    if (testError && testError.code === '42P01') {
+      // Table doesn't exist, return instructions for manual creation
       return NextResponse.json({ 
-        error: 'Failed to create discussion_votes table', 
-        details: createError 
+        error: 'discussion_votes table does not exist',
+        message: 'Please create the table manually in Supabase SQL editor',
+        sql: `
+-- Run this SQL in Supabase SQL editor:
+CREATE TABLE IF NOT EXISTS discussion_votes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id TEXT NOT NULL,
+    discussion_id TEXT NOT NULL,
+    vote_value INTEGER NOT NULL CHECK (vote_value IN (-1, 0, 1)),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(user_id, discussion_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_discussion_votes_discussion_id ON discussion_votes(discussion_id);
+CREATE INDEX IF NOT EXISTS idx_discussion_votes_user_id ON discussion_votes(user_id);
+CREATE INDEX IF NOT EXISTS idx_discussion_votes_vote_value ON discussion_votes(vote_value);
+
+ALTER TABLE discussion_votes ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow read access to all discussion votes" ON discussion_votes
+    FOR SELECT USING (true);
+
+CREATE POLICY "Allow users to insert their own discussion votes" ON discussion_votes
+    FOR INSERT WITH CHECK (true);
+
+CREATE POLICY "Allow users to update their own discussion votes" ON discussion_votes
+    FOR UPDATE USING (true);
+
+CREATE POLICY "Allow users to delete their own discussion votes" ON discussion_votes
+    FOR DELETE USING (true);
+        `
+      }, { status: 404 });
+    }
+
+    if (testError) {
+      console.error('Error testing discussion_votes table:', testError);
+      return NextResponse.json({ 
+        error: 'Failed to test discussion_votes table', 
+        details: testError 
       }, { status: 500 });
     }
+
+    // Table exists, clean up test record
+    await supabase
+      .from('discussion_votes')
+      .delete()
+      .eq('id', testInsert.id);
 
     console.log('Successfully created discussion_votes table');
 
