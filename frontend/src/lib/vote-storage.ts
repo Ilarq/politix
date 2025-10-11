@@ -26,25 +26,24 @@ export const voteStorage = {
     // Always fetch fresh data from Supabase - no caching
     if (supabase) {
       try {
-        // Convert article ID to UUID for Supabase compatibility
-        const articleUuid = generateDeterministicUUID(articleId);
+        // Use article_votes table directly
         const { data: votesData, error } = await supabase
-          .from('votes')
-          .select('vote_type, user_id')
-          .eq('article_id', articleUuid);
+          .from('article_votes')
+          .select('vote_value, user_id')
+          .eq('article_id', articleId);
 
         if (!error && votesData) {
           // Calculate totals from individual votes using integers
-          const upvotes = votesData.filter(v => v.vote_type === 1).length;
-          const downvotes = votesData.filter(v => v.vote_type === -1).length;
-          const netScore = votesData.reduce((sum, v) => sum + (v.vote_type || 0), 0);
+          const upvotes = votesData.filter(v => v.vote_value === 1).length;
+          const downvotes = votesData.filter(v => v.vote_value === -1).length;
+          const netScore = votesData.reduce((sum, v) => sum + (v.vote_value || 0), 0);
           const totalVotes = votesData.length;
           
           // Get user's specific vote if userId provided
           let userVote: number | null = null;
           if (userId) {
             const userVoteData = votesData.find(v => v.user_id === userId);
-            userVote = userVoteData ? userVoteData.vote_type : null;
+            userVote = userVoteData ? userVoteData.vote_value : null;
           }
 
           return { upvotes, downvotes, userVote, netScore, totalVotes };
@@ -67,33 +66,12 @@ export const voteStorage = {
     if (supabase) {
       try {
         
-        // First, ensure the article exists in the articles table
-        const articleUuid = generateDeterministicUUID(articleId);
-        console.log('Generated UUID for article:', articleId, '->', articleUuid);
-        
-        const { error: articleError } = await supabase
-          .from('articles')
-          .upsert({
-            id: articleUuid,
-            title: `Article ${articleId}`,
-            content: `Content for article ${articleId}`,
-            source: 'Politix Platform',
-            published_at: new Date().toISOString(),
-            created_at: new Date().toISOString()
-          });
-
-        if (articleError) {
-          console.log('Error upserting article:', articleError);
-        } else {
-          console.log('Successfully upserted article:', articleId);
-        }
-        
         // Check if user already voted
         console.log('Checking for existing vote...');
         const { data: existingVote, error: existingVoteError } = await supabase
-          .from('votes')
-          .select('id, vote_type')
-          .eq('article_id', articleUuid)
+          .from('article_votes')
+          .select('id, vote_value')
+          .eq('article_id', articleId)
           .eq('user_id', userId)
           .single();
         
@@ -102,10 +80,10 @@ export const voteStorage = {
         if (existingVote) {
           console.log('Found existing vote:', existingVote);
           // If same vote → remove (toggle off)
-          if (existingVote.vote_type === voteValue) {
+          if (existingVote.vote_value === voteValue) {
             console.log('Removing existing vote (toggle off)');
             const { error: deleteError } = await supabase
-              .from('votes')
+              .from('article_votes')
               .delete()
               .eq('id', existingVote.id);
             if (deleteError) {
@@ -116,8 +94,8 @@ export const voteStorage = {
           } else {
             console.log('Updating existing vote');
             const { error: updateError } = await supabase
-              .from('votes')
-              .update({ vote_type: voteValue })
+              .from('article_votes')
+              .update({ vote_value: voteValue })
               .eq('id', existingVote.id);
             if (updateError) {
               console.log('Error updating vote:', updateError);
@@ -129,11 +107,11 @@ export const voteStorage = {
           console.log('No existing vote found, creating new vote');
           // Create new vote
           const { error: insertError } = await supabase
-            .from('votes')
+            .from('article_votes')
             .insert({
-              article_id: articleUuid,
+              article_id: articleId,
               user_id: userId,
-              vote_type: voteValue
+              vote_value: voteValue
             });
           if (insertError) {
             console.log('Error inserting vote:', insertError);
