@@ -274,6 +274,48 @@ export function NewsCard({
   id,
   onVoteUpdate,
 }: NewsCardProps) {
+  // UI State for comments and interactions
+  const [showComments, setShowComments] = useState(false)
+  const [comments, setComments] = useState<any[]>([])
+  const [commentInput, setCommentInput] = useState('')
+  const [commentLoading, setCommentLoading] = useState(false)
+  const [commentError, setCommentError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [flash, setFlash] = useState('')
+  const [commentVotes, setCommentVotes] = useState<Record<string, { upvotes: number; downvotes: number }>>({})
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
+  const [signInAction, setSignInAction] = useState<'comment' | 'vote' | 'interact'>('comment')
+  const [showDiscussionPrompt, setShowDiscussionPrompt] = useState(false)
+  const [confirmationModal, setConfirmationModal] = useState<{
+    isOpen: boolean;
+    type: 'discussion' | 'comment' | 'user-question' | 'user-answer' | null;
+    id: string | null;
+    commentId?: string | null;
+    title: string;
+    message: string;
+  }>({
+    isOpen: false,
+    type: null,
+    id: null,
+    commentId: null,
+    title: '',
+    message: ''
+  })
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [dontShowDiscussionPrompt, setDontShowDiscussionPrompt] = useState(false)
+  const [replyingTo, setReplyingTo] = useState<string | null>(null)
+  const [replyContent, setReplyContent] = useState('')
+  const [isSubmittingReply, setIsSubmittingReply] = useState(false)
+  const [showReportModal, setShowReportModal] = useState(false)
+  const [reportData, setReportData] = useState<{
+    commentId?: string;
+    username?: string;
+    content?: string;
+    type?: 'comment' | 'vote' | 'interact';
+  } | null>(null)
+  const [reportForm, setReportForm] = useState<{ email: string; message: string }>({ email: '', message: '' })
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false)
+  const [newComment, setNewComment] = useState('')
   const { isSignedIn, getToken } = useAuth()
   const { user } = useUser()
   const { session } = useClerk()
@@ -284,41 +326,7 @@ export function NewsCard({
     postId: id || '',
   })
 
-  const [showComments, setShowComments] = useState(false)
-  const [comments, setComments] = useState<any[]>([])
-  const [commentInput, setCommentInput] = useState('')
-  const [newComment, setNewComment] = useState('')
-  const [commentLoading, setCommentLoading] = useState(false)
-  const [commentError, setCommentError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  const [flash, setFlash] = useState<null | 'up' | 'down'>(null)
-  const [commentVotes, setCommentVotes] = useState<Record<string, { upvotes: number; downvotes: number }>>({})
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
-  const [signInAction, setSignInAction] = useState<'comment' | 'vote' | 'interact'>('interact')
-  const [showDiscussionPrompt, setShowDiscussionPrompt] = useState(false)
-  const [confirmationModal, setConfirmationModal] = useState<{
-    isOpen: boolean;
-    commentId: string | null;
-  }>({
-    isOpen: false,
-    commentId: null
-  });
-  const [isDeleting, setIsDeleting] = useState(false)
-  const [dontShowDiscussionPrompt, setDontShowDiscussionPrompt] = useState(false)
-  const [replyingTo, setReplyingTo] = useState<string | null>(null)
-  const [replyContent, setReplyContent] = useState('')
-  const [isSubmittingReply, setIsSubmittingReply] = useState(false)
-  const [showReportModal, setShowReportModal] = useState(false)
-  const [reportData, setReportData] = useState<{
-    commentId: string;
-    username: string;
-    content: string;
-  } | null>(null)
-  const [reportForm, setReportForm] = useState({
-    email: '',
-    message: ''
-  })
-  const [isSubmittingReport, setIsSubmittingReport] = useState(false)
+  // NO LOCAL STATE - Server-side only
 
   useEffect(() => {
     if (id) {
@@ -541,7 +549,7 @@ export function NewsCard({
       if (!token) return
 
       // First, try to create a discussion for this article
-      const discussionResponse = await fetch(`/api/discussions`, {
+      const discussionResponse = await fetch(`/api/discussions/user`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -549,8 +557,8 @@ export function NewsCard({
         },
         body: JSON.stringify({
           title: title,
-          description: `Discussion about: ${title}`,
-          type: 'article',
+          content: `Discussion about: ${title}`,
+          type: 'article_discussion',
           articleId: id
         }),
       })
@@ -559,37 +567,9 @@ export function NewsCard({
 
       if (discussionResponse.ok) {
         const discussionData = await discussionResponse.json();
-        discussionId = discussionData.id;
-      } else if (discussionResponse.status === 409) {
-        // Discussion already exists, find it
-        const existingDiscussionResponse = await fetch(`/api/discussions/user`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        
-        if (existingDiscussionResponse.ok) {
-          const userDiscussions = await existingDiscussionResponse.json();
-          const existingDiscussion = userDiscussions.find((d: any) => d.articleId === id);
-          if (existingDiscussion) {
-            discussionId = existingDiscussion.id;
-          }
-        }
-      }
-
-      // If we have a discussion ID, join it
-      if (discussionId) {
-        try {
-          await fetch(`/api/discussions/${discussionId}/join`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-          });
-        } catch (joinError) {
-          // Failed to join discussion, continue anyway
-        }
+        discussionId = discussionData.discussion?.id || discussionData.id;
+      } else {
+        console.error('Failed to create discussion:', discussionResponse.status, await discussionResponse.text());
       }
 
       // Navigate to discussions page
@@ -756,19 +736,23 @@ export function NewsCard({
       console.log('Calling onVoteUpdate with:', id, newCounts)
       onVoteUpdate(id || '', newCounts)
       setFlash(value === 1 ? 'up' : 'down')
-      setTimeout(() => setFlash(null), 350)
+      setTimeout(() => setFlash(''), 350)
     }
   }
 
   const handleDeleteComment = (commentId: string) => {
     setConfirmationModal({
       isOpen: true,
-      commentId: commentId
+      type: 'comment',
+      id: commentId,
+      commentId: commentId,
+      title: 'Delete Comment',
+      message: 'Are you sure you want to delete this comment?'
     });
   };
 
   const handleReportComment = (commentId: string, username: string, content: string) => {
-    setReportData({ commentId, username, content });
+    setReportData({ commentId, username, content, type: 'comment' });
     setShowReportModal(true);
   };
 
@@ -826,7 +810,14 @@ export function NewsCard({
       toast.error(err.message || 'Failed to delete comment');
     } finally {
       setIsDeleting(false);
-      setConfirmationModal({ isOpen: false, commentId: null });
+      setConfirmationModal({ 
+        isOpen: false, 
+        type: null,
+        id: null,
+        commentId: null,
+        title: '',
+        message: ''
+      });
     }
   };
 
@@ -1186,7 +1177,14 @@ export function NewsCard({
       
       <ConfirmationModal
         isOpen={confirmationModal.isOpen}
-        onClose={() => setConfirmationModal({ isOpen: false, commentId: null })}
+        onClose={() => setConfirmationModal({ 
+          isOpen: false, 
+          type: null,
+          id: null,
+          commentId: null,
+          title: '',
+          message: ''
+        })}
         onConfirm={confirmDeleteComment}
         title="Delete Comment"
         message="Are you sure you want to delete this comment? This action cannot be undone."
@@ -1273,8 +1271,8 @@ export function NewsCard({
 function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
   const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes)
   const { isSignedIn } = useAuth()
-  const [flash, setFlash] = useState<null | 'up' | 'down'>(null)
   const [showSignInPrompt, setShowSignInPrompt] = useState(false)
+  const [flash, setFlash] = useState('')
   
   const handleVoteClick = async (value: number) => {
     if (!isSignedIn) {
@@ -1286,7 +1284,7 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
     if (newCounts) {
       onVoteUpdate(newCounts)
       setFlash(value === 1 ? 'up' : 'down')
-      setTimeout(() => setFlash(null), 350)
+      setTimeout(() => setFlash(''), 350)
     }
   }
   return (
