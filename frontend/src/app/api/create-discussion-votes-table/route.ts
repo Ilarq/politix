@@ -8,6 +8,8 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 export async function POST(request: NextRequest) {
   try {
     console.log('Creating discussion_votes table...');
+    
+    // Allow unauthenticated access for table creation
 
     // Check if table already exists
     const { data: existingTable, error: checkError } = await supabase
