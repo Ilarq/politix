@@ -106,7 +106,7 @@ export function NewsFeed({ articles, loading, error }: NewsFeedProps) {
           id={article.id}
           title={article.title}
           content={article.description}
-          source={article.source.name}
+          source={typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}
           url={article.url}
           publishedAt={article.publishedAt}
           upvotes={voteCounts[article.id || '']?.upvotes || 0}
