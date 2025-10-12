@@ -50,9 +50,9 @@ export async function POST(
 
     // Check for existing vote by this user for this question
     const { data: existingVote, error: existingVoteError } = await supabase
-      .from('discussion_votes')
-      .select('id, vote_value')
-      .eq('discussion_id', questionId)
+      .from('votes')
+      .select('id, vote_type')
+      .eq('article_id', questionId)
       .eq('user_id', userId)
       .single();
 
@@ -71,10 +71,10 @@ export async function POST(
 
     if (existingVote) {
       // User has voted before
-      if (existingVote.vote_value === value) {
+      if (existingVote.vote_type === value) {
         // Same vote, so remove it (toggle off)
         const { error: deleteError } = await supabase
-          .from('discussion_votes')
+          .from('votes')
           .delete()
           .eq('id', existingVote.id);
         
@@ -90,8 +90,8 @@ export async function POST(
       } else {
         // Different vote, so update it
         const { error: updateError } = await supabase
-          .from('discussion_votes')
-          .update({ vote_value: value, updated_at: new Date().toISOString() })
+          .from('votes')
+          .update({ vote_type: value, created_at: new Date().toISOString() })
           .eq('id', existingVote.id);
         
         if (updateError) {
@@ -106,11 +106,11 @@ export async function POST(
     } else {
       // No existing vote, insert new one
       const { error: insertError } = await supabase
-        .from('discussion_votes')
+        .from('votes')
         .insert({ 
-          discussion_id: questionId, 
+          article_id: questionId, 
           user_id: userId, 
-          vote_value: value
+          vote_type: value
         });
       
       if (insertError) {
@@ -125,9 +125,9 @@ export async function POST(
 
     // Recalculate total votes for the question
     const { data: votes, error: fetchError } = await supabase
-      .from('discussion_votes')
-      .select('vote_value, user_id')
-      .eq('discussion_id', questionId);
+      .from('votes')
+      .select('vote_type, user_id')
+      .eq('article_id', questionId);
 
     if (fetchError) {
       console.error('Error fetching updated votes:', fetchError);
