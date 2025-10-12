@@ -141,8 +141,8 @@ export async function POST(
     let userVote = newVoteType;
 
     votes?.forEach(vote => {
-      if (vote.vote_value === 1) upvotes++;
-      else if (vote.vote_value === -1) downvotes++;
+      if (vote.vote_type === 1) upvotes++;
+      else if (vote.vote_type === -1) downvotes++;
     });
 
     const response = {
