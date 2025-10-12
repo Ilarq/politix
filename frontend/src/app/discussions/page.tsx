@@ -337,6 +337,7 @@ export default function DiscussionsPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [selectedDiscussion, setSelectedDiscussion] = useState<any>(null);
   const [confirmationModal, setConfirmationModal] = useState<{
     isOpen: boolean;
     type: 'discussion' | 'comment' | 'user-question' | 'user-answer' | null;
@@ -363,7 +364,7 @@ export default function DiscussionsPage() {
   const [replyContent, setReplyContent] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
 
-  // Get username from Clerk user data
+  // Get username from Clerk user data or generate for anonymous users
   const getDisplayUsername = () => {
     if (user?.username) {
       return user.username;
@@ -377,6 +378,23 @@ export default function DiscussionsPage() {
     if (user?.emailAddresses?.[0]?.emailAddress) {
       return user.emailAddresses[0].emailAddress.split('@')[0];
     }
+    
+    // For anonymous users, generate a consistent username
+    if (typeof window !== 'undefined') {
+      let anonymousUsername = localStorage.getItem('anonymousUsername');
+      if (!anonymousUsername) {
+        // Generate a random but consistent username
+        const adjectives = ['Cool', 'Smart', 'Wise', 'Bold', 'Swift', 'Bright', 'Sharp', 'Quick', 'Strong', 'Kind'];
+        const nouns = ['User', 'Thinker', 'Reader', 'Voter', 'Citizen', 'Member', 'Guest', 'Friend', 'Voice', 'Mind'];
+        const randomAdj = adjectives[Math.floor(Math.random() * adjectives.length)];
+        const randomNoun = nouns[Math.floor(Math.random() * nouns.length)];
+        const randomNum = Math.floor(Math.random() * 1000);
+        anonymousUsername = `${randomAdj}${randomNoun}${randomNum}`;
+        localStorage.setItem('anonymousUsername', anonymousUsername);
+      }
+      return anonymousUsername;
+    }
+    
     return 'Anonymous';
   };
 
@@ -393,39 +411,16 @@ export default function DiscussionsPage() {
     }
   }, [activeTab]);
 
-  // Reset tab to 'articles' when user navigates away (not on refresh)
+  // Only reset tab when user navigates to a different page (not on refresh)
   const pathname = usePathname();
   useEffect(() => {
-    const handleBeforeUnload = () => {
-      // This is a refresh, keep the current tab
-      return;
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        // User is navigating away, reset to articles tab
-        setActiveTab('articles');
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('discussions-active-tab', 'articles');
-        }
-      }
-    };
-
-    // Reset tab when pathname changes (user navigated to different page)
+    // Only reset tab when pathname changes to a different page
     if (pathname !== '/discussions') {
       setActiveTab('articles');
       if (typeof window !== 'undefined') {
         localStorage.setItem('discussions-active-tab', 'articles');
       }
     }
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
   }, [pathname]);
 
   useEffect(() => {
@@ -564,7 +559,7 @@ export default function DiscussionsPage() {
     if (isSignedIn) {
       fetchArticleDiscussions();
     }
-  }, [isSignedIn]);
+  }, [isSignedIn]); // Only depend on isSignedIn to prevent multiple calls
 
   // Retry adding discussions when Clerk finishes loading
   useEffect(() => {
@@ -586,12 +581,14 @@ export default function DiscussionsPage() {
     
     let filtered = articleDiscussions;
     
-    // Filter by articleId if provided
+    // Filter by articleId if provided, but always include user discussions
     if (articleId) {
       filtered = articleDiscussions.filter(discussion => 
-        discussion.articleId === articleId || discussion.article_id === articleId
+        discussion.articleId === articleId || 
+        discussion.article_id === articleId ||
+        discussion.type === 'user' // Always include user discussions
       );
-      console.log('Filtered by articleId:', filtered.length, 'discussions');
+      console.log('Filtered by articleId (including user discussions):', filtered.length, 'discussions');
     }
     
     // Sort based on filter setting
@@ -614,7 +611,14 @@ export default function DiscussionsPage() {
 
   // Filter and sort comments based on filter settings
   useEffect(() => {
+    // Don't filter if we're loading user discussion replies
+    if (loading) {
+      console.log('Skipping comment filtering - loading in progress');
+      return;
+    }
+    
     console.log('Filtering comments - comments:', comments.length, 'commentFilter:', commentFilter);
+    console.log('Comments array:', comments.map(c => ({ id: c.id, content: c.content.substring(0, 50) + '...' })));
     
     let filtered = comments;
     
@@ -802,6 +806,13 @@ export default function DiscussionsPage() {
 
   const fetchArticleDiscussions = async () => {
     console.log('=== FETCH ARTICLE DISCUSSIONS DEBUG START ===');
+    
+    // Prevent multiple simultaneous calls
+    if (loading) {
+      console.log('Already loading discussions, skipping...');
+      return;
+    }
+    
     try {
       const token = await getToken();
       console.log('Token obtained for fetch:', !!token);
@@ -1009,8 +1020,258 @@ export default function DiscussionsPage() {
     }
   };
 
+  const getTotalReplyCount = (comments: Comment[]): number => {
+    let count = 0;
+    const countReplies = (replies: Comment[]) => {
+      replies.forEach(reply => {
+        count++;
+        if (reply.replies && reply.replies.length > 0) {
+          countReplies(reply.replies);
+        }
+      });
+    };
+    countReplies(comments);
+    return count;
+  };
+
+  const loadUserDiscussionReplies = async (discussionId: string) => {
+    console.log('Loading user discussion replies for ID:', discussionId);
+    setLoading(true);
+    setError('');
+    // Clear existing comments to ensure fresh data
+    setComments([]);
+    setCommentVotes({});
+    try {
+      const response = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}`);
+      console.log('Reply API response status:', response.status);
+      
+      if (response.ok) {
+        const data = await response.json();
+        console.log('Reply API response data:', data);
+        
+        if (data.replies) {
+          console.log('Found replies:', data.replies.length);
+          // Convert user discussion replies to the same format as comments
+          const formattedReplies = data.replies.map((reply: any) => ({
+            id: reply.id,
+            content: reply.content,
+            author: reply.author,
+            userId: reply.user_id || '',
+            created_at: reply.created_at,
+            createdAt: reply.created_at,
+            timestamp: reply.created_at,
+            upvotes: reply.upvotes,
+            downvotes: reply.downvotes,
+            replies: reply.replies || [],
+            user: reply.user || { 
+              username: reply.author,
+              politicalAffiliation: 'Not Affiliated' 
+            }
+          }));
+          
+          console.log('Formatted replies:', formattedReplies);
+          console.log('Setting comments with', formattedReplies.length, 'replies');
+          setComments(formattedReplies);
+        } else {
+          console.log('No replies found');
+          setComments([]);
+        }
+      } else {
+        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        console.error('Error loading replies:', errorData);
+        setError('Failed to load replies');
+        setComments([]);
+      }
+    } catch (error) {
+      console.error('Error loading user discussion replies:', error);
+      setError('Failed to load replies');
+      setComments([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectDiscussion = (discussion: any) => {
+    console.log('Selecting discussion:', discussion);
+    setSelectedDiscussion(discussion);
+    
+    // If it's a user discussion, load its replies
+    if (discussion.type === 'user') {
+      console.log('Loading user discussion replies for:', discussion.id);
+      loadUserDiscussionReplies(discussion.id);
+    } else {
+      console.log('Loading regular discussion comments for article:', discussion.article_id);
+      // For regular discussions, load comments based on the discussion's article_id
+      if (discussion.article_id) {
+        // Generate UUID for the article_id (same as we do for articles)
+        const crypto = require('crypto');
+        const hash = crypto.createHash('md5').update(discussion.article_id).digest('hex');
+        const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+        
+        // Load comments for this article
+        fetchCommentsForArticle(uuidArticleId);
+      } else {
+        // Clear comments if no article_id
+        setComments([]);
+        setCommentVotes({});
+      }
+    }
+  };
+
+  const fetchCommentsForArticle = async (articleId: string) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/comments/post/${articleId}`);
+      if (!res.ok) throw new Error('Failed to fetch comments');
+      const data = await res.json();
+      
+      // Handle the new Supabase API response format
+      const commentsArray = Array.isArray(data) ? data : (data.comments || []);
+      
+      // Fetch vote counts for each comment and reply in parallel
+      const allCommentIds = [...commentsArray.map((c: Comment) => c.id)];
+      commentsArray.forEach((comment: Comment) => {
+        if (comment.replies) {
+          allCommentIds.push(...comment.replies.map((r: Comment) => r.id));
+        }
+      });
+
+      const votesPromises = allCommentIds.filter(commentId => commentId).map(async (commentId: string) => {
+        const resp = await fetch(`/api/comments/${commentId}/votes`);
+        if (resp.ok) {
+          const v = await resp.json();
+          return { commentId, votes: v };
+        }
+        return { commentId, votes: { upvotes: 0, downvotes: 0 } };
+      });
+
+      const votesResults = await Promise.all(votesPromises);
+      const votesObj = votesResults.reduce((acc, { commentId, votes }) => {
+        acc[commentId] = votes;
+        return acc;
+      }, {} as Record<string, { upvotes: number; downvotes: number }>);
+
+      // Update state in a single batch
+      setComments(commentsArray);
+      setCommentVotes(votesObj);
+    } catch (err: any) {
+      setError(err.message || 'Failed to fetch comments');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    console.log('Debug comment submit:', {
+      selectedDiscussion: selectedDiscussion,
+      discussionType: selectedDiscussion?.type,
+      commentInput: commentInput
+    });
+    
+    // If a discussion is selected, we're adding a reply to that discussion
+    if (selectedDiscussion) {
+      
+      if (!commentInput.trim()) return;
+      
+      setSubmitting(true);
+      setError('');
+      
+      const username = getDisplayUsername();
+      const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+      
+      // Create optimistic reply
+      const optimisticReply = {
+        id: 'temp-' + Date.now(),
+        content: commentInput,
+        createdAt: new Date().toISOString(),
+        author: username,
+        userId: user?.id || '',
+        upvotes: 0,
+        downvotes: 0,
+        replies: [],
+        user: {
+          username: username,
+          politicalAffiliation: politicalAffiliation,
+        },
+      } as Comment;
+      
+      // Add optimistic reply to comments
+      React.startTransition(() => {
+        setComments(prev => [...prev, optimisticReply]);
+        setCommentVotes(prev => ({
+          ...prev,
+          [optimisticReply.id]: { upvotes: 0, downvotes: 0 }
+        }));
+      });
+      
+      const replyToSubmit = commentInput;
+      setCommentInput('');
+      
+      try {
+        const response = await fetch('/api/discussions/user-replies', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            content: replyToSubmit,
+            discussionId: selectedDiscussion.id,
+            parentReplyId: null, // This is a top-level reply to the discussion
+            author: username
+          }),
+        });
+        
+        if (response.ok) {
+          const newReply = await response.json();
+          if (newReply.reply) {
+            // Replace the optimistic reply with the real one
+            setComments(prev => prev.map(comment => 
+              comment.id === optimisticReply.id ? newReply.reply : comment
+            ));
+          }
+          
+          // Don't refresh replies here - the optimistic update is sufficient
+          // The count will be updated when the user refreshes or navigates away and back
+          
+          toast.success('Reply posted!');
+        } else {
+          // Remove optimistic reply on error
+          setComments(prev => prev.filter(comment => comment.id !== optimisticReply.id));
+          setCommentVotes(prev => {
+            const newVotes = { ...prev };
+            delete newVotes[optimisticReply.id];
+            return newVotes;
+          });
+          const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
+          
+          // Show specific error message for table setup
+          if (errorData.error && errorData.error.includes('table not set up')) {
+            toast.error('Replies feature needs to be set up. Please contact support.');
+            console.error('Database setup required:', errorData.instructions);
+          } else {
+            throw new Error(errorData.error || 'Failed to post reply');
+          }
+        }
+      } catch (err: any) {
+        // Remove optimistic reply on error
+        setComments(prev => prev.filter(comment => comment.id !== optimisticReply.id));
+        setCommentVotes(prev => {
+          const newVotes = { ...prev };
+          delete newVotes[optimisticReply.id];
+          return newVotes;
+        });
+        setError(err.message || 'Failed to post reply');
+        toast.error(err.message || 'Failed to post reply');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+    
+    // Regular comment submission for articles/posts
     const targetId = postId || articleId;
     if (!commentInput.trim() || !targetId) return;
     
@@ -1102,6 +1363,9 @@ export default function DiscussionsPage() {
     e.preventDefault();
     if (!replyContent.trim() || !replyingTo) return;
 
+    // Debug logging for reply submission
+    console.log('Submitting reply to discussion:', selectedDiscussion?.id);
+
     setIsSubmittingReply(true);
     try {
       // Get user info for reply
@@ -1110,17 +1374,47 @@ export default function DiscussionsPage() {
       // NO LOCAL STORAGE - Server-side only
       const politicalAffiliation = 'Not Affiliated';
 
-      const response = await fetch(`/api/comments/reply/${replyingTo}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          content: replyContent,
-          author: username,
-          politicalAffiliation: politicalAffiliation
-        }),
+      // Determine if this is a user discussion or regular comment reply
+      const isUserDiscussion = selectedDiscussion && selectedDiscussion.type === 'user';
+      
+      console.log('Debug reply submission:', {
+        selectedDiscussion: selectedDiscussion,
+        discussionType: selectedDiscussion?.type,
+        isUserDiscussion: isUserDiscussion,
+        replyingTo: replyingTo,
+        content: replyContent
       });
+      
+      let response;
+      if (isUserDiscussion) {
+        
+        // Use the new user discussion reply API
+        response = await fetch('/api/discussions/user-replies', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            content: replyContent,
+            discussionId: selectedDiscussion.id,
+            parentReplyId: replyingTo,
+            author: username
+          }),
+        });
+      } else {
+        // Use the existing comment reply API for regular discussions
+        response = await fetch(`/api/comments/reply/${replyingTo}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            content: replyContent,
+            author: username,
+            politicalAffiliation: politicalAffiliation
+          }),
+        });
+      }
 
       if (response.ok) {
         const newReply = await response.json();
@@ -1158,12 +1452,22 @@ export default function DiscussionsPage() {
           });
         }
         
+        // Don't refresh replies here - the optimistic update is sufficient
+        // The count will be updated when the user refreshes or navigates away and back
+        
         setReplyContent('');
         setReplyingTo(null);
         toast.success('Reply posted!');
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        throw new Error(errorData.error || 'Failed to post reply');
+        
+        // Show specific error message for table setup
+        if (errorData.error && errorData.error.includes('table not set up')) {
+          toast.error('Replies feature needs to be set up. Please contact support.');
+          console.error('Database setup required:', errorData.instructions);
+        } else {
+          throw new Error(errorData.error || 'Failed to post reply');
+        }
       }
     } catch (err: any) {
       console.error('Error posting reply:', err);
@@ -1486,12 +1790,12 @@ export default function DiscussionsPage() {
                     )}
                     
                     <div className="flex justify-between items-center">
-                      <a 
-                        href={`/discussions?${discussion.postId ? `postId=${discussion.postId}` : `article=${encodeURIComponent(discussion.title)}${discussion.articleId ? `&id=${discussion.articleId}` : ''}`}`}
+                      <button
+                        onClick={() => handleSelectDiscussion(discussion)}
                         className="text-blue-600 hover:text-blue-800 text-sm font-medium"
                       >
                         View Discussion →
-                      </a>
+                      </button>
                       <button
                         onClick={() => handleDeleteDiscussion(discussion.id)}
                         className="text-red-500 hover:text-red-700 text-sm font-medium"
@@ -1513,6 +1817,7 @@ export default function DiscussionsPage() {
               onDeleteQuestion={handleDeleteUserQuestion}
               onDeleteAnswer={handleDeleteUserAnswer}
               getPreference={getPreference}
+              onSelectDiscussion={handleSelectDiscussion}
             />
           )}
         </div>
@@ -1621,7 +1926,7 @@ export default function DiscussionsPage() {
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">{article.title}</h2>
                 <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
-                    {article.source}
+                    {safeRender(article.source)}
                   </span>
                   <span>{formatTimeAgo(article.publishedAt ? new Date(article.publishedAt) : new Date())}</span>
                 </div>
@@ -1669,12 +1974,38 @@ export default function DiscussionsPage() {
           </div>
         )}
       </div>
+      
+      {/* Selected Discussion Display */}
+      {selectedDiscussion && (
+        <div className="mt-8 p-6 bg-white rounded-lg border border-gray-200">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">{selectedDiscussion.title}</h2>
+            <button
+              onClick={() => setSelectedDiscussion(null)}
+              className="text-gray-500 hover:text-gray-700 text-sm"
+            >
+              Close
+            </button>
+          </div>
+          <div className="mb-4">
+            <p className="text-gray-700">{selectedDiscussion.content}</p>
+            <div className="flex items-center mt-2 text-sm text-gray-500">
+              <span>By {selectedDiscussion.author}</span>
+              <span className="mx-2">•</span>
+              <span>{new Date(selectedDiscussion.created_at).toLocaleDateString()}</span>
+            </div>
+          </div>
+        </div>
+      )}
+      
       <hr className="my-6 border-t border-gray-200" />
       
       {/* Comments Filter */}
       {comments.length > 0 && (
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-gray-900">Comments ({comments.length})</h3>
+          <h3 className="text-lg font-semibold text-gray-900">
+            {selectedDiscussion ? `Replies (${getTotalReplyCount(comments)})` : `Comments (${comments.length})`}
+          </h3>
           <div className="flex items-center gap-2">
             <label htmlFor="comment-filter" className="text-sm text-gray-600">Sort by:</label>
             <select
@@ -1825,7 +2156,7 @@ export default function DiscussionsPage() {
           <input
             type="text"
             className="flex-1 border border-gray-200 rounded px-3 py-2 text-sm bg-white text-black focus:outline-none focus:border-gray-400 transition-colors"
-            placeholder="Add a comment..."
+            placeholder={selectedDiscussion ? "Add a reply..." : "Add a comment..."}
             value={commentInput}
             onChange={(e) => setCommentInput(e.target.value)}
             onKeyDown={(e) => {
@@ -1854,7 +2185,7 @@ export default function DiscussionsPage() {
             }}
             className="w-full border border-gray-200 rounded px-3 py-2 text-sm bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors text-left"
           >
-            Add a comment...
+            {selectedDiscussion ? "Add a reply..." : "Add a comment..."}
           </button>
         </div>
       )}
@@ -2019,11 +2350,13 @@ export default function DiscussionsPage() {
 function UserDiscussionsTab({
   onDeleteQuestion, 
   onDeleteAnswer,
-  getPreference
+  getPreference,
+  onSelectDiscussion
 }: { 
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
+  onSelectDiscussion: (discussion: any) => void;
 }) {
   const [userQuestions, setUserQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2239,6 +2572,7 @@ function UserDiscussionsTab({
               onDeleteQuestion={onDeleteQuestion}
               onDeleteAnswer={onDeleteAnswer}
               getPreference={getPreference}
+              onSelectDiscussion={onSelectDiscussion}
             />
           ))
         ) : userQuestions.length > 0 ? (
@@ -2268,12 +2602,14 @@ function UserQuestionCard({
   question, 
   onDeleteQuestion, 
   onDeleteAnswer,
-  getPreference
+  getPreference,
+  onSelectDiscussion
 }: { 
   question: any;
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
+  onSelectDiscussion: (discussion: any) => void;
 }) {
   const [answers, setAnswers] = useState<any[]>([]);
   const [showAnswers, setShowAnswers] = useState(false);
@@ -2334,11 +2670,6 @@ function UserQuestionCard({
   };
 
   const handleSubmitAnswer = async () => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true);
-      return;
-    }
-
     if (!newAnswer.trim()) {
       toast.error('Please enter a reply');
       return;
@@ -2346,15 +2677,46 @@ function UserQuestionCard({
 
     try {
       setIsSubmittingAnswer(true);
-      const token = await getToken();
+      
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else {
+        // For anonymous users, generate a consistent ID
+        let anonymousId = '';
+        if (typeof window !== 'undefined') {
+          anonymousId = localStorage.getItem('anonymousId') || '';
+        }
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          // Store in localStorage for persistence
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('anonymousId', anonymousId);
+          }
+        }
+        userId = anonymousId;
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add authorization header only if user is signed in
+      if (isSignedIn) {
+        const token = await getToken();
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+      }
+
       const response = await fetch(`/api/discussions/user-questions/${question.id}/answers`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify({
           content: newAnswer.trim(),
+          userId: userId,
         }),
       });
 
@@ -2369,6 +2731,7 @@ function UserQuestionCard({
         toast.error(error.error || 'Failed to post reply');
       }
     } catch (error) {
+      console.error('Error posting reply:', error);
       toast.error('Error posting reply');
     } finally {
       setIsSubmittingAnswer(false);
@@ -2549,7 +2912,7 @@ function UserQuestionCard({
 
 
   return (
-    <div className="bg-white rounded-lg p-6 border border-gray-200">
+    <div className="bg-white rounded-lg p-6 border border-gray-200 cursor-pointer hover:bg-gray-50 transition-colors" onClick={() => onSelectDiscussion({...question, type: 'user'})}>
       <div className="flex items-start justify-between mb-3">
         <div className="flex-1">
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
@@ -2563,7 +2926,10 @@ function UserQuestionCard({
           {/* Report button - visible to all signed-in users */}
           {isSignedIn && (
             <button
-              onClick={() => handleReportQuestion(question.id, question.author, question.title, question.content)}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleReportQuestion(question.id, question.author, question.title, question.content);
+              }}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
               aria-label="Report question"
             >
@@ -2574,7 +2940,10 @@ function UserQuestionCard({
           {/* Delete button - only visible to question owner */}
           {isSignedIn && question.user_id === user?.id && (
             <button
-              onClick={() => onDeleteQuestion(question.id)}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDeleteQuestion(question.id);
+              }}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
               aria-label="Delete question"
             >
@@ -2589,14 +2958,20 @@ function UserQuestionCard({
       <div className="flex items-center justify-end mb-4">
         <div className="flex items-center space-x-4 text-sm text-gray-500">
           <button
-            onClick={() => handleVoteQuestion(question.id, 1)}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleVoteQuestion(question.id, 1);
+            }}
             className="flex items-center space-x-1 hover:text-green-600 transition-colors font-mono text-sm"
           >
             <span>↑</span>
             <span>{questionVotes.upvotes}</span>
           </button>
           <button
-            onClick={() => handleVoteQuestion(question.id, -1)}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleVoteQuestion(question.id, -1);
+            }}
             className="flex items-center space-x-1 hover:text-red-600 transition-colors font-mono text-sm"
           >
             <span>↓</span>
@@ -2606,7 +2981,7 @@ function UserQuestionCard({
       </div>
       
       {/* Reply Form - Always visible */}
-      <div className="mt-4 pt-4 border-t border-gray-200">
+      <div className="mt-4 pt-4 border-t border-gray-200" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4">
             <textarea
               value={newAnswer}
@@ -2634,7 +3009,10 @@ function UserQuestionCard({
 
       <div className="mb-4">
         <button
-          onClick={() => setShowAnswers(!showAnswers)}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowAnswers(!showAnswers);
+          }}
           className="text-blue-600 hover:text-blue-800 text-sm font-medium"
         >
           {showAnswers ? 'Hide' : 'View'} Replies ({answerCount})
@@ -2643,7 +3021,7 @@ function UserQuestionCard({
 
         {/* Replies List - Only shown when showAnswers is true */}
         {showAnswers && (
-          <div className="space-y-3">
+          <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
             {/* Minimal divider */}
             <div className="border-t border-gray-100 my-2"></div>
             {/* Answer Filter */}
