@@ -1,7 +1,7 @@
 -- Simplified user preferences setup
 -- Drop existing policies and recreate with simpler approach
 
--- Drop existing policies
+-- Drop existing policies (including the simplified ones)
 DROP POLICY IF EXISTS "Users can view their own preferences" ON user_preferences;
 DROP POLICY IF EXISTS "Users can insert their own preferences" ON user_preferences;
 DROP POLICY IF EXISTS "Users can update their own preferences" ON user_preferences;
@@ -9,6 +9,8 @@ DROP POLICY IF EXISTS "Users can delete their own preferences" ON user_preferenc
 DROP POLICY IF EXISTS "Users can view their own sessions" ON user_sessions;
 DROP POLICY IF EXISTS "Users can insert their own sessions" ON user_sessions;
 DROP POLICY IF EXISTS "Users can update their own sessions" ON user_sessions;
+DROP POLICY IF EXISTS "Allow all operations on user_preferences" ON user_preferences;
+DROP POLICY IF EXISTS "Allow all operations on user_sessions" ON user_sessions;
 
 -- Create simpler RLS policies for user_preferences
 -- Allow all operations for now - we'll handle security at the API level

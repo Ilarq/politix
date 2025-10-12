@@ -37,6 +37,11 @@ export class ClerkErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('Clerk Error Boundary caught an error:', error, errorInfo)
     
+    // Log component stack safely
+    if (errorInfo?.componentStack) {
+      console.error('Component stack:', errorInfo.componentStack)
+    }
+    
     // Log to analytics if available
     if (typeof window !== 'undefined' && (window as any).gtag) {
       (window as any).gtag('event', 'clerk_error', {

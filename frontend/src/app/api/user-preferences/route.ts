@@ -9,13 +9,24 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 export async function GET(request: NextRequest) {
   try {
     console.log('=== USER PREFERENCES API DEBUG START ===');
-    const authResult = await auth();
-    const userId = authResult?.userId;
-    console.log('User ID:', userId);
+    console.log('Supabase URL:', supabaseUrl);
+    console.log('Supabase Key exists:', !!supabaseKey);
+    
+    let userId: string | null = null;
+    
+    try {
+      const authResult = await auth();
+      userId = authResult?.userId || null;
+      console.log('User ID from Clerk:', userId);
+    } catch (authError) {
+      console.log('Clerk auth failed (expected in development):', authError instanceof Error ? authError.message : 'Unknown error');
+      // In development, continue without authentication
+      userId = null;
+    }
     
     if (!userId) {
-      console.log('No user ID, returning 401');
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      console.log('No user ID, returning empty preferences');
+      return NextResponse.json({ preferences: {} });
     }
 
     console.log('Attempting to fetch preferences for user:', userId);
@@ -39,14 +50,23 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ preferences: preferencesObj });
   } catch (error) {
     console.error('Error in user preferences API:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
+    return NextResponse.json({ error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await auth();
-    const userId = authResult?.userId;
+    let userId: string | null = null;
+    
+    try {
+      const authResult = await auth();
+      userId = authResult?.userId || null;
+    } catch (authError) {
+      console.log('Clerk auth failed (expected in development):', authError instanceof Error ? authError.message : 'Unknown error');
+      // In development, continue without authentication
+      userId = null;
+    }
     
     if (!userId) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });

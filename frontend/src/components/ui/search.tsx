@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { formatTimeAgo } from '@/lib/utils';
+import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
 
 interface SearchResult {
@@ -181,7 +181,7 @@ export function SearchModal({ onClose }: SearchProps) {
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <Badge variant="secondary" className="text-xs">
-                      {article.source}
+                      {safeRender(article.source)}
                     </Badge>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Clock className="w-3 h-3" />

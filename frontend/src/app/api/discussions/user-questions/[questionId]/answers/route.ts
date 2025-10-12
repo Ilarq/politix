@@ -30,7 +30,7 @@ export async function POST(
   try {
     const { questionId } = params;
     const body = await request.json();
-    const { content } = body;
+    const { content, userId } = body;
     
     if (!content) {
       return NextResponse.json({ 
@@ -54,7 +54,8 @@ export async function POST(
       },
       createdAt: new Date().toISOString(),
       upvotes: 0,
-      downvotes: 0
+      downvotes: 0,
+      userId: userId // Store userId for voting
     };
 
     // Add answer to storage

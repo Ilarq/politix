@@ -40,11 +40,10 @@ export async function GET(request: NextRequest) {
 
     console.log('ALL discussions for user:', allDiscussions?.length || 0, allDiscussions?.map(d => ({ id: d.id, type: d.type, title: d.title, article_id: d.article_id })));
 
-    // Fetch ALL article discussions (must have article_id and not be user_question) - visible to everyone
+    // Fetch ALL discussions (both article discussions and user discussions) - visible to everyone
     const { data: discussions, error } = await supabase
       .from('user_discussions')
       .select('*')
-      .not('article_id', 'is', null)
       .neq('type', 'user_question')
       .order('created_at', { ascending: false });
 

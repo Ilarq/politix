@@ -13,6 +13,7 @@ import toast from 'react-hot-toast';
 import { Search, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NewsUpdateTimer } from '@/components/news/news-update-timer';
+import { safeRender } from '@/lib/utils';
 
 interface DebateMessage {
   id: string;
@@ -111,7 +112,7 @@ export default function Home() {
               title: article.title,
               votes: article.upvotes || 0,
               url: article.url || '#',
-              source: article.source || 'Unknown',
+              source: typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown',
               voters: [] // We don't have voter info from top3 endpoint
             })),
             totalVoters: articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
@@ -188,7 +189,7 @@ export default function Home() {
                 title: article.title,
                 votes: article.upvotes || 0,
                 url: article.url || '#',
-                source: article.source || 'Unknown',
+                source: typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown',
                 voters: [] // We don't have voter info from top3 endpoint
               })),
               totalVoters: articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
@@ -735,7 +736,7 @@ export default function Home() {
             <div className="text-center mb-8">
               <h1 className="text-5xl font-bold mb-4">
                 Today's Approval: <span className="text-primary">
-                  {approvalLoading ? '...' : `${approvalRating.percentage}%`}
+                  {approvalLoading ? '...' : `${safeRender(approvalRating?.percentage)}%`}
                 </span>
               </h1>
               <p className="text-xl text-muted-foreground mb-6">Join the Debate</p>
@@ -856,7 +857,7 @@ export default function Home() {
                         <div className="flex-1">
                           <h4 className="font-semibold">Live Poll Summary</h4>
                           <p className="text-sm text-muted-foreground">
-                            {livePollData.totalVoters} total votes • Updates every minute
+                            {safeRender(livePollData?.totalVoters)} total votes • Updates every minute
                           </p>
                         </div>
                       </div>
@@ -881,8 +882,8 @@ export default function Home() {
                         <span className="text-2xl">🏆</span>
                         <span className="text-xl font-bold text-red-800">WINNING ARTICLE</span>
                       </div>
-                      <h3 className="text-lg font-semibold text-gray-800 mb-2">{selectedArticle.title}</h3>
-                      <p className="text-sm text-red-700 font-medium">Won with {selectedArticle.totalVotes} votes</p>
+                      <h3 className="text-lg font-semibold text-gray-800 mb-2">{safeRender(selectedArticle?.title)}</h3>
+                      <p className="text-sm text-red-700 font-medium">Won with {safeRender(selectedArticle?.totalVotes)} votes</p>
                     </div>
                   </div>
 
@@ -921,7 +922,7 @@ export default function Home() {
                 ) : (
                   <>
                     <div className="text-4xl font-bold text-primary mb-4 text-center">
-                      {approvalRating.percentage}%
+                      {safeRender(approvalRating?.percentage)}%
                     </div>
                     <div className="space-y-3">
                       <div className="flex justify-between text-sm">
@@ -931,12 +932,12 @@ export default function Home() {
                       <div className="w-full bg-muted rounded-full h-3">
                         <div 
                           className="bg-primary h-3 rounded-full transition-all duration-1000 ease-out"
-                          style={{ width: `${approvalRating.percentage}%` }}
+                          style={{ width: `${safeRender(approvalRating?.percentage)}%` }}
                         ></div>
                       </div>
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>{(approvalRating.approve || 0).toLocaleString()} votes</span>
-                        <span>{(approvalRating.disapprove || 0).toLocaleString()} votes</span>
+                        <span>{(Number(safeRender(approvalRating?.approve)) || 0).toLocaleString()} votes</span>
+                        <span>{(Number(safeRender(approvalRating?.disapprove)) || 0).toLocaleString()} votes</span>
                       </div>
                       <div className="text-xs text-muted-foreground text-center mb-4">
                         Based on Politix users • Updated just now
@@ -1080,7 +1081,7 @@ export default function Home() {
                         </div>
                         <div className="text-right">
                           <div className="text-2xl font-bold text-primary tabular-nums">
-                            {(platformStats.totalDiscussions || 0).toLocaleString()}
+                            {(Number(safeRender(platformStats?.totalDiscussions)) || 0).toLocaleString()}
                           </div>
                           <div className="text-xs text-blue-600 font-medium">Topics</div>
                         </div>
@@ -1101,7 +1102,7 @@ export default function Home() {
                         </div>
                         <div className="text-right">
                           <div className="text-2xl font-bold text-secondary-foreground tabular-nums">
-                            {(platformStats.totalComments || 0).toLocaleString()}
+                            {(Number(safeRender(platformStats?.totalComments)) || 0).toLocaleString()}
                           </div>
                           <div className="text-xs text-purple-600 font-medium">Posts</div>
                         </div>
@@ -1123,10 +1124,10 @@ export default function Home() {
                           </div>
                           <div className="text-right">
                             <div className="text-lg font-bold text-yellow-800">
-                              {platformStats.topCommenter.username}
+                              {safeRender(platformStats.topCommenter?.username)}
                             </div>
                             <div className="text-xs text-yellow-600 font-medium">
-                              {platformStats.topCommenter.commentCount} comments
+                              {safeRender(platformStats.topCommenter?.commentCount)} comments
                             </div>
                           </div>
                         </div>
@@ -1149,14 +1150,14 @@ export default function Home() {
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <div className="w-6 h-6 bg-gradient-to-br from-blue-600 to-blue-700 rounded-full flex items-center justify-center text-white font-bold text-xs border-2 border-white shadow-sm">
-                                {platformStats.topUsers[0]?.username?.charAt(0).toUpperCase() || '?'}
+                                {safeRender(platformStats.topUsers[0]?.username)?.charAt(0).toUpperCase() || '?'}
                               </div>
                               <div>
                                 <div className="font-semibold text-foreground text-sm">
-                                  {platformStats.topUsers[0]?.username || 'Unknown User'}
+                                  {safeRender(platformStats.topUsers[0]?.username) || 'Unknown User'}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  {platformStats.topUsers[0]?.totalActivity || 0} activities
+                                  {safeRender(platformStats.topUsers[0]?.totalActivity) || '0'} activities
                                 </div>
                               </div>
                             </div>
@@ -1227,9 +1228,9 @@ export default function Home() {
               
               <div className="bg-gray-50 rounded-lg p-4 mb-6">
                 <h3 className="font-semibold text-lg mb-2">Winning Article</h3>
-                <p className="text-sm text-gray-700 mb-2 line-clamp-3">{winningArticle.title}</p>
+                <p className="text-sm text-gray-700 mb-2 line-clamp-3">{safeRender(winningArticle?.title)}</p>
                 <p className="text-xs text-gray-500">
-                  Won with {winningArticle.votes} vote{winningArticle.votes !== 1 ? 's' : ''}
+                  Won with {safeRender(winningArticle?.votes)} vote{safeRender(winningArticle?.votes) !== '1' ? 's' : ''}
                 </p>
               </div>
               

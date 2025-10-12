@@ -47,11 +47,15 @@ export async function GET(request: NextRequest) {
 
     // First, search through cached articles in database
     console.log(`Searching cached articles for: ${query}`);
+    
+    // Sanitize the query for database search
+    const sanitizedQuery = query.trim().replace(/[%_\\]/g, '\\$&');
+    
     const { data: cachedResults, error: cacheError } = await supabase
       .from('articles')
       .select('*')
       .not('title', 'like', '%_CACHE')
-      .or(`title.ilike.%${query}%,content.ilike.%${query}%,description.ilike.%${query}%`)
+      .or(`title.ilike.%${sanitizedQuery}%,content.ilike.%${sanitizedQuery}%,description.ilike.%${sanitizedQuery}%`)
       .limit(10);
 
     if (!cacheError && cachedResults && cachedResults.length > 0) {
@@ -93,7 +97,22 @@ export async function GET(request: NextRequest) {
 
     // If no cached results, search GNews API
     console.log(`No cached results found, searching GNews API for: ${query}`);
-    const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(query)}&lang=en&country=us&max=10&apikey=${gnewsApiKey}`;
+    
+    // Validate and sanitize the query for GNews API
+    const cleanQuery = query.trim().replace(/[^\w\s-]/g, '').substring(0, 100);
+    
+    if (cleanQuery.length < 2) {
+      console.log(`Query too short after sanitization: "${cleanQuery}"`);
+      return NextResponse.json({
+        success: true,
+        results: [],
+        source: 'GNews API',
+        cached: false,
+        message: 'Query too short'
+      });
+    }
+    
+    const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(cleanQuery)}&lang=en&country=us&max=10&apikey=${gnewsApiKey}`;
     
     const response = await fetch(gnewsUrl, {
       headers: {
@@ -105,9 +124,14 @@ export async function GET(request: NextRequest) {
       const errorText = await response.text();
       console.error(`GNews API search error: ${response.status} ${response.statusText}`, errorText);
       
-      return NextResponse.json({ 
-        error: `Search API error: ${response.status} ${response.statusText}` 
-      }, { status: response.status });
+      // Return empty results instead of error for client-side handling
+      return NextResponse.json({
+        success: true,
+        results: [],
+        source: 'GNews API',
+        cached: false,
+        error: `Search API temporarily unavailable: ${response.status}`
+      });
     }
 
     const data = await response.json();

@@ -32,7 +32,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
       console.error('React Error #31 detected - Object rendering issue:', {
         error: error.message,
         stack: error.stack,
-        componentStack: errorInfo.componentStack
+        componentStack: errorInfo?.componentStack || 'No component stack available'
       })
     }
     
@@ -53,7 +53,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <summary className="cursor-pointer font-medium">Error details</summary>
             <pre className="mt-2 p-2 bg-red-100 rounded text-xs overflow-auto">
               {this.state.error?.message}
-              {this.state.errorInfo?.componentStack}
+              {this.state.errorInfo?.componentStack || 'No component stack available'}
             </pre>
           </details>
         </div>
@@ -77,7 +77,7 @@ export function ReactError31Fallback({ error, errorInfo }: { error: Error; error
         <summary className="cursor-pointer font-medium">Technical details</summary>
         <pre className="mt-2 p-2 bg-orange-100 rounded text-xs overflow-auto">
           {error.message}
-          {errorInfo.componentStack}
+          {errorInfo?.componentStack || 'No component stack available'}
         </pre>
       </details>
     </div>

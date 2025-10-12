@@ -129,6 +129,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         body: JSON.stringify({
           articleId: postId,
           voteValue: value,
+          userId: userId,
         }),
       })
 
