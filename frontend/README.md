@@ -52,3 +52,4 @@ export default tseslint.config({
   },
 })
 ```
+# React error #31 fix
