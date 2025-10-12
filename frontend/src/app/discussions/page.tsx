@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, usePathname } from 'next/navigation';
-import { useAuth, useUser } from '@clerk/nextjs';
+import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
-import { formatTimeAgo } from '@/lib/utils';
+import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
 
 // Helper function to clean author name by removing political affiliation suffix
@@ -158,12 +158,12 @@ function DiscussionReplyComponent({
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center">
           <span className="font-semibold text-xs text-gray-600 mr-2">
-            {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
+            {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
           </span>
           {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-3">
-              replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
+              replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
             </span>
           )}
         </div>
@@ -284,8 +284,8 @@ export default function DiscussionsPage() {
   const postId = searchParams.get('postId');
   const articleTitle = searchParams.get('article');
   const articleId = searchParams.get('id');
-  const { isSignedIn, getToken } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, getToken } = useAuthSafe();
+  const { user } = useUserSafe();
   const { getPreference, setPreference } = useUserPreferences();
   
   // UI State for discussions and interactions
@@ -477,8 +477,7 @@ export default function DiscussionsPage() {
       console.log('addDiscussionToUserList: Clerk still loading or user not signed in, waiting...', {
         clerkLoaded,
         isSignedIn,
-        userId: user?.id || null,
-        username: user?.username || null
+        user: user ? { id: user.id, username: user.username } : null
       });
       return;
     }
@@ -1481,9 +1480,7 @@ export default function DiscussionsPage() {
                           </div>
                         </div>
                         <p className="text-sm text-gray-600 line-clamp-2">
-                          {typeof discussion.topComment.content === 'string' 
-                            ? discussion.topComment.content 
-                            : JSON.stringify(discussion.topComment.content)}
+                          {discussion.topComment.content}
                         </p>
                       </div>
                     )}
@@ -2036,8 +2033,8 @@ function UserDiscussionsTab({
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const { isSignedIn, getToken } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, getToken } = useAuthSafe();
+  const { user } = useUserSafe();
 
   // Filter questions based on search term
   const filteredQuestions = Array.isArray(userQuestions) ? userQuestions.filter(question => {
@@ -2290,8 +2287,8 @@ function UserQuestionCard({
   const [nestedReplies, setNestedReplies] = useState<{ [answerId: string]: any[] }>({});
   const [newNestedReply, setNewNestedReply] = useState<{ [answerId: string]: string }>({});
   const [isSubmittingNestedReply, setIsSubmittingNestedReply] = useState<{ [answerId: string]: boolean }>({});
-  const { isSignedIn, getToken } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, getToken } = useAuthSafe();
+  const { user } = useUserSafe();
 
   const handleReportQuestion = (questionId: string, author: string, title: string, content: string) => {
     // Create a custom event to trigger the report modal from the parent component
@@ -2557,7 +2554,7 @@ function UserQuestionCard({
         <div className="flex-1">
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
-            Asked by {cleanAuthorName(question.author) || question.user?.username || 'Anonymous'}
+            Asked by {safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous')}
             {renderPoliticalAffiliation(getCommentPoliticalAffiliation(question, user, getPreference))}
             <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
@@ -2748,7 +2745,7 @@ function UserQuestionCard({
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center">
                             <span className="font-medium text-xs text-gray-900">
-                              {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
+                              {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
                             </span>
                             {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
                             <span className="text-xs text-gray-500 ml-2">
@@ -2778,7 +2775,7 @@ function UserQuestionCard({
 
 function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
   const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes);
-  const { isSignedIn } = useAuth();
+  const { isSignedIn } = useAuthSafe();
   const [flash, setFlash] = useState<null | 'up' | 'down'>(null);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
@@ -2834,7 +2831,7 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
 
 function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { postId: string, initialUpvotes: number, initialDownvotes: number }) {
   const { upvotes, downvotes, loading, handleVote } = useVote({ postId, initialUpvotes, initialDownvotes });
-  const { isSignedIn } = useAuth();
+  const { isSignedIn } = useAuthSafe();
   const [flash, setFlash] = useState<null | 'up' | 'down'>(null);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 

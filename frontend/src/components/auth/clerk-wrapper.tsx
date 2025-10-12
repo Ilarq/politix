@@ -1,63 +1,26 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { ClerkProvider } from '@clerk/nextjs'
 import { ClerkErrorBoundary } from './clerk-error-boundary'
-import { OfflineAuth } from './offline-auth'
 
 interface ClerkWrapperProps {
   children: React.ReactNode
 }
 
 export function ClerkWrapper({ children }: ClerkWrapperProps) {
-  const [isOfflineMode, setIsOfflineMode] = useState(false)
-  const [isClient, setIsClient] = useState(false)
-
-  useEffect(() => {
-    setIsClient(true)
-    
-    // Check if offline mode is enabled - only after client-side hydration
-    if (typeof window !== 'undefined') {
-      const offlineMode = localStorage.getItem('politix_offline_mode') === 'true'
-      setIsOfflineMode(offlineMode)
-    }
-
-    // Listen for network changes
-    const handleOnline = () => {
-      if (typeof window !== 'undefined' && localStorage.getItem('politix_offline_mode') === 'true') {
-        // Ask user if they want to re-enable online mode
-        const reEnable = confirm('Network connection restored. Would you like to re-enable online authentication?')
-        if (reEnable) {
-          localStorage.removeItem('politix_offline_mode')
-          window.location.reload()
-        }
-      }
-    }
-
-    const handleOffline = () => {
-      console.log('Network connection lost')
-    }
-
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
-
-  // Show loading state during hydration
-  if (!isClient) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-      </div>
-    )
+  // Check if Clerk keys are available
+  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+  const domain = process.env.NEXT_PUBLIC_CLERK_DOMAIN;
+  
+  // If no Clerk keys are available, render children without authentication
+  if (!publishableKey) {
+    console.warn('Clerk keys not configured for development. Running without authentication.');
+    return <>{children}</>;
   }
 
-  // If offline mode is enabled, render without Clerk
-  if (isOfflineMode) {
+  // NO LOCAL STATE - Server-side only
+  if (false) {
     return (
       <div className="min-h-screen">
         <div className="bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800 px-4 py-2">
@@ -70,20 +33,10 @@ export function ClerkWrapper({ children }: ClerkWrapperProps) {
                 Offline mode: You're browsing anonymously
               </span>
             </div>
-            <button
-              onClick={() => {
-                localStorage.removeItem('politix_offline_mode')
-                window.location.reload()
-              }}
-              className="text-sm text-yellow-800 dark:text-yellow-200 hover:text-yellow-900 dark:hover:text-yellow-100 underline"
-            >
-              Re-enable online mode
-            </button>
+            {/* NO OFFLINE MODE - Server-side only */}
           </div>
         </div>
-        <OfflineAuth>
-          {children}
-        </OfflineAuth>
+        {children}
       </div>
     )
   }

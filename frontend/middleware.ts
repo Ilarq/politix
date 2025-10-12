@@ -15,6 +15,7 @@ export default authMiddleware({
     '/api/community(.*)',
     '/api/stats(.*)',
     '/api/news(.*)',
+    '/api/search(.*)',
     '/api/stocks(.*)',
     '/api/test(.*)',
     '/api/debug(.*)',
@@ -23,6 +24,7 @@ export default authMiddleware({
     '/api/user-sessions(.*)',
     '/api/vote(.*)',
     '/api/comments(.*)',
+    '/api/comment-votes(.*)',
     '/api/discussions(.*)',
     '/api/posts(.*)',
     '/api/test-simple-vote(.*)',
@@ -34,6 +36,7 @@ export default authMiddleware({
         '/api/test-current-state(.*)',
         '/api/test-comment-vote-new(.*)',
         '/api/create-discussion-votes-table(.*)',
+        '/api/fix-articles-schema(.*)',
         '/api/debug-discussion-votes-table(.*)',
         '/offline-test(.*)'
   ]

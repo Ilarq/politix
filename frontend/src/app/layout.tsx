@@ -14,6 +14,7 @@ import { FontSizeProvider } from '@/components/font-size-provider'
 import { ClerkWrapper } from '@/components/auth/clerk-wrapper'
 import { ClientOnly } from '@/components/client-only'
 import { ConditionalLayout } from '@/components/layout/conditional-layout'
+import { ErrorBoundary, ReactError31Fallback } from '@/components/error-boundary'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -58,7 +59,9 @@ export default function RootLayout({
                 <FontSizeProvider>
                   <Toaster position="bottom-right" />
                   <ConditionalLayout>
-                    {children}
+                    <ErrorBoundary fallback={ReactError31Fallback}>
+                      {children}
+                    </ErrorBoundary>
                   </ConditionalLayout>
                 </FontSizeProvider>
                 <Analytics />

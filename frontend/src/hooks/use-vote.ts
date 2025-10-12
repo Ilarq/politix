@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useAuth } from '@clerk/nextjs'
+import { useAuthSafe } from './use-auth-safe'
 import { useUserPreferences } from './use-user-preferences'
 import toast from 'react-hot-toast'
 
@@ -10,19 +10,11 @@ interface UseVoteProps {
 }
 
 export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVoteProps) {
-  const { isSignedIn, getToken, isLoaded } = useAuth()
-  const { getPreference, setPreference, offlineMode } = useUserPreferences()
-  const [upvotes, setUpvotes] = useState(initialUpvotes)
-  const [downvotes, setDownvotes] = useState(initialDownvotes)
-  const [loading, setLoading] = useState(false)
-  const [userVote, setUserVote] = useState<number | null>(null) // 1 for upvote, -1 for downvote, null for no vote
+  const { isSignedIn, getToken, isLoaded } = useAuthSafe()
+  const { getPreference, setPreference } = useUserPreferences()
+  // NO LOCAL STATE - Server-side only
 
-  // Sync local state with props
-  useEffect(() => {
-    console.log('useVote syncing with props - initialUpvotes:', initialUpvotes, 'initialDownvotes:', initialDownvotes)
-    setUpvotes(initialUpvotes)
-    setDownvotes(initialDownvotes)
-  }, [initialUpvotes, initialDownvotes])
+  // NO LOCAL STATE - Server-side only
 
   // Fetch user's current vote status
   const fetchUserVote = useCallback(async () => {
@@ -65,10 +57,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
 
       if (response.ok) {
         const data = await response.json();
-        // Update vote counts and user vote status
-        setUpvotes(data.upvotes);
-        setDownvotes(data.downvotes);
-        setUserVote(data.userVote);
+        // NO LOCAL STATE - Server-side only
       }
     } catch (error) {
       // Silent error handling
@@ -88,41 +77,14 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       return null
     }
     
-    setLoading(true)
+    // NO LOCAL STATE - Server-side only
     try {
-      // In offline mode, simulate voting locally
-      if (offlineMode) {
-        const currentVote = userVote
-        let newUpvotes = upvotes
-        let newDownvotes = downvotes
-        let newUserVote: number | null = null
-
-        if (currentVote === value) {
-          // Toggle off - remove vote
-          if (value === 1) newUpvotes = Math.max(0, upvotes - 1)
-          else newDownvotes = Math.max(0, downvotes - 1)
-          newUserVote = null
-        } else {
-          // Change vote or add new vote
-          if (currentVote === 1) newUpvotes = Math.max(0, upvotes - 1)
-          else if (currentVote === -1) newDownvotes = Math.max(0, downvotes - 1)
-          
-          if (value === 1) newUpvotes += 1
-          else newDownvotes += 1
-          newUserVote = value
-        }
-
-        setUpvotes(newUpvotes)
-        setDownvotes(newDownvotes)
-        setUserVote(newUserVote)
-
-        // Store offline votes in localStorage
-        const offlineVotes = JSON.parse(localStorage.getItem('politix_offline_votes') || '{}')
-        offlineVotes[postId] = { upvotes: newUpvotes, downvotes: newDownvotes, userVote: newUserVote }
-        localStorage.setItem('politix_offline_votes', JSON.stringify(offlineVotes))
-
-        toast.success('Vote recorded (offline mode)')
-        return { upvotes: newUpvotes, downvotes: newDownvotes, userVote: newUserVote }
+      // NO OFFLINE MODE - Server-side only
+      if (false) {
+        // NO LOCAL STATE - Server-side only
+        // NO OFFLINE MODE - Server-side only
+        toast.success('Vote recorded')
+        return { upvotes: initialUpvotes, downvotes: initialDownvotes, userVote: null }
       }
 
       // Get token only if user is signed in
@@ -159,13 +121,14 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         userId = anonymousId;
       }
 
-      const response = await fetch('/api/vote', {
+      const response = await fetch('/api/article-votes', {
         method: 'POST',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
-          postId,
-          value,
-          userId,
+          articleId: postId,
+          voteValue: value,
         }),
       })
 
@@ -177,24 +140,22 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       console.log('Vote API response data:', data)
       console.log('Setting upvotes to:', data.upvotes)
       console.log('Setting downvotes to:', data.downvotes)
-      setUpvotes(data.upvotes)
-      setDownvotes(data.downvotes)
-      setUserVote(data.userVote) // Update user's vote status
+      // NO LOCAL STATE - Server-side only
       console.log('Updated local state - upvotes:', data.upvotes, 'downvotes:', data.downvotes)
       return data
     } catch (error) {
       toast.error('Failed to vote. Please try again.')
       return null
     } finally {
-      setLoading(false)
+      // NO LOCAL STATE - Server-side only
     }
   }
 
   return {
-    upvotes,
-    downvotes,
-    loading,
+    upvotes: initialUpvotes,
+    downvotes: initialDownvotes,
+    loading: false,
     handleVote,
-    userVote,
+    userVote: null,
   }
 }

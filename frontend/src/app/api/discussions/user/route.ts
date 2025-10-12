@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { auth } from '@clerk/nextjs/server';
+import { auth, clerkClient } from '@clerk/nextjs/server';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function GET(request: NextRequest) {
+  console.log('=== GET DISCUSSIONS API DEBUG START ===');
+  console.log('GET API - Request method:', request.method);
+  console.log('GET API - Request URL:', request.url);
+  console.log('GET API - Request headers:', Object.fromEntries(request.headers.entries()));
   try {
     // Try to get user ID from Clerk, but don't fail if not available
     let userId = null;
@@ -18,44 +22,82 @@ export async function GET(request: NextRequest) {
       console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
-    // If no user ID, return empty discussions for now
-    if (!userId) {
-      console.log('Discussions API GET - No user ID, returning empty discussions');
-      return NextResponse.json({
-        success: true,
-        discussions: [],
-        message: 'No user authentication available'
-      });
-    }
+    // Continue without authentication - allow anonymous viewing of discussions
+    console.log('Discussions API GET - Continuing without authentication for public viewing');
 
     if (!supabase) {
+      console.log('GET API - Supabase not configured');
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
     console.log('Discussions API GET - Fetching discussions for userId:', userId);
 
-    // Fetch discussions from Supabase filtered by user_id
+    // First, let's see ALL discussions (visible to everyone)
+    const { data: allDiscussions, error: allError } = await supabase
+      .from('user_discussions')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    console.log('ALL discussions for user:', allDiscussions?.length || 0, allDiscussions?.map(d => ({ id: d.id, type: d.type, title: d.title, article_id: d.article_id })));
+
+    // Fetch ALL article discussions (must have article_id and not be user_question) - visible to everyone
     const { data: discussions, error } = await supabase
       .from('user_discussions')
       .select('*')
-      .eq('user_id', userId)
+      .not('article_id', 'is', null)
+      .neq('type', 'user_question')
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Error fetching user discussions:', error);
+      console.error('GET API - Error fetching user discussions:', error);
       return NextResponse.json({ error: 'Failed to fetch discussions' }, { status: 500 });
     }
 
     console.log('Discussions API GET - Found discussions:', discussions?.length || 0, discussions);
+    
+    // Debug: Log the types of discussions returned
+    if (discussions && discussions.length > 0) {
+      console.log('Discussion types found:', discussions.map(d => ({ id: d.id, type: d.type, title: d.title, article_id: d.article_id })));
+    } else {
+      console.log('No discussions found or empty array');
+    }
+
+    console.log('=== GET DISCUSSIONS API SUCCESS ===');
+    
+    // Fetch user information for each discussion to get correct author names
+    const discussionsWithUserInfo = await Promise.all(
+      (discussions || []).map(async (discussion) => {
+        try {
+          // Try to get user info from Clerk
+          const clerkUser = await clerkClient.users.getUser(discussion.user_id);
+          const authorName = clerkUser.username || 
+                           clerkUser.firstName || 
+                           clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                           'Anonymous';
+          
+          return {
+            ...discussion,
+            author: authorName
+          };
+        } catch (error) {
+          console.log(`Could not fetch user info for ${discussion.user_id}:`, error);
+          // Keep the original author field if we can't fetch user info
+          return discussion;
+        }
+      })
+    );
 
     return NextResponse.json({
       success: true,
-      discussions: discussions || []
+      discussions: discussionsWithUserInfo
     });
   } catch (error) {
+    console.error('=== GET DISCUSSIONS API EXCEPTION ===');
     console.error('Error fetching user discussions:', error);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace available');
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
+  console.log('=== GET DISCUSSIONS API DEBUG END ===');
 }
 
 export async function POST(request: NextRequest) {
@@ -124,7 +166,7 @@ export async function POST(request: NextRequest) {
       const { user } = await auth();
       if (user) {
         // Try to get the user's preferred name
-        authorName = user.firstName || user.username || user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
+        authorName = user.username || user.firstName || user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
       }
     } catch (authError) {
       console.log('Could not get user info for author name, using default');
@@ -167,53 +209,91 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  console.log('=== DELETE API DEBUG START ===');
+  console.log('DELETE API - Request method:', request.method);
+  console.log('DELETE API - Request URL:', request.url);
+  console.log('DELETE API - Request headers:', Object.fromEntries(request.headers.entries()));
   try {
-    // Try to get user ID from Clerk, but don't fail if not available
-    let userId = null;
-    try {
-      const authResult = await auth();
-      userId = authResult?.userId;
-    } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
-    }
+    // Get user ID from Clerk - DELETE requires authentication
+    const authResult = await auth();
+    const userId = authResult?.userId;
     
-    // If no user ID, use a temporary user ID for testing
+    console.log('DELETE API - Clerk auth result:', { userId, hasUserId: !!userId });
+    
     if (!userId) {
-      userId = 'temp-user-' + Date.now();
-      console.log('Using temporary user ID:', userId);
+      console.log('DELETE API - No authenticated user found');
+      return NextResponse.json({ 
+        error: 'Authentication required to delete discussion' 
+      }, { status: 401 });
     }
 
     const body = await request.json();
     const { discussionId } = body;
     
+    console.log('DELETE API - Request body:', { discussionId, userId });
+    console.log('DELETE API - Request headers:', Object.fromEntries(request.headers.entries()));
+    
     if (!discussionId) {
+      console.log('DELETE API - Missing discussionId');
       return NextResponse.json({ 
         error: 'Discussion ID is required' 
       }, { status: 400 });
     }
 
     if (!supabase) {
+      console.log('DELETE API - Supabase not configured');
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Delete the discussion from Supabase (filtered by user_id and discussion ID)
+    console.log('DELETE API - Checking if discussion exists...');
+    // First, check if the discussion exists
+    const { data: existingDiscussion, error: checkError } = await supabase
+      .from('user_discussions')
+      .select('id, user_id, title, type, article_id')
+      .eq('id', discussionId)
+      .eq('user_id', userId)
+      .single();
+
+    console.log('DELETE API - Existing discussion check:', { existingDiscussion, checkError });
+
+    if (checkError && checkError.code !== 'PGRST116') {
+      console.error('DELETE API - Error checking existing discussion:', checkError);
+      return NextResponse.json({ error: 'Failed to check discussion' }, { status: 500 });
+    }
+
+    if (!existingDiscussion) {
+      console.log('DELETE API - Discussion not found or not owned by user');
+      return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
+    }
+
+    console.log('DELETE API - Discussion found, proceeding with deletion:', existingDiscussion);
+
+    // PERMANENTLY DELETE the discussion from Supabase
     const { error } = await supabase
       .from('user_discussions')
       .delete()
       .eq('id', discussionId)
       .eq('user_id', userId);
 
+    console.log('DELETE API - Delete result:', { error });
+
     if (error) {
-      console.error('Error deleting user discussion:', error);
+      console.error('DELETE API - Error deleting user discussion:', error);
       return NextResponse.json({ error: 'Failed to delete discussion' }, { status: 500 });
     }
+
+    console.log('DELETE API - Successfully deleted discussion:', discussionId);
+    console.log('=== DELETE API SUCCESS ===');
 
     return NextResponse.json({ 
       success: true, 
       message: 'Discussion deleted successfully' 
     });
   } catch (error) {
+    console.error('=== DELETE API EXCEPTION ===');
     console.error('Error deleting user discussion:', error);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace available');
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
+  console.log('=== DELETE API DEBUG END ===');
 }

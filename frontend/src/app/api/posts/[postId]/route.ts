@@ -20,12 +20,33 @@ export async function GET(
 
     // First, try to fetch from Supabase database
     if (supabase) {
-      const { data: article, error: articleError } = await supabase
+      console.log(`Searching Supabase for article ID: ${postId}`);
+      
+      // Check if postId is a valid UUID format
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      const isValidUUID = uuidRegex.test(postId);
+      
+      console.log(`PostId UUID validation:`, { postId, isValidUUID });
+      
+      let article = null;
+      let articleError = null;
+      
+      // Try to query Supabase regardless of UUID format
+      const result = await supabase
         .from('articles')
         .select('*')
         .eq('id', postId)
         .not('title', 'like', '%_CACHE')
         .single();
+      
+      article = result.data;
+      articleError = result.error;
+      
+      if (articleError && !isValidUUID) {
+        console.log(`Supabase query failed for non-UUID ID: ${postId}, error:`, articleError);
+      }
+
+      console.log(`Supabase query result:`, { article, articleError });
 
       if (!articleError && article) {
         console.log(`Found article in Supabase: ${article.title}`);
@@ -113,6 +134,60 @@ export async function GET(
       }
     } catch (newsError) {
       console.error('Error fetching from news API:', newsError);
+    }
+
+    // If not found in news API, try search API as last resort
+    console.log(`Article not found in news API, trying search API for: ${postId}`);
+    
+    try {
+      const searchResponse = await fetch(`${request.nextUrl.origin}/api/search?q=${encodeURIComponent(postId)}`);
+      if (searchResponse.ok) {
+        const searchData = await searchResponse.json();
+        const article = searchData.results?.find((a: any) => a.id === postId);
+        
+        if (article) {
+          console.log(`Found article in search API: ${article.title}`);
+          
+          // Get vote counts from the vote storage
+          const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
+          let voteCounts = { upvotes: 0, downvotes: 0 };
+          if (voteResponse.ok) {
+            const voteData = await voteResponse.json();
+            voteCounts = { upvotes: voteData.upvotes || 0, downvotes: voteData.downvotes || 0 };
+          }
+          
+          // Transform article data to match frontend format
+          const transformedArticle = {
+            id: article.id,
+            title: article.title || 'No title',
+            description: article.description || article.content || 'No description available',
+            source: {
+              name: article.source?.name || article.source || 'Unknown Source'
+            },
+            url: article.url || '#',
+            publishedAt: article.publishedAt || new Date().toISOString(),
+            category: article.category || 'politics',
+            imageUrl: article.imageUrl || article.image_url || null,
+            upvotes: voteCounts.upvotes,
+            downvotes: voteCounts.downvotes,
+            totalVotes: voteCounts.upvotes + voteCounts.downvotes,
+            comments: article.comments || 0,
+            userVote: null,
+            lastUpdated: new Date().toISOString(),
+            votePercentage: voteCounts.upvotes + voteCounts.downvotes > 0 ? 
+              Math.round((voteCounts.upvotes / (voteCounts.upvotes + voteCounts.downvotes)) * 100) : 0,
+            // Additional fields for compatibility
+            content: article.content || article.description || article.title,
+            newsSource: article.source?.name || article.source || 'Unknown Source',
+            newsUrl: article.url || '#',
+            createdAt: article.publishedAt || new Date().toISOString()
+          };
+
+          return NextResponse.json(transformedArticle);
+        }
+      }
+    } catch (searchError) {
+      console.error('Error fetching from search API:', searchError);
     }
 
     // If not found anywhere, return 404

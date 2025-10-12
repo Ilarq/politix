@@ -72,4 +72,43 @@ export function formatTimeAgo(date: Date | string): string {
 
   const diffInYears = Math.floor(diffInDays / 365)
   return `${diffInYears}y ago`
+}
+
+// Safe render function to prevent React error #31
+export function safeRender(value: any): string {
+  if (value === null || value === undefined) {
+    return ''
+  }
+  
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+  
+  if (typeof value === 'object') {
+    // Handle Date objects
+    if (value instanceof Date) {
+      return value.toISOString()
+    }
+    
+    // Handle arrays
+    if (Array.isArray(value)) {
+      return value.map(safeRender).join(', ')
+    }
+    
+    // For other objects, try to extract meaningful data
+    if (value.name) return String(value.name)
+    if (value.title) return String(value.title)
+    if (value.id) return String(value.id)
+    if (value.username) return String(value.username)
+    if (value.email) return String(value.email)
+    
+    // Last resort: JSON stringify with error handling
+    try {
+      return JSON.stringify(value)
+    } catch {
+      return '[Object]'
+    }
+  }
+  
+  return String(value)
 } 

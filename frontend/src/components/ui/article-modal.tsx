@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { formatTimeAgo } from '@/lib/utils';
-import { useAuth, useUser } from '@clerk/nextjs';
+import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { useVote } from '@/hooks/use-vote';
 import toast from 'react-hot-toast';
@@ -265,8 +265,8 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
-  const { isSignedIn, getToken } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, getToken } = useAuthSafe();
+  const { user } = useUserSafe();
   const { getPreference } = useUserPreferences();
   const { upvotes, downvotes, loading: voting, handleVote } = useVote({ 
     postId: article.id, 
@@ -488,7 +488,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
             <div className="space-y-3">
               <h1 className="text-2xl font-bold leading-tight">{article.title}</h1>
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                <Badge variant="secondary">{typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}</Badge>
+                <Badge variant="secondary">{article.source}</Badge>
                 <div className="flex items-center gap-1">
                   <Clock className="w-4 h-4" />
                   {formatTimeAgo(article.publishedAt)}

@@ -1,9 +1,10 @@
 "use client";
-import { useAuth, useUser, UserButton } from '@clerk/nextjs';
+import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
+import { UserButton } from '@clerk/nextjs';
 
 export default function DebugAuth() {
-  const { isSignedIn, isLoaded } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, isLoaded } = useAuthSafe();
+  const { user } = useUserSafe();
 
   return (
     <div className="p-8 space-y-4">
@@ -17,16 +18,20 @@ export default function DebugAuth() {
 
       <div className="border p-4 rounded">
         <h2 className="text-lg font-semibold mb-2">UserButton Test:</h2>
-        <UserButton 
-          afterSignOutUrl="/"
-          appearance={{
-            elements: {
-              userButtonTrigger: "w-12 h-12",
-              userButtonAvatarBox: "w-12 h-12",
-              userButtonAvatar: "w-12 h-12"
-            }
-          }}
-        />
+        {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+          <UserButton 
+            afterSignOutUrl="/"
+            appearance={{
+              elements: {
+                userButtonTrigger: "w-12 h-12",
+                userButtonAvatarBox: "w-12 h-12",
+                userButtonAvatar: "w-12 h-12"
+              }
+            }}
+          />
+        ) : (
+          <p className="text-gray-600">Clerk UserButton not available (no Clerk keys configured)</p>
+        )}
       </div>
 
       {user && (

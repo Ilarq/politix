@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { useAuth } from '@clerk/nextjs';
+import { useAuthSafe } from '@/hooks/use-auth-safe';
 
 interface DebateState {
   debate: any | null;
@@ -39,7 +39,7 @@ export const useDebate = () => {
 };
 
 export const DebateProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isSignedIn, getToken } = useAuth();
+  const { isSignedIn, getToken } = useAuthSafe();
   const [socket, setSocket] = useState<any>(null);
   const [isConnected, setIsConnected] = useState(false);
   const [debateState, setDebateState] = useState<DebateState>({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuth } from '@clerk/nextjs';
+import { useAuthSafe } from '@/hooks/use-auth-safe';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ declare global {
 }
 
 export function SignupRedirect() {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded } = useAuthSafe();
   const router = useRouter();
   const [isClient, setIsClient] = useState(false);
 

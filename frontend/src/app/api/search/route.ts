@@ -169,6 +169,8 @@ export async function GET(request: NextRequest) {
             downvotes: article.downvotes,
             comments: article.comments
           });
+        
+        console.log(`Stored search result: ${article.id}`);
       } catch (error) {
         console.error(`Error storing search result ${article.id}:`, error);
       }

@@ -28,6 +28,18 @@ const nextConfig = {
     NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: '/',
     NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: '/',
   },
+  // Webpack configuration to handle module loading issues
+  webpack: (config, { isServer }) => {
+    // Fix for webpack module loading issues
+    config.resolve.fallback = {
+      ...config.resolve.fallback,
+      fs: false,
+      net: false,
+      tls: false,
+    };
+    
+    return config;
+  },
   // CSP headers are now configured in vercel.json
   // Temporarily disabled rewrites for initial deployment
   // async rewrites() {

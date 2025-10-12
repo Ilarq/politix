@@ -1,7 +1,6 @@
 'use client'
 
 import React, { Component, ReactNode } from 'react'
-import { useRouter } from 'next/navigation'
 
 interface Props {
   children: ReactNode
@@ -25,7 +24,9 @@ export class ClerkErrorBoundary extends Component<Props, State> {
       error.message.includes('ERR_CONNECTION_RESET') ||
       error.message.includes('ERR_NETWORK') ||
       error.message.includes('ERR_INTERNET_DISCONNECTED') ||
-      error.message.includes('ERR_CONNECTION_REFUSED')
+      error.message.includes('ERR_CONNECTION_REFUSED') ||
+      error.message.includes('React error #31') ||
+      error.message.includes('Objects are not valid as a React child')
 
     return {
       hasError: true,
@@ -55,15 +56,12 @@ export class ClerkErrorBoundary extends Component<Props, State> {
 }
 
 function ClerkErrorFallback({ errorType }: { errorType: 'network' | 'unknown' }) {
-  const router = useRouter()
-
   const handleRetry = () => {
     window.location.reload()
   }
 
   const handleContinueOffline = () => {
-    // Set a flag in localStorage to indicate offline mode
-    localStorage.setItem('politix_offline_mode', 'true')
+    // NO OFFLINE MODE - Server-side only
     window.location.reload()
   }
 

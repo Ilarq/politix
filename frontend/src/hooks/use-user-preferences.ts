@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@clerk/nextjs';
+import { useAuthSafe } from './use-auth-safe';
 
 interface UserPreferences {
   [key: string]: string;
 }
 
 export function useUserPreferences() {
-  const { isSignedIn, userId } = useAuth();
+  const { isSignedIn, userId } = useAuthSafe();
   const [preferences, setPreferences] = useState<UserPreferences>(() => {
     // Load preferences from localStorage on initialization
     if (typeof window !== 'undefined') {

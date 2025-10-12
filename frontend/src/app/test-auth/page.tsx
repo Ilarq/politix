@@ -1,9 +1,9 @@
 "use client";
-import { useAuth, useUser } from '@clerk/nextjs';
+import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 
 export default function TestAuth() {
-  const { isSignedIn, isLoaded } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, isLoaded } = useAuthSafe();
+  const { user } = useUserSafe();
 
   if (!isLoaded) {
     return <div>Loading...</div>;

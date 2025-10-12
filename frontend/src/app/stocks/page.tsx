@@ -29,15 +29,16 @@ interface StockNews {
 }
 
 export default function StocksPage() {
-  const [stocks, setStocks] = useState<Stock[]>([]);
-  const [filteredStocks, setFilteredStocks] = useState<Stock[]>([]);
-  const [stockNews, setStockNews] = useState<{[key: string]: StockNews[]}>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [expandedStocks, setExpandedStocks] = useState<Set<string>>(new Set());
-  const [loadingNews, setLoadingNews] = useState<Set<string>>(new Set());
-  const [sortBy, setSortBy] = useState<'price' | 'change' | 'alphabetical' | 'sector'>('price');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  // UI State for stocks and interactions
+  const [stocks, setStocks] = useState<Stock[]>([])
+  const [filteredStocks, setFilteredStocks] = useState<Stock[]>([])
+  const [stockNews, setStockNews] = useState<Record<string, StockNews[]>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [expandedStocks, setExpandedStocks] = useState<Set<string>>(new Set())
+  const [loadingNews, setLoadingNews] = useState<Set<string>>(new Set())
+  const [sortBy, setSortBy] = useState<'symbol' | 'name' | 'price' | 'change' | 'changePercent' | 'alphabetical' | 'sector'>('symbol')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
 
   // Fetch news for a specific stock
   const fetchStockNews = async (symbol: string, change?: number, changePercent?: number) => {

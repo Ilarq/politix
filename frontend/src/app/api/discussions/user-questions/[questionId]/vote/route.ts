@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
+import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -17,7 +18,7 @@ export async function POST(
 
     console.log('User question vote POST:', { questionId, value });
 
-    // Get user ID from Clerk authentication
+    // Get user ID from Clerk authentication or request body
     let userId = null;
     try {
       const authResult = await auth();
@@ -25,11 +26,16 @@ export async function POST(
       console.log('Got Clerk userId for question vote:', userId);
     } catch (authError) {
       console.log('Clerk auth not available for question vote');
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    
+    // If no authenticated user ID, get from request body (for anonymous users)
+    if (!userId) {
+      userId = getUserIdFromRequest(body);
+      console.log('Using user ID from request:', userId);
     }
 
     if (!userId) {
-      return NextResponse.json({ error: 'User authentication required' }, { status: 401 });
+      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
 
     if (!supabase) {
@@ -50,8 +56,8 @@ export async function POST(
 
     // Check for existing vote by this user for this question
     const { data: existingVote, error: existingVoteError } = await supabase
-      .from('votes')
-      .select('id, vote_type')
+      .from('article_votes')
+      .select('id, vote_value')
       .eq('article_id', questionId)
       .eq('user_id', userId)
       .single();
@@ -71,10 +77,10 @@ export async function POST(
 
     if (existingVote) {
       // User has voted before
-      if (existingVote.vote_type === value) {
+      if (existingVote.vote_value === value) {
         // Same vote, so remove it (toggle off)
         const { error: deleteError } = await supabase
-          .from('votes')
+          .from('article_votes')
           .delete()
           .eq('id', existingVote.id);
         
@@ -90,8 +96,8 @@ export async function POST(
       } else {
         // Different vote, so update it
         const { error: updateError } = await supabase
-          .from('votes')
-          .update({ vote_type: value, created_at: new Date().toISOString() })
+          .from('article_votes')
+          .update({ vote_value: value, updated_at: new Date().toISOString() })
           .eq('id', existingVote.id);
         
         if (updateError) {
@@ -106,11 +112,11 @@ export async function POST(
     } else {
       // No existing vote, insert new one
       const { error: insertError } = await supabase
-        .from('votes')
+        .from('article_votes')
         .insert({ 
           article_id: questionId, 
           user_id: userId, 
-          vote_type: value
+          vote_value: value
         });
       
       if (insertError) {
@@ -125,8 +131,8 @@ export async function POST(
 
     // Recalculate total votes for the question
     const { data: votes, error: fetchError } = await supabase
-      .from('votes')
-      .select('vote_type, user_id')
+      .from('article_votes')
+      .select('vote_value, user_id')
       .eq('article_id', questionId);
 
     if (fetchError) {
@@ -141,9 +147,23 @@ export async function POST(
     let userVote = newVoteType;
 
     votes?.forEach(vote => {
-      if (vote.vote_type === 1) upvotes++;
-      else if (vote.vote_type === -1) downvotes++;
+      if (vote.vote_value === 1) upvotes++;
+      else if (vote.vote_value === -1) downvotes++;
     });
+
+    // Update the user_discussions table with the new vote counts
+    const { error: updateCountsError } = await supabase
+      .from('user_discussions')
+      .update({
+        upvotes: upvotes,
+        downvotes: downvotes
+      })
+      .eq('id', questionId);
+
+    if (updateCountsError) {
+      console.error('Error updating vote counts in user_discussions:', updateCountsError);
+      // Don't fail the request, just log the error
+    }
 
     const response = {
       success: true,

@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
-import { UserButton, useAuth } from '@clerk/nextjs';
+import { UserButton } from '@clerk/nextjs';
+import { useAuthSafe } from '@/hooks/use-auth-safe';
 import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut } from 'lucide-react';
 import { FeedbackModal } from './feedback-modal';
 
@@ -29,7 +30,7 @@ export function Sidebar() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const pathname = usePathname();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn } = useAuthSafe();
 
   // Ensure we're on the client side before checking pathname
   useEffect(() => {
@@ -130,16 +131,22 @@ export function Sidebar() {
             )}
           >
             <div className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
-              <UserButton 
-                afterSignOutUrl="/" 
-                appearance={{ 
-                  elements: { 
-                    userButtonTrigger: "w-full h-full",
-                    userButtonAvatarBox: "w-full h-full",
-                    userButtonAvatar: "w-full h-full"
-                  } 
-                }} 
-              />
+              {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+                <UserButton 
+                  afterSignOutUrl="/" 
+                  appearance={{ 
+                    elements: { 
+                      userButtonTrigger: "w-full h-full",
+                      userButtonAvatarBox: "w-full h-full",
+                      userButtonAvatar: "w-full h-full"
+                    } 
+                  }} 
+                />
+              ) : (
+                <div className="w-full h-full bg-gray-200 rounded-full flex items-center justify-center">
+                  <LogIn className="w-5 h-5 text-gray-600" />
+                </div>
+              )}
             </div>
               {!collapsed && <span className="truncate">User</span>}
           </div>

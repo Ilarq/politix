@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       const { user } = await auth();
       if (user) {
         // Try to get the user's preferred name
-        authorName = user.firstName || user.username || user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
+        authorName = user.username || user.firstName || user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
       }
     } catch (authError) {
       console.log('Could not get user info for author name, using default');

@@ -1,5 +1,4 @@
 "use client";
-import { UserButton } from '@clerk/nextjs'
 import Link from 'next/link'
 import { NewsFeed } from '@/components/news/news-feed'
 import { SearchModal } from '@/components/ui/search'
@@ -7,7 +6,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { Article } from '@/types/article';
 import { useVote } from '@/hooks/use-vote';
-import { useAuth, useClerk } from '@clerk/nextjs';
+import { useAuthSafe, useClerkSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { SignupRedirect } from '@/components/auth/signup-redirect';
 import toast from 'react-hot-toast';
@@ -86,9 +85,9 @@ export default function Home() {
     }>;
     totalVoters: number;
   } | null>(null);
-  const { isSignedIn, isLoaded, getToken } = useAuth();
-  const { session } = useClerk();
-  const { preferences, setPreference, getPreference, sessionId } = useUserPreferences();
+  const { isSignedIn, isLoaded, getToken } = useAuthSafe();
+  const { session } = useClerkSafe();
+  const { preferences, setPreference, getPreference } = useUserPreferences();
 
   // Ref to track the timer interval
   const timerRef = useRef<NodeJS.Timeout | null>(null);

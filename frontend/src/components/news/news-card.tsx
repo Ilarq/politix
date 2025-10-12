@@ -1,8 +1,8 @@
 import { motion, AnimatePresence } from 'framer-motion'
-import { formatTimeAgo } from '@/lib/utils'
+import { formatTimeAgo, safeRender } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useVote } from '@/hooks/use-vote'
-import { useAuth, useUser, useClerk } from '@clerk/nextjs'
+import { useAuthSafe, useClerkSafe, useUserSafe } from '@/hooks/use-auth-safe'
 import { useUserPreferences } from '@/hooks/use-user-preferences'
 import toast from 'react-hot-toast'
 import { useState, useEffect } from 'react'
@@ -132,12 +132,12 @@ function NewsReplyComponent({
     <div className="bg-gray-50 rounded p-2 border-l-2 border-gray-300">
       <div className="flex items-center mb-1">
         <span className="font-semibold text-xs text-gray-600 mr-2">
-          {cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}
+          {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
         </span>
         {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
         {reply.parent && (
           <span className="text-xs text-gray-500 mr-2">
-            replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
+            replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
           </span>
         )}
         <span className="text-xs text-gray-500">
@@ -154,7 +154,7 @@ function NewsReplyComponent({
         )}
       </div>
       <div className="flex items-center gap-2">
-        <div className="text-sm text-gray-700 flex-1">{reply.content}</div>
+        <div className="text-sm text-gray-700 flex-1">{safeRender(reply.content)}</div>
         <div className="flex items-center gap-2">
           <CommentVoteButtons
             commentId={reply.id}
@@ -163,7 +163,7 @@ function NewsReplyComponent({
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
           />
           <button
-            onClick={() => handleReportComment(reply.id, cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous', reply.content)}
+            onClick={() => handleReportComment(reply.id, safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'), safeRender(reply.content))}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
@@ -316,9 +316,9 @@ export function NewsCard({
   const [reportForm, setReportForm] = useState<{ email: string; message: string }>({ email: '', message: '' })
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [newComment, setNewComment] = useState('')
-  const { isSignedIn, getToken } = useAuth()
-  const { user } = useUser()
-  const { session } = useClerk()
+  const { isSignedIn, getToken } = useAuthSafe()
+  const { user } = useUserSafe()
+  const { session } = useClerkSafe()
   const { preferences, setPreference, getPreference } = useUserPreferences()
   const { upvotes, downvotes, handleVote, loading } = useVote({
     initialUpvotes,
@@ -358,17 +358,15 @@ export function NewsCard({
       const data = await res.json()
       const comments = data.comments || data || []
       setComments(comments)
-      // Fetch vote counts for each comment
+      // Fetch vote counts for each comment using the unified comment-votes API
       const votesObj: Record<string, { upvotes: number; downvotes: number }> = {}
       await Promise.all(
         comments.map(async (comment: any) => {
-          // Get votes for the main comment
-          const resp = await fetch(`/api/comments/${comment.id}/votes`)
+          // Get votes for the main comment using unified API
+          const resp = await fetch(`/api/comment-votes?commentId=${comment.id}`)
           if (resp.ok) {
             const v = await resp.json()
-            // Extract the actual vote counts from the nested data object
-            const voteCounts = v.data || { upvotes: 0, downvotes: 0 }
-            votesObj[comment.id] = voteCounts
+            votesObj[comment.id] = { upvotes: v.upvotes || 0, downvotes: v.downvotes || 0 }
           } else {
             votesObj[comment.id] = { upvotes: 0, downvotes: 0 }
           }
@@ -377,12 +375,10 @@ export function NewsCard({
           if (comment.replies) {
             await Promise.all(
               comment.replies.map(async (reply: any) => {
-                const resp = await fetch(`/api/comments/${reply.id}/votes`)
+                const resp = await fetch(`/api/comment-votes?commentId=${reply.id}`)
                 if (resp.ok) {
                   const v = await resp.json()
-                  // Extract the actual vote counts from the nested data object (same as main comments)
-                  const voteCounts = v.data || { upvotes: 0, downvotes: 0 }
-                  votesObj[reply.id] = voteCounts
+                  votesObj[reply.id] = { upvotes: v.upvotes || 0, downvotes: v.downvotes || 0 }
                 } else {
                   votesObj[reply.id] = { upvotes: 0, downvotes: 0 }
                 }
@@ -907,7 +903,7 @@ export function NewsCard({
         <div className="mb-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
           <div className="flex items-center mb-1">
             <span className="font-semibold text-xs text-gray-700 mr-2">
-              {topComment.author || topComment.user?.username || 'Anonymous'}
+              {safeRender(topComment.author || topComment.user?.username || 'Anonymous')}
             </span>
             {(() => {
               let aff = topComment.user?.politicalAffiliation;
@@ -932,11 +928,11 @@ export function NewsCard({
             <span className="ml-3 px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-semibold uppercase tracking-wide">Top Comment</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="text-sm text-gray-800 flex-1">{topComment.content}</div>
+            <div className="text-sm text-gray-800 flex-1">{safeRender(topComment.content)}</div>
             <div className="flex items-center gap-2">
               <CommentVoteButtons commentId={topComment.id} initialUpvotes={commentVotes[topComment.id]?.upvotes || 0} initialDownvotes={commentVotes[topComment.id]?.downvotes || 0} onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [topComment.id]: newCounts }))} />
               <button
-                onClick={() => handleReportComment(topComment.id, topComment.author || topComment.user?.username || 'Anonymous', topComment.content)}
+                onClick={() => handleReportComment(topComment.id, safeRender(topComment.author || topComment.user?.username || 'Anonymous'), safeRender(topComment.content))}
                 className="p-1 hover:bg-red-50 rounded transition-colors group"
                 aria-label="Report comment"
               >
@@ -1270,7 +1266,7 @@ export function NewsCard({
 
 function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
   const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes)
-  const { isSignedIn } = useAuth()
+  const { isSignedIn } = useAuthSafe()
   const [showSignInPrompt, setShowSignInPrompt] = useState(false)
   const [flash, setFlash] = useState('')
   

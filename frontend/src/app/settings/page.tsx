@@ -1,5 +1,5 @@
 "use client";
-import { useAuth, useUser } from '@clerk/nextjs';
+import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -34,8 +34,8 @@ const PARTIES = [
 ];
 
 export default function SettingsPage() {
-  const { isSignedIn, getToken } = useAuth();
-  const { user } = useUser();
+  const { isSignedIn, getToken } = useAuthSafe();
+  const { user } = useUserSafe();
   const router = useRouter();
   const { preferences, setPreference, getPreference, loading: preferencesLoading } = useUserPreferences();
   const [politicalAffiliation, setPoliticalAffiliation] = useState<string>('');

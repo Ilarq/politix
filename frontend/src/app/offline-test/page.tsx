@@ -6,7 +6,7 @@ import { useVote } from '@/hooks/use-vote'
 import { useCommentVote } from '@/hooks/use-comment-vote'
 
 export default function OfflineTestPage() {
-  const { offlineMode, setPreference, getPreference } = useUserPreferences()
+  const { setPreference, getPreference } = useUserPreferences()
   const [testArticleId] = useState('test-article-offline')
   const [testCommentId] = useState('test-comment-offline')
   
@@ -23,20 +23,13 @@ export default function OfflineTestPage() {
   )
 
   const handleToggleOfflineMode = () => {
-    if (offlineMode) {
-      localStorage.removeItem('politix_offline_mode')
-      window.location.reload()
-    } else {
-      localStorage.setItem('politix_offline_mode', 'true')
-      window.location.reload()
-    }
+    // NO OFFLINE MODE - Server-side only
+    alert('Offline mode has been removed. All data is now stored server-side.')
   }
 
   const handleClearOfflineData = () => {
-    localStorage.removeItem('politix_offline_preferences')
-    localStorage.removeItem('politix_offline_votes')
-    localStorage.removeItem('politix_offline_comment_votes')
-    alert('Offline data cleared!')
+    // NO OFFLINE MODE - Server-side only
+    alert('All data is now stored server-side. No local data to clear.')
   }
 
   return (
@@ -47,7 +40,7 @@ export default function OfflineTestPage() {
         <div className="mb-6 p-4 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
           <h2 className="text-lg font-semibold mb-2">Current Status</h2>
           <p className="text-sm">
-            <strong>Offline Mode:</strong> {offlineMode ? '✅ Enabled' : '❌ Disabled'}
+            <strong>Offline Mode:</strong> ❌ Disabled (Removed)
           </p>
           <p className="text-sm">
             <strong>Anonymous ID:</strong> {getPreference('anonymousId', 'Not set')}
@@ -113,14 +106,10 @@ export default function OfflineTestPage() {
           <h3 className="text-lg font-semibold mb-3">Controls</h3>
           <div className="flex flex-wrap gap-3">
             <button
-              onClick={handleToggleOfflineMode}
-              className={`px-4 py-2 rounded font-medium ${
-                offlineMode 
-                  ? 'bg-green-500 text-white hover:bg-green-600' 
-                  : 'bg-yellow-500 text-white hover:bg-yellow-600'
-              }`}
+              disabled
+              className="px-4 py-2 rounded font-medium bg-gray-400 text-white cursor-not-allowed"
             >
-              {offlineMode ? 'Disable Offline Mode' : 'Enable Offline Mode'}
+              Offline Mode Disabled
             </button>
             
             <button
@@ -145,7 +134,7 @@ export default function OfflineTestPage() {
           <ol className="list-decimal list-inside space-y-1 text-sm">
             <li>Enable offline mode to simulate network restrictions</li>
             <li>Try voting on articles and comments - votes should work locally</li>
-            <li>Set test preferences - they should be saved to localStorage</li>
+            <li>Set test preferences - they should be saved to server</li>
             <li>Disable offline mode to return to normal operation</li>
             <li>Clear offline data to reset all local storage</li>
           </ol>

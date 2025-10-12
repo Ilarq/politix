@@ -145,6 +145,20 @@ export async function POST(
       else if (vote.vote_type === -1) downvotes++;
     });
 
+    // Update the comments table with the new vote counts (answers are stored as comments)
+    const { error: updateCountsError } = await supabase
+      .from('comments')
+      .update({
+        upvotes: upvotes,
+        downvotes: downvotes
+      })
+      .eq('id', answerId);
+
+    if (updateCountsError) {
+      console.error('Error updating vote counts in comments:', updateCountsError);
+      // Don't fail the request, just log the error
+    }
+
     const response = {
       success: true,
       message,

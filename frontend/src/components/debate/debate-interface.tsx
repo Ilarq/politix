@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useAuth, useClerk } from '@clerk/nextjs';
+import { useAuthSafe, useClerkSafe } from '@/hooks/use-auth-safe';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -96,8 +96,8 @@ interface DebateInterfaceProps {
 }
 
 export function DebateInterface({ debateId, userSide: propUserSide, skipSideSelection = false }: DebateInterfaceProps) {
-  const { isSignedIn, getToken, userId } = useAuth();
-  const { user } = useClerk();
+  const { isSignedIn, getToken, userId } = useAuthSafe();
+  const { user } = useClerkSafe();
   const [debateState, setDebateState] = useState<DebateState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

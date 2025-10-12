@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useAuth } from '@clerk/nextjs';
+import { useAuthSafe } from '@/hooks/use-auth-safe';
 import { useRouter } from 'next/navigation';
 import { X, LogIn, MessageSquare, ThumbsUp } from 'lucide-react';
 
@@ -12,7 +12,7 @@ interface SignInPromptProps {
 }
 
 export function SignInPrompt({ action, isOpen, onClose }: SignInPromptProps) {
-  const { isSignedIn, isLoaded } = useAuth();
+  const { isSignedIn, isLoaded } = useAuthSafe();
   const router = useRouter();
 
   // Close the prompt when user successfully signs in

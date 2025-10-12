@@ -8,7 +8,7 @@ interface OfflineAuthProps {
 }
 
 export function OfflineAuth({ children }: OfflineAuthProps) {
-  const { sessionId, offlineMode } = useUserPreferences()
+  const { getPreference } = useUserPreferences()
   const [isClient, setIsClient] = useState(false)
 
   useEffect(() => {
@@ -23,14 +23,7 @@ export function OfflineAuth({ children }: OfflineAuthProps) {
     )
   }
 
-  // In offline mode, we provide a mock user context
-  if (offlineMode) {
-    return (
-      <OfflineUserProvider sessionId={sessionId}>
-        {children}
-      </OfflineUserProvider>
-    )
-  }
+  // NO OFFLINE MODE - Server-side only
 
   return <>{children}</>
 }
