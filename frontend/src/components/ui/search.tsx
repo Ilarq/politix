@@ -181,7 +181,7 @@ export function SearchModal({ onClose }: SearchProps) {
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <Badge variant="secondary" className="text-xs">
-                      {typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}
+                      {article.source}
                     </Badge>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Clock className="w-3 h-3" />

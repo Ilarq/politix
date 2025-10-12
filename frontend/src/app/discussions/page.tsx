@@ -1624,7 +1624,7 @@ export default function DiscussionsPage() {
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">{article.title}</h2>
                 <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
-                    {typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}
+                    {article.source}
                   </span>
                   <span>{formatTimeAgo(article.publishedAt ? new Date(article.publishedAt) : new Date())}</span>
                 </div>
