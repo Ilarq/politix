@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, usePathname } from 'next/navigation';
 import { useAuth, useUser } from '@clerk/nextjs';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { formatTimeAgo } from '@/lib/utils';
@@ -286,13 +286,14 @@ export default function DiscussionsPage() {
   const articleId = searchParams.get('id');
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
-  const { getPreference } = useUserPreferences();
+  const { getPreference, setPreference } = useUserPreferences();
   
   // UI State for discussions and interactions
   const [post, setPost] = useState<any>(null)
   const [article, setArticle] = useState<any>(null)
   const [reportData, setReportData] = useState<{
     commentId?: string;
+    questionId?: string;
     username?: string;
     content?: string;
     type?: 'comment' | 'vote' | 'interact';
@@ -349,7 +350,14 @@ export default function DiscussionsPage() {
     title: '',
     message: ''
   });
-  const [activeTab, setActiveTab] = useState<'articles' | 'users'>('articles');
+  // Initialize activeTab from localStorage or default to 'articles'
+  const [activeTab, setActiveTab] = useState<'articles' | 'users'>(() => {
+    if (typeof window !== 'undefined') {
+      const savedTab = localStorage.getItem('discussions-active-tab');
+      return (savedTab === 'articles' || savedTab === 'users') ? savedTab : 'articles';
+    }
+    return 'articles';
+  });
   const [commentInput, setCommentInput] = useState('');
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyContent, setReplyContent] = useState('');
@@ -378,6 +386,48 @@ export default function DiscussionsPage() {
   // NO LOCAL STATE - Server-side only
 
 
+  // Save activeTab to localStorage whenever it changes
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('discussions-active-tab', activeTab);
+    }
+  }, [activeTab]);
+
+  // Reset tab to 'articles' when user navigates away (not on refresh)
+  const pathname = usePathname();
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      // This is a refresh, keep the current tab
+      return;
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        // User is navigating away, reset to articles tab
+        setActiveTab('articles');
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('discussions-active-tab', 'articles');
+        }
+      }
+    };
+
+    // Reset tab when pathname changes (user navigated to different page)
+    if (pathname !== '/discussions') {
+      setActiveTab('articles');
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('discussions-active-tab', 'articles');
+      }
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [pathname]);
+
   useEffect(() => {
     console.log('Discussions page useEffect triggered:', { postId, articleId, articleTitle });
     if (postId) {
@@ -391,6 +441,20 @@ export default function DiscussionsPage() {
     // Always fetch article discussions
     fetchArticleDiscussions();
   }, [postId, articleId]);
+
+  // Listen for report question events from UserQuestionCard
+  useEffect(() => {
+    const handleReportQuestionEvent = (event: CustomEvent) => {
+      const { questionId, author, title, content } = event.detail;
+      handleReportQuestion(questionId, author, title, content);
+    };
+
+    window.addEventListener('reportQuestion', handleReportQuestionEvent as EventListener);
+    
+    return () => {
+      window.removeEventListener('reportQuestion', handleReportQuestionEvent as EventListener);
+    };
+  }, []);
 
   // Add discussion to user's list when they join
   const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
@@ -413,7 +477,8 @@ export default function DiscussionsPage() {
       console.log('addDiscussionToUserList: Clerk still loading or user not signed in, waiting...', {
         clerkLoaded,
         isSignedIn,
-        user: user ? { id: user.id, username: user.username } : null
+        userId: user?.id || null,
+        username: user?.username || null
       });
       return;
     }
@@ -1125,6 +1190,15 @@ export default function DiscussionsPage() {
     setShowReportModal(true);
   };
 
+  const handleReportQuestion = (questionId: string, author: string, title: string, content: string) => {
+    setReportData({ 
+      questionId, 
+      username: author, 
+      content: `Question: "${title}"\n\nContent: "${content}"` 
+    });
+    setShowReportModal(true);
+  };
+
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportData || !reportForm.email || !reportForm.message) return;
@@ -1138,7 +1212,9 @@ export default function DiscussionsPage() {
         },
         body: JSON.stringify({
           email: reportForm.email,
-          message: `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
+          message: reportData.questionId 
+            ? `Report for question by ${reportData.username}:\n\nQuestion ID: ${reportData.questionId}\nQuestion Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
+            : `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
         }),
       });
 
@@ -1405,7 +1481,9 @@ export default function DiscussionsPage() {
                           </div>
                         </div>
                         <p className="text-sm text-gray-600 line-clamp-2">
-                          {discussion.topComment.content}
+                          {typeof discussion.topComment.content === 'string' 
+                            ? discussion.topComment.content 
+                            : JSON.stringify(discussion.topComment.content)}
                         </p>
                       </div>
                     )}
@@ -1546,7 +1624,7 @@ export default function DiscussionsPage() {
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">{article.title}</h2>
                 <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
-                    {article.source}
+                    {typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}
                   </span>
                   <span>{formatTimeAgo(article.publishedAt ? new Date(article.publishedAt) : new Date())}</span>
                 </div>
@@ -2215,6 +2293,14 @@ function UserQuestionCard({
   const { isSignedIn, getToken } = useAuth();
   const { user } = useUser();
 
+  const handleReportQuestion = (questionId: string, author: string, title: string, content: string) => {
+    // Create a custom event to trigger the report modal from the parent component
+    const reportEvent = new CustomEvent('reportQuestion', {
+      detail: { questionId, author, title, content }
+    });
+    window.dispatchEvent(reportEvent);
+  };
+
   // Sort answers based on filter
   const sortedAnswers = Array.isArray(answers) ? [...answers].sort((a, b) => {
     if (answerFilter === 'popular') {
@@ -2293,20 +2379,44 @@ function UserQuestionCard({
   };
 
   const handleVoteQuestion = async (questionId: string, value: number) => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true);
-      return;
-    }
-
     try {
-      const token = await getToken();
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else {
+        // For anonymous users, generate a consistent ID
+        let anonymousId = '';
+        if (typeof window !== 'undefined') {
+          anonymousId = localStorage.getItem('anonymousId') || '';
+        }
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          // Store in localStorage for persistence
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('anonymousId', anonymousId);
+          }
+        }
+        userId = anonymousId;
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add authorization header only if user is signed in
+      if (isSignedIn) {
+        const token = await getToken();
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+      }
+
       const response = await fetch(`/api/discussions/user-questions/${questionId}/vote`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ value }),
+        headers,
+        body: JSON.stringify({ value, userId }),
       });
 
       if (response.ok) {
@@ -2323,20 +2433,44 @@ function UserQuestionCard({
   };
 
   const handleVoteAnswer = async (answerId: string, value: number) => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true);
-      return;
-    }
-
     try {
-      const token = await getToken();
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn) {
+        // For signed-in users, let the API route handle getting the Clerk userId
+        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      } else {
+        // For anonymous users, generate a consistent ID
+        let anonymousId = '';
+        if (typeof window !== 'undefined') {
+          anonymousId = localStorage.getItem('anonymousId') || '';
+        }
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          // Store in localStorage for persistence
+          if (typeof window !== 'undefined') {
+            localStorage.setItem('anonymousId', anonymousId);
+          }
+        }
+        userId = anonymousId;
+      }
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add authorization header only if user is signed in
+      if (isSignedIn) {
+        const token = await getToken();
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+      }
+
       const response = await fetch(`/api/discussions/user-answers/${answerId}/vote`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ value }),
+        headers,
+        body: JSON.stringify({ value, userId }),
       });
 
       if (response.ok) {
@@ -2429,16 +2563,26 @@ function UserQuestionCard({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {isSignedIn && question.userId === user?.id && (
-            <>
-              <button
-                onClick={() => onDeleteQuestion(question.id)}
-                className="p-1 hover:bg-gray-100 rounded transition-colors group"
-                aria-label="Delete question"
-              >
-                <Trash2 size={16} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-              </button>
-            </>
+          {/* Report button - visible to all signed-in users */}
+          {isSignedIn && (
+            <button
+              onClick={() => handleReportQuestion(question.id, question.author, question.title, question.content)}
+              className="p-1 hover:bg-gray-100 rounded transition-colors group"
+              aria-label="Report question"
+            >
+              <Flag size={16} className="text-gray-400 group-hover:text-orange-600 transition-colors" />
+            </button>
+          )}
+          
+          {/* Delete button - only visible to question owner */}
+          {isSignedIn && question.user_id === user?.id && (
+            <button
+              onClick={() => onDeleteQuestion(question.id)}
+              className="p-1 hover:bg-gray-100 rounded transition-colors group"
+              aria-label="Delete question"
+            >
+              <Trash2 size={16} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+            </button>
           )}
         </div>
       </div>
@@ -2553,18 +2697,7 @@ function UserQuestionCard({
                         <span>{answer.downvotes || 0}</span>
                       </button>
                     </div>
-                    {isSignedIn && answer.userId === user?.id && (
-                      <button
-                        onClick={() => {
-                          onDeleteAnswer(answer.id);
-                          setAnswerCount((prev: number) => Math.max(0, prev - 1));
-                        }}
-                        className="p-1 hover:bg-gray-100 rounded transition-colors group"
-                        aria-label="Delete reply"
-                      >
-                        <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                      </button>
-                    )}
+                    {/* Delete button removed - answers don't have user_id field for ownership verification */}
                   </div>
                 </div>
                 <p className="text-gray-700 text-sm">{answer.content}</p>

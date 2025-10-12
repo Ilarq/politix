@@ -488,7 +488,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
             <div className="space-y-3">
               <h1 className="text-2xl font-bold leading-tight">{article.title}</h1>
               <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                <Badge variant="secondary">{article.source}</Badge>
+                <Badge variant="secondary">{typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}</Badge>
                 <div className="flex items-center gap-1">
                   <Clock className="w-4 h-4" />
                   {formatTimeAgo(article.publishedAt)}

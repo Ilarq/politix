@@ -26,6 +26,7 @@ interface SearchProps {
 }
 
 export function SearchModal({ onClose }: SearchProps) {
+  // UI State for search functionality
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -180,7 +181,7 @@ export function SearchModal({ onClose }: SearchProps) {
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <Badge variant="secondary" className="text-xs">
-                      {article.source}
+                      {typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}
                     </Badge>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Clock className="w-3 h-3" />
