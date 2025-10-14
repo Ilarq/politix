@@ -13,15 +13,8 @@ export function ClerkWrapper({ children }: ClerkWrapperProps) {
   const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const domain = process.env.NEXT_PUBLIC_CLERK_DOMAIN;
   
-  console.log('ClerkWrapper - Environment check:', {
-    publishableKey,
-    domain,
-    isDisabled: publishableKey === 'disabled',
-    isEmpty: !publishableKey
-  });
-  
-  // If no Clerk keys are available or disabled, render children without authentication
-  if (!publishableKey || publishableKey === 'disabled') {
+  // If no Clerk keys are available, render children without authentication
+  if (!publishableKey) {
     console.warn('Clerk keys not configured for development. Running without authentication.');
     return <>{children}</>;
   }

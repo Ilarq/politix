@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS user_discussion_replies (
     user_id TEXT NOT NULL,
     content TEXT NOT NULL,
     author TEXT NOT NULL,
+    political_affiliation TEXT DEFAULT 'Not Affiliated',
     parent_reply_id UUID REFERENCES user_discussion_replies(id) ON DELETE CASCADE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     upvotes INTEGER DEFAULT 0,

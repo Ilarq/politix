@@ -581,14 +581,12 @@ export default function DiscussionsPage() {
     
     let filtered = articleDiscussions;
     
-    // Filter by articleId if provided, but always include user discussions
+    // Filter by articleId if provided
     if (articleId) {
       filtered = articleDiscussions.filter(discussion => 
-        discussion.articleId === articleId || 
-        discussion.article_id === articleId ||
-        discussion.type === 'user' // Always include user discussions
+        discussion.articleId === articleId || discussion.article_id === articleId
       );
-      console.log('Filtered by articleId (including user discussions):', filtered.length, 'discussions');
+      console.log('Filtered by articleId:', filtered.length, 'discussions');
     }
     
     // Sort based on filter setting
@@ -611,12 +609,6 @@ export default function DiscussionsPage() {
 
   // Filter and sort comments based on filter settings
   useEffect(() => {
-    // Don't filter if we're loading user discussion replies
-    if (loading) {
-      console.log('Skipping comment filtering - loading in progress');
-      return;
-    }
-    
     console.log('Filtering comments - comments:', comments.length, 'commentFilter:', commentFilter);
     console.log('Comments array:', comments.map(c => ({ id: c.id, content: c.content.substring(0, 50) + '...' })));
     
@@ -807,26 +799,19 @@ export default function DiscussionsPage() {
   const fetchArticleDiscussions = async () => {
     console.log('=== FETCH ARTICLE DISCUSSIONS DEBUG START ===');
     
-    // Prevent multiple simultaneous calls
-    if (loading) {
-      console.log('Already loading discussions, skipping...');
-      return;
-    }
-    
     try {
+      setLoading(true);
       const token = await getToken();
       console.log('Token obtained for fetch:', !!token);
       
-      if (!token) {
-        console.log('No token available, returning early');
-        return;
+      console.log('Making GET request to /api/discussions/user');
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
       }
       
-      console.log('Making GET request to /api/discussions/user');
       const res = await fetch(`/api/discussions/user`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
       });
       
       console.log('GET response status:', res.status);
@@ -898,6 +883,8 @@ export default function DiscussionsPage() {
       console.error('=== FETCH ARTICLE DISCUSSIONS EXCEPTION ===');
       console.error('Failed to fetch article discussions:', err);
       console.error('Error stack:', err.stack);
+    } finally {
+      setLoading(false);
     }
     console.log('=== FETCH ARTICLE DISCUSSIONS DEBUG END ===');
   };
@@ -1035,13 +1022,12 @@ export default function DiscussionsPage() {
   };
 
   const loadUserDiscussionReplies = async (discussionId: string) => {
+    console.log('=== LOAD USER DISCUSSION REPLIES START ===');
     console.log('Loading user discussion replies for ID:', discussionId);
     setLoading(true);
     setError('');
-    // Clear existing comments to ensure fresh data
-    setComments([]);
-    setCommentVotes({});
     try {
+      console.log('Making API call to:', `/api/discussions/user-replies?discussionId=${discussionId}`);
       const response = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}`);
       console.log('Reply API response status:', response.status);
       
@@ -1072,8 +1058,9 @@ export default function DiscussionsPage() {
           console.log('Formatted replies:', formattedReplies);
           console.log('Setting comments with', formattedReplies.length, 'replies');
           setComments(formattedReplies);
+          console.log('=== COMMENTS SET SUCCESSFULLY ===');
         } else {
-          console.log('No replies found');
+          console.log('No replies found in response');
           setComments([]);
         }
       } else {
@@ -1088,18 +1075,29 @@ export default function DiscussionsPage() {
       setComments([]);
     } finally {
       setLoading(false);
+      console.log('=== LOAD USER DISCUSSION REPLIES END ===');
     }
   };
 
   const handleSelectDiscussion = (discussion: any) => {
+    console.log('=== SELECT DISCUSSION START ===');
     console.log('Selecting discussion:', discussion);
+    console.log('Discussion type:', discussion.type);
+    console.log('Discussion ID:', discussion.id);
     setSelectedDiscussion(discussion);
+    
+    // Clear any existing comments first
+    console.log('Clearing existing comments and votes');
+    setComments([]);
+    setCommentVotes({});
     
     // If it's a user discussion, load its replies
     if (discussion.type === 'user') {
+      console.log('=== USER DISCUSSION DETECTED ===');
       console.log('Loading user discussion replies for:', discussion.id);
       loadUserDiscussionReplies(discussion.id);
     } else {
+      console.log('=== REGULAR DISCUSSION DETECTED ===');
       console.log('Loading regular discussion comments for article:', discussion.article_id);
       // For regular discussions, load comments based on the discussion's article_id
       if (discussion.article_id) {
@@ -1110,12 +1108,9 @@ export default function DiscussionsPage() {
         
         // Load comments for this article
         fetchCommentsForArticle(uuidArticleId);
-      } else {
-        // Clear comments if no article_id
-        setComments([]);
-        setCommentVotes({});
       }
     }
+    console.log('=== SELECT DISCUSSION END ===');
   };
 
   const fetchCommentsForArticle = async (articleId: string) => {
@@ -1164,12 +1159,6 @@ export default function DiscussionsPage() {
 
   const handleCommentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    console.log('Debug comment submit:', {
-      selectedDiscussion: selectedDiscussion,
-      discussionType: selectedDiscussion?.type,
-      commentInput: commentInput
-    });
     
     // If a discussion is selected, we're adding a reply to that discussion
     if (selectedDiscussion) {
@@ -1220,7 +1209,8 @@ export default function DiscussionsPage() {
             content: replyToSubmit,
             discussionId: selectedDiscussion.id,
             parentReplyId: null, // This is a top-level reply to the discussion
-            author: username
+            author: username,
+            politicalAffiliation: politicalAffiliation
           }),
         });
         
@@ -1233,8 +1223,10 @@ export default function DiscussionsPage() {
             ));
           }
           
-          // Don't refresh replies here - the optimistic update is sufficient
-          // The count will be updated when the user refreshes or navigates away and back
+          // Refresh replies to update the count
+          if (selectedDiscussion) {
+            await loadUserDiscussionReplies(selectedDiscussion.id);
+          }
           
           toast.success('Reply posted!');
         } else {
@@ -1377,14 +1369,6 @@ export default function DiscussionsPage() {
       // Determine if this is a user discussion or regular comment reply
       const isUserDiscussion = selectedDiscussion && selectedDiscussion.type === 'user';
       
-      console.log('Debug reply submission:', {
-        selectedDiscussion: selectedDiscussion,
-        discussionType: selectedDiscussion?.type,
-        isUserDiscussion: isUserDiscussion,
-        replyingTo: replyingTo,
-        content: replyContent
-      });
-      
       let response;
       if (isUserDiscussion) {
         
@@ -1398,7 +1382,8 @@ export default function DiscussionsPage() {
             content: replyContent,
             discussionId: selectedDiscussion.id,
             parentReplyId: replyingTo,
-            author: username
+            author: username,
+            politicalAffiliation: politicalAffiliation
           }),
         });
       } else {
@@ -1452,8 +1437,10 @@ export default function DiscussionsPage() {
           });
         }
         
-        // Don't refresh replies here - the optimistic update is sufficient
-        // The count will be updated when the user refreshes or navigates away and back
+        // For user discussions, refresh the replies to ensure we have the latest data and count
+        if (isUserDiscussion && selectedDiscussion) {
+          await loadUserDiscussionReplies(selectedDiscussion.id);
+        }
         
         setReplyContent('');
         setReplyingTo(null);
@@ -1765,10 +1752,14 @@ export default function DiscussionsPage() {
                     <p className="text-sm text-gray-500 mb-2">
                       {formatTimeAgo(discussion.createdAt ? new Date(discussion.createdAt) : new Date())} • {discussion.commentCount} comments
                     </p>
-                    <p className="text-gray-700 mb-3">{discussion.description}</p>
+                    {discussion.type === 'user' ? (
+                      <p className="text-gray-500 mb-3 text-sm">Click "View Discussion" to read the full post and replies</p>
+                    ) : (
+                      <p className="text-gray-700 mb-3">{discussion.description}</p>
+                    )}
                     
-                    {/* Top Comment Preview */}
-                    {discussion.topComment && (
+                    {/* Top Comment Preview - Only show for article discussions */}
+                    {discussion.type !== 'user' && discussion.topComment && (
                       <div className="bg-gray-50 rounded-lg p-3 mb-3 border-l-4 border-blue-500">
                         <div className="flex items-center mb-1">
                           <span className="font-medium text-sm text-gray-700 mr-2">
@@ -1791,7 +1782,15 @@ export default function DiscussionsPage() {
                     
                     <div className="flex justify-between items-center">
                       <button
-                        onClick={() => handleSelectDiscussion(discussion)}
+                        onClick={() => {
+                          if (discussion.type === 'user') {
+                            // Navigate to dedicated user discussion page
+                            window.location.href = `/discussions/${discussion.id}`;
+                          } else {
+                            // Use existing inline view for article discussions
+                            handleSelectDiscussion(discussion);
+                          }
+                        }}
                         className="text-blue-600 hover:text-blue-800 text-sm font-medium"
                       >
                         View Discussion →
@@ -1817,7 +1816,6 @@ export default function DiscussionsPage() {
               onDeleteQuestion={handleDeleteUserQuestion}
               onDeleteAnswer={handleDeleteUserAnswer}
               getPreference={getPreference}
-              onSelectDiscussion={handleSelectDiscussion}
             />
           )}
         </div>
@@ -2350,13 +2348,11 @@ export default function DiscussionsPage() {
 function UserDiscussionsTab({
   onDeleteQuestion, 
   onDeleteAnswer,
-  getPreference,
-  onSelectDiscussion
+  getPreference
 }: { 
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
-  onSelectDiscussion: (discussion: any) => void;
 }) {
   const [userQuestions, setUserQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2572,7 +2568,6 @@ function UserDiscussionsTab({
               onDeleteQuestion={onDeleteQuestion}
               onDeleteAnswer={onDeleteAnswer}
               getPreference={getPreference}
-              onSelectDiscussion={onSelectDiscussion}
             />
           ))
         ) : userQuestions.length > 0 ? (
@@ -2602,14 +2597,12 @@ function UserQuestionCard({
   question, 
   onDeleteQuestion, 
   onDeleteAnswer,
-  getPreference,
-  onSelectDiscussion
+  getPreference
 }: { 
   question: any;
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
-  onSelectDiscussion: (discussion: any) => void;
 }) {
   const [answers, setAnswers] = useState<any[]>([]);
   const [showAnswers, setShowAnswers] = useState(false);
@@ -2912,7 +2905,7 @@ function UserQuestionCard({
 
 
   return (
-    <div className="bg-white rounded-lg p-6 border border-gray-200 cursor-pointer hover:bg-gray-50 transition-colors" onClick={() => onSelectDiscussion({...question, type: 'user'})}>
+    <div className="bg-white rounded-lg p-6 border border-gray-200">
       <div className="flex items-start justify-between mb-3">
         <div className="flex-1">
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
@@ -2926,10 +2919,7 @@ function UserQuestionCard({
           {/* Report button - visible to all signed-in users */}
           {isSignedIn && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleReportQuestion(question.id, question.author, question.title, question.content);
-              }}
+              onClick={() => handleReportQuestion(question.id, question.author, question.title, question.content)}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
               aria-label="Report question"
             >
@@ -2940,10 +2930,7 @@ function UserQuestionCard({
           {/* Delete button - only visible to question owner */}
           {isSignedIn && question.user_id === user?.id && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onDeleteQuestion(question.id);
-              }}
+              onClick={() => onDeleteQuestion(question.id)}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
               aria-label="Delete question"
             >
@@ -2953,200 +2940,24 @@ function UserQuestionCard({
         </div>
       </div>
       
-      <p className="text-gray-700 mb-4">{question.content}</p>
       
-      <div className="flex items-center justify-end mb-4">
+      <div className="flex items-center justify-between mb-4">
         <div className="flex items-center space-x-4 text-sm text-gray-500">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleVoteQuestion(question.id, 1);
-            }}
-            className="flex items-center space-x-1 hover:text-green-600 transition-colors font-mono text-sm"
-          >
-            <span>↑</span>
-            <span>{questionVotes.upvotes}</span>
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              handleVoteQuestion(question.id, -1);
-            }}
-            className="flex items-center space-x-1 hover:text-red-600 transition-colors font-mono text-sm"
-          >
-            <span>↓</span>
-            <span>{questionVotes.downvotes}</span>
-          </button>
+          <span>↑ {questionVotes.upvotes}</span>
+          <span>↓ {questionVotes.downvotes}</span>
+          <span>• {answerCount} replies</span>
         </div>
-      </div>
-      
-      {/* Reply Form - Always visible */}
-      <div className="mt-4 pt-4 border-t border-gray-200" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4">
-            <textarea
-              value={newAnswer}
-              onChange={(e) => setNewAnswer(e.target.value)}
-              placeholder="Write your reply..."
-              className="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none"
-              rows={3}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSubmitAnswer();
-                }
-              }}
-            />
-            <div className="flex justify-end mt-2">
-              <button
-                onClick={handleSubmitAnswer}
-                disabled={isSubmittingAnswer || !newAnswer.trim()}
-                className="px-3 py-1 bg-blue-600 text-white text-sm rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isSubmittingAnswer ? 'Posting...' : 'Post Reply'}
-              </button>
-            </div>
-          </div>
-
-      <div className="mb-4">
         <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowAnswers(!showAnswers);
+          onClick={() => {
+            // Navigate to dedicated user discussion page
+            window.location.href = `/discussions/${question.id}`;
           }}
-          className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+          className="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors"
         >
-          {showAnswers ? 'Hide' : 'View'} Replies ({answerCount})
+          View Discussion →
         </button>
       </div>
 
-        {/* Replies List - Only shown when showAnswers is true */}
-        {showAnswers && (
-          <div className="space-y-3" onClick={(e) => e.stopPropagation()}>
-            {/* Minimal divider */}
-            <div className="border-t border-gray-100 my-2"></div>
-            {/* Answer Filter */}
-            {answers.length > 0 && (
-              <div className="flex items-center justify-between mb-3">
-                <h4 className="text-sm font-medium text-gray-700">Replies ({answers.length})</h4>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="answer-filter" className="text-xs text-gray-600">Sort by:</label>
-                  <select
-                    id="answer-filter"
-                    value={answerFilter}
-                    onChange={(e) => setAnswerFilter(e.target.value as 'popular' | 'recent' | 'oldest')}
-                    className="px-2 py-1 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="popular">Most Popular</option>
-                    <option value="recent">Most Recent</option>
-                    <option value="oldest">Oldest</option>
-                  </select>
-                </div>
-              </div>
-            )}
-            {sortedAnswers.map((answer) => (
-              <div key={answer.id} className="bg-gray-50 rounded-lg p-4">
-                <div className="flex items-start justify-between mb-2">
-                  <div className="flex items-center">
-                    <span className="font-medium text-sm text-gray-900">
-                      {cleanAuthorName(answer.author) || answer.user?.username || 'Anonymous'}
-                    </span>
-                    {renderPoliticalAffiliation(getCommentPoliticalAffiliation(answer, user, getPreference))}
-                    <span className="text-xs text-gray-500 ml-2">
-                      {formatTimeAgo(answer.createdAt ? new Date(answer.createdAt) : new Date())}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center space-x-2 text-xs text-gray-500">
-                      <button
-                        onClick={() => handleVoteAnswer(answer.id, 1)}
-                        className="flex items-center space-x-1 hover:text-green-600 transition-colors font-mono text-xs"
-                      >
-                        <span>↑</span>
-                        <span>{answer.upvotes || 0}</span>
-                      </button>
-                      <button
-                        onClick={() => handleVoteAnswer(answer.id, -1)}
-                        className="flex items-center space-x-1 hover:text-red-600 transition-colors font-mono text-xs"
-                      >
-                        <span>↓</span>
-                        <span>{answer.downvotes || 0}</span>
-                      </button>
-                    </div>
-                    {/* Delete button removed - answers don't have user_id field for ownership verification */}
-                  </div>
-                </div>
-                <p className="text-gray-700 text-sm">{answer.content}</p>
-                
-                {/* Reply to Answer Button */}
-                <div className="mt-3 flex items-center gap-4">
-                  <button
-                    onClick={() => toggleReplyForm(answer.id)}
-                    className="text-blue-600 hover:text-blue-800 text-xs font-medium"
-                  >
-                    {showReplyForm[answer.id] ? 'Cancel Reply' : 'Reply'}
-                  </button>
-                </div>
-
-                {/* Reply Form */}
-                {showReplyForm[answer.id] && (
-                  <div className="mt-3 pt-3 border-t border-gray-200">
-                    <textarea
-                      value={newNestedReply[answer.id] || ''}
-                      onChange={(e) => setNewNestedReply(prev => ({ ...prev, [answer.id]: e.target.value }))}
-                      placeholder="Write a reply..."
-                      className="w-full p-2 border border-gray-300 rounded text-sm focus:ring-1 focus:ring-blue-500 focus:border-transparent resize-none"
-                      rows={2}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          handleSubmitNestedReply(answer.id);
-                        }
-                      }}
-                    />
-                    <div className="flex justify-end mt-2">
-                      <button
-                        onClick={() => handleSubmitNestedReply(answer.id)}
-                        disabled={isSubmittingNestedReply[answer.id] || !newNestedReply[answer.id]?.trim()}
-                        className="px-3 py-1 bg-blue-600 text-white text-xs rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {isSubmittingNestedReply[answer.id] ? 'Posting...' : 'Post Reply'}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Nested Replies */}
-                {nestedReplies[answer.id] && Array.isArray(nestedReplies[answer.id]) && nestedReplies[answer.id].length > 0 && (
-                  <div className="mt-3 ml-4 space-y-2">
-                    {nestedReplies[answer.id].map((reply, index) => (
-                      <div key={reply.id || index} className="bg-white rounded p-3 border border-gray-100">
-                        <div className="flex items-center justify-between mb-1">
-                          <div className="flex items-center">
-                            <span className="font-medium text-xs text-gray-900">
-                              {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
-                            </span>
-                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
-                            <span className="text-xs text-gray-500 ml-2">
-                              {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
-                            </span>
-                          </div>
-                        </div>
-                        <p className="text-gray-700 text-xs">{reply.content}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <SignInPrompt
-        action="interact"
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
     </div>
   );
 }
@@ -3154,21 +2965,18 @@ function UserQuestionCard({
 function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
   const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes);
   const { isSignedIn } = useAuthSafe();
-  const [flash, setFlash] = useState<null | 'up' | 'down'>(null);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const [flash, setFlash] = useState<'up' | 'down' | null>(null);
 
-  const handleVoteClick = async (value: number) => {
+  const handleVoteClick = async (value: 1 | -1) => {
     if (!isSignedIn) {
       setShowSignInPrompt(true);
       return;
     }
-    
-    const newCounts = await handleVote(value);
-    if (newCounts) {
-      onVoteUpdate(newCounts);
-      setFlash(value === 1 ? 'up' : 'down');
-      setTimeout(() => setFlash(null), 350);
-    }
+
+    await handleVote(value);
+    setFlash(value === 1 ? 'up' : 'down');
+    setTimeout(() => setFlash(null), 350);
   };
 
   return (
@@ -3197,8 +3005,8 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
           ↓ {downvotes}
         </motion.button>
       </div>
-      
-      <SignInPrompt 
+
+      <SignInPrompt
         action="vote"
         isOpen={showSignInPrompt}
         onClose={() => setShowSignInPrompt(false)}
@@ -3210,17 +3018,17 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
 function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { postId: string, initialUpvotes: number, initialDownvotes: number }) {
   const { upvotes, downvotes, loading, handleVote } = useVote({ postId, initialUpvotes, initialDownvotes });
   const { isSignedIn } = useAuthSafe();
-  const [flash, setFlash] = useState<null | 'up' | 'down'>(null);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const [flash, setFlash] = useState<'up' | 'down' | null>(null);
 
-  const handleVoteClick = async (value: number) => {
+  const handleVoteClick = async (value: 1 | -1) => {
     if (!isSignedIn) {
       setShowSignInPrompt(true);
       return;
     }
 
-    setFlash(value === 1 ? 'up' : 'down');
     await handleVote(value);
+    setFlash(value === 1 ? 'up' : 'down');
     setTimeout(() => setFlash(null), 200);
   };
 
@@ -3250,12 +3058,12 @@ function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { post
           ↓ {downvotes}
         </motion.button>
       </div>
-      
-      <SignInPrompt 
+
+      <SignInPrompt
         action="vote"
         isOpen={showSignInPrompt}
         onClose={() => setShowSignInPrompt(false)}
       />
     </>
   );
-} 
+}

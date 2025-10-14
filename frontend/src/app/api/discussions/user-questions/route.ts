@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { randomUUID } from 'crypto';
-import crypto from 'crypto';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -67,13 +66,11 @@ export async function POST(request: NextRequest) {
       console.log('User questions POST - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
       console.log('Clerk auth not available for user questions POST:', authError);
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
-    
-    // If no user ID, use a temporary user ID for testing
+
     if (!userId) {
-      const hash = crypto.createHash('md5').update(`temp-user-${Date.now()}`).digest('hex');
-      userId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-4${hash.substring(12, 15)}-8${hash.substring(15, 18)}-${hash.substring(18, 30)}`;
-      console.log('Using temporary user ID for user question:', userId);
+      return NextResponse.json({ error: 'User authentication required' }, { status: 401 });
     }
 
     if (!supabase) {
