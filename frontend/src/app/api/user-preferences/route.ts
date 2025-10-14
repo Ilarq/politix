@@ -24,8 +24,10 @@ export async function GET(request: NextRequest) {
       userId = null;
     }
     
+    // For unauthenticated users, we'll rely on localStorage on the client side
+    // and return empty preferences to avoid server-side temporary user management
     if (!userId) {
-      console.log('No user ID, returning empty preferences');
+      console.log('No authenticated user, returning empty preferences');
       return NextResponse.json({ preferences: {} });
     }
 
@@ -68,8 +70,11 @@ export async function POST(request: NextRequest) {
       userId = null;
     }
     
+    // For unauthenticated users, we'll rely on localStorage on the client side
+    // and return success to avoid server-side temporary user management
     if (!userId) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+      console.log('No authenticated user, returning success (preferences saved to localStorage)');
+      return NextResponse.json({ success: true });
     }
 
     const { key, value } = await request.json();

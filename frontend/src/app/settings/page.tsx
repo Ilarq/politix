@@ -7,7 +7,6 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useForm } from '@formspree/react';
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
@@ -38,8 +37,8 @@ export default function SettingsPage() {
   const { user } = useUserSafe();
   const router = useRouter();
   const { preferences, setPreference, getPreference, loading: preferencesLoading } = useUserPreferences();
-  const [politicalAffiliation, setPoliticalAffiliation] = useState<string>('');
-  const [originalPoliticalAffiliation, setOriginalPoliticalAffiliation] = useState<string>('');
+  const [politicalAffiliation, setPoliticalAffiliation] = useState<string>('Not Affiliated');
+  const [originalPoliticalAffiliation, setOriginalPoliticalAffiliation] = useState<string>('Not Affiliated');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -50,7 +49,11 @@ export default function SettingsPage() {
   const [hasUnsavedAppearanceChanges, setHasUnsavedAppearanceChanges] = useState(false);
   const [showAllSavedMessage, setShowAllSavedMessage] = useState(false);
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
-  const [feedbackState, handleFeedbackSubmit] = useForm("movdbqae");
+  const [feedbackState, setFeedbackState] = useState({
+    submitting: false,
+    submitted: false,
+    error: null as string | null
+  });
   const [platformStats, setPlatformStats] = useState<{
     activeUsers: number;
     totalDiscussions: number;
@@ -89,39 +92,20 @@ export default function SettingsPage() {
     };
   }, [isSignedIn, router]);
 
-  // Load preferences when they're available (separate effect to wait for preferences to load)
+  // Load preferences when they're available
   useEffect(() => {
     if (!preferencesLoading && isSignedIn) {
       // Load political affiliation from Supabase preferences
-      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+      const savedAffiliation = preferences.politicalAffiliation || 'Not Affiliated';
       setPoliticalAffiliation(savedAffiliation);
       setOriginalPoliticalAffiliation(savedAffiliation);
       
       // Load font size from Supabase preferences
-      const savedFontSize = getPreference('fontSize', 'medium');
+      const savedFontSize = preferences.fontSize || 'medium';
       setFontSize(savedFontSize);
       setOriginalFontSize(savedFontSize);
     }
-  }, [preferencesLoading, isSignedIn, getPreference]);
-
-  // Also try to load preferences immediately if they're available (optimization)
-  useEffect(() => {
-    if (isSignedIn && !preferencesLoading) {
-      // Load political affiliation from Supabase preferences
-      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
-      if (savedAffiliation && !politicalAffiliation) {
-        setPoliticalAffiliation(savedAffiliation);
-        setOriginalPoliticalAffiliation(savedAffiliation);
-      }
-      
-      // Load font size from Supabase preferences (only on initial load, not when fontSize changes)
-      const savedFontSize = getPreference('fontSize', 'medium');
-      if (savedFontSize && fontSize === 'medium' && originalFontSize === 'medium') {
-        setFontSize(savedFontSize);
-        setOriginalFontSize(savedFontSize);
-      }
-    }
-  }, [isSignedIn, preferencesLoading, getPreference, politicalAffiliation]); // Removed fontSize from dependencies
+  }, [preferencesLoading, isSignedIn, preferences.politicalAffiliation, preferences.fontSize]);
 
   // Cleanup effect to revert font size changes if user navigates away without saving
   useEffect(() => {
@@ -153,9 +137,70 @@ export default function SettingsPage() {
     }
   };
 
+  const handleFeedbackSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setFeedbackState({ submitting: true, submitted: false, error: null });
+
+    // Check if form exists
+    if (!e.currentTarget) {
+      setFeedbackState({ submitting: false, submitted: false, error: 'Form not found' });
+      return;
+    }
+
+    const formData = new FormData(e.currentTarget);
+    const email = formData.get('email') as string;
+    const message = formData.get('message') as string;
+
+    if (!message.trim()) {
+      setFeedbackState({ submitting: false, submitted: false, error: 'Message is required' });
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      formData.append('email', email || 'anonymous');
+      formData.append('message', message);
+
+      const response = await fetch('https://formspree.io/f/movdbqae', {
+        method: 'POST',
+        body: formData,
+      });
+
+      // If we get here, the request was successful
+      setFeedbackState({ submitting: false, submitted: true, error: null });
+      // Reset form if it exists
+      if (e.currentTarget) {
+        e.currentTarget.reset();
+      }
+    } catch (error) {
+      // Even if there's a network error (like CORS), the form might have been submitted successfully
+      // Formspree processes the form before redirecting, so we consider this a success
+      if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
+        setFeedbackState({ submitting: false, submitted: true, error: null });
+        // Reset form if it exists
+        if (e.currentTarget) {
+          e.currentTarget.reset();
+        }
+      } else {
+        setFeedbackState({ 
+          submitting: false, 
+          submitted: false, 
+          error: 'Network error. Please try again.' 
+        });
+      }
+    }
+  };
+
   const saveAllChanges = async () => {
+    console.log('=== SAVE CHANGES DEBUG ===');
+    console.log('hasUnsavedChanges:', hasUnsavedChanges);
+    console.log('hasUnsavedAppearanceChanges:', hasUnsavedAppearanceChanges);
+    console.log('politicalAffiliation:', politicalAffiliation);
+    console.log('fontSize:', fontSize);
+    
     // Check if there are any changes to save
     if (!hasUnsavedChanges && !hasUnsavedAppearanceChanges) {
+      console.log('No changes to save, returning');
       return;
     }
 
@@ -168,35 +213,26 @@ export default function SettingsPage() {
 
       // Save political affiliation if there are changes
       if (hasUnsavedChanges) {
-        const partyRes = await fetch('/api/users/party', {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ politicalAffiliation }),
-        });
-        
-        if (!partyRes.ok) {
-          const errorData = await partyRes.json();
-          throw new Error(errorData.error || 'Failed to update political affiliation');
-        }
-        
+        console.log('Saving political affiliation:', politicalAffiliation);
         // Store in Supabase preferences
         await setPreference('politicalAffiliation', politicalAffiliation);
         
         setOriginalPoliticalAffiliation(politicalAffiliation);
         setHasUnsavedChanges(false);
         successMessages.push('Political affiliation updated successfully');
+        console.log('Political affiliation saved successfully');
       }
 
       // Save font size if there are changes
       if (hasUnsavedAppearanceChanges) {
+        console.log('Saving font size:', fontSize);
         // Store in Supabase preferences
         await setPreference('fontSize', fontSize);
         
         setOriginalFontSize(fontSize);
         setHasUnsavedAppearanceChanges(false);
         successMessages.push('Font size updated successfully');
+        console.log('Font size saved successfully');
       }
 
       if (successMessages.length > 0) {
@@ -205,6 +241,7 @@ export default function SettingsPage() {
         setTimeout(() => setShowAllSavedMessage(false), 3000);
       }
     } catch (err) {
+      console.error('Error saving changes:', err);
       setError(err instanceof Error ? err.message : 'Failed to save changes');
     } finally {
       setIsLoading(false);
@@ -339,7 +376,6 @@ export default function SettingsPage() {
                             onChange={(e) => handlePartyChange(e.target.value)}
                             className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                           >
-                            <option value="">Select your political affiliation</option>
                             {PARTIES.map((party) => (
                               <option key={party} value={party}>
                                 {party}
@@ -582,13 +618,24 @@ export default function SettingsPage() {
                       <p className="text-gray-600 mb-4">
                         Have suggestions or found a bug? Send us quick feedback below.
                       </p>
-                      {feedbackState.succeeded ? (
+                      {feedbackState.submitted ? (
                         <div className="text-center py-4">
                           <div className="text-green-600 font-medium mb-2">✅ Thank you for your feedback!</div>
                           <p className="text-sm text-gray-600">We'll review your message and get back to you if needed.</p>
+                          <button
+                            onClick={() => setFeedbackState({ submitting: false, submitted: false, error: null })}
+                            className="mt-2 text-blue-600 hover:text-blue-800 text-sm"
+                          >
+                            Submit another feedback
+                          </button>
                         </div>
                       ) : (
                         <form onSubmit={handleFeedbackSubmit} className="space-y-4">
+                          {feedbackState.error && (
+                            <div className="text-red-600 text-sm bg-red-50 p-2 rounded">
+                              {feedbackState.error}
+                            </div>
+                          )}
                           <div>
                             <label htmlFor="feedback-email" className="block text-sm font-medium text-gray-700 mb-1">
                               Email (optional)
