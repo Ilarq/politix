@@ -486,7 +486,7 @@ export default function DiscussionsPage() {
         title: articleTitle,
         content: `Discussion about: ${articleTitle}`,
         articleId: articleId,
-        author: 'You',
+        author: user?.username || user?.firstName || 'Anonymous',
         createdAt: new Date().toISOString(),
         upvotes: 0,
         downvotes: 0,
@@ -810,7 +810,7 @@ export default function DiscussionsPage() {
         headers.Authorization = `Bearer ${token}`;
       }
       
-      const res = await fetch(`/api/discussions/user`, {
+      const res = await fetch(`/api/discussions/user?t=${Date.now()}`, {
         headers,
       });
       
@@ -1382,7 +1382,7 @@ export default function DiscussionsPage() {
             content: replyContent,
             discussionId: selectedDiscussion.id,
             parentReplyId: replyingTo,
-            author: username,
+            username: username,
             politicalAffiliation: politicalAffiliation
           }),
         });
@@ -2395,7 +2395,7 @@ function UserDiscussionsTab({
   const fetchUserQuestions = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/discussions/user-questions-only');
+      const response = await fetch(`/api/discussions/user-questions-simple?t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
         setUserQuestions(data.questions || []);
@@ -2427,16 +2427,22 @@ function UserDiscussionsTab({
 
     try {
       setIsSubmitting(true);
-      const token = await getToken();
-      const response = await fetch('/api/discussions/user-questions', {
+      
+      // Get username from Clerk user object
+      const username = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Anonymous';
+      
+      console.log('Submitting question with username:', username);
+      console.log('User object:', user);
+
+      const response = await fetch('/api/discussions/user-questions-simple', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
           title: newQuestionTitle.trim(),
           content: newQuestion.trim(),
+          username: username,
         }),
       });
 
@@ -2451,6 +2457,7 @@ function UserDiscussionsTab({
         toast.error(error.error || 'Failed to post discussion');
       }
     } catch (error) {
+      console.error('Error posting discussion:', error);
       toast.error('Error posting discussion');
     } finally {
       setIsSubmitting(false);
@@ -2942,10 +2949,15 @@ function UserQuestionCard({
       
       
       <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center space-x-4 text-sm text-gray-500">
-          <span>↑ {questionVotes.upvotes}</span>
-          <span>↓ {questionVotes.downvotes}</span>
-          <span>• {answerCount} replies</span>
+        <div className="flex items-center space-x-4 text-sm">
+          <UserQuestionVoteButtons
+            questionId={question.id}
+            initialUpvotes={questionVotes.upvotes}
+            initialDownvotes={questionVotes.downvotes}
+            onVoteUpdate={(newCounts) => setQuestionVotes(newCounts)}
+            onVoteQuestion={handleVoteQuestion}
+          />
+          <span className="text-gray-500">• {answerCount} replies</span>
         </div>
         <button
           onClick={() => {
@@ -3000,6 +3012,86 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
           animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
           transition={{ color: { duration: 0.3 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
+          style={{ background: 'none' }}
+        >
+          ↓ {downvotes}
+        </motion.button>
+      </div>
+
+      <SignInPrompt
+        action="vote"
+        isOpen={showSignInPrompt}
+        onClose={() => setShowSignInPrompt(false)}
+      />
+    </>
+  );
+}
+
+function UserQuestionVoteButtons({ 
+  questionId, 
+  initialUpvotes, 
+  initialDownvotes, 
+  onVoteUpdate,
+  onVoteQuestion
+}: { 
+  questionId: string, 
+  initialUpvotes: number, 
+  initialDownvotes: number, 
+  onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void,
+  onVoteQuestion: (questionId: string, value: number) => Promise<void>
+}) {
+  const [upvotes, setUpvotes] = useState(initialUpvotes);
+  const [downvotes, setDownvotes] = useState(initialDownvotes);
+  const [loading, setLoading] = useState(false);
+  const [flash, setFlash] = useState<'up' | 'down' | null>(null);
+  const { isSignedIn } = useAuthSafe();
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+
+  // Update local state when props change
+  useEffect(() => {
+    setUpvotes(initialUpvotes);
+    setDownvotes(initialDownvotes);
+  }, [initialUpvotes, initialDownvotes]);
+
+  const handleVoteClick = async (value: 1 | -1) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await onVoteQuestion(questionId, value);
+      setFlash(value === 1 ? 'up' : 'down');
+      setTimeout(() => setFlash(null), 350);
+    } catch (error) {
+      console.error('Error voting on question:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <motion.button
+          type="button"
+          disabled={loading}
+          onClick={() => handleVoteClick(1)}
+          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
+          transition={{ color: { duration: 0.3 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none text-black"
+          style={{ background: 'none' }}
+        >
+          ↑ {upvotes}
+        </motion.button>
+        <motion.button
+          type="button"
+          disabled={loading}
+          onClick={() => handleVoteClick(-1)}
+          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
+          transition={{ color: { duration: 0.3 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none text-black"
           style={{ background: 'none' }}
         >
           ↓ {downvotes}
