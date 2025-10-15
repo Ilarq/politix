@@ -109,9 +109,32 @@ export async function DELETE(request: NextRequest) {
     // Get user ID from Clerk authentication, but allow fallback for existing posts
     let userId = null;
     try {
+      console.log('DELETE - Attempting to get auth...');
       const authResult = await auth();
+      console.log('DELETE - Auth result:', authResult);
       userId = authResult?.userId;
       console.log('User Questions DELETE - Clerk auth result:', { userId, hasUserId: !!userId });
+      
+      // Also try to get the token from headers as a fallback
+      const authHeader = request.headers.get('authorization');
+      console.log('DELETE - Authorization header:', authHeader);
+      
+      // If auth() didn't work, try to manually extract user ID from token
+      if (!userId && authHeader) {
+        try {
+          const token = authHeader.replace('Bearer ', '');
+          console.log('DELETE - Extracted token:', token.substring(0, 20) + '...');
+          
+          // Try to get user from token manually
+          const userFromToken = await clerkClient.users.getUserFromToken(token);
+          console.log('DELETE - User from token:', userFromToken);
+          userId = userFromToken?.id;
+          console.log('DELETE - User ID from token:', userId);
+        } catch (tokenError) {
+          console.log('DELETE - Error getting user from token:', tokenError);
+        }
+      }
+      
     } catch (authError) {
       console.log('Clerk auth not available for user questions DELETE:', authError);
       // Don't immediately fail - we'll check if the user can delete by author name
