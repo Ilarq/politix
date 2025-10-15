@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { auth, clerkClient } from '@clerk/nextjs/server';
+import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
+import { randomUUID } from 'crypto';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -44,7 +45,6 @@ export async function GET(request: NextRequest) {
     const { data: discussions, error } = await supabase
       .from('user_discussions')
       .select('*')
-      .neq('type', 'user_question')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -67,21 +67,40 @@ export async function GET(request: NextRequest) {
     const discussionsWithUserInfo = await Promise.all(
       (discussions || []).map(async (discussion) => {
         try {
-          // Try to get user info from Clerk
-          const clerkUser = await clerkClient.users.getUser(discussion.user_id);
-          const authorName = clerkUser.username || 
-                           clerkUser.firstName || 
-                           clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
-                           'Anonymous';
+          // Skip Clerk lookup for temporary users (they start with 'temp-user')
+          if (discussion.user_id && discussion.user_id.startsWith('temp-user')) {
+            return {
+              ...discussion,
+              author: discussion.author || 'Anonymous'
+            };
+          }
+
+          // Try to get user info from Clerk for real users
+          if (discussion.user_id) {
+            const clerkUser = await clerkClient.users.getUser(discussion.user_id);
+            const authorName = clerkUser.username || 
+                             clerkUser.firstName || 
+                             clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                             'Anonymous';
+            
+            return {
+              ...discussion,
+              author: authorName  // Always use the Clerk username, not the database value
+            };
+          }
           
+          // If no user_id, keep the existing author
           return {
             ...discussion,
-            author: authorName
+            author: discussion.author || 'Anonymous'
           };
         } catch (error) {
           console.log(`Could not fetch user info for ${discussion.user_id}:`, error);
-          // Keep the original author field if we can't fetch user info
-          return discussion;
+          // If Clerk can't find the user, use Anonymous instead of the database value
+          return {
+            ...discussion,
+            author: 'Anonymous'
+          };
         }
       })
     );
@@ -89,6 +108,12 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       discussions: discussionsWithUserInfo
+    }, {
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0'
+      }
     });
   } catch (error) {
     console.error('=== GET DISCUSSIONS API EXCEPTION ===');
@@ -101,14 +126,47 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    console.log('=== POST DISCUSSIONS API DEBUG START ===');
+    console.log('POST API - Request headers:', Object.fromEntries(request.headers.entries()));
+    
     // Try to get user ID from Clerk, but don't fail if not available
     let userId = null;
+    let isAuthenticated = false;
+    let authorName = 'Anonymous';
+    
     try {
-      const authResult = await auth();
-      userId = authResult?.userId;
-      console.log('Discussions API POST - Clerk auth result:', { userId, hasUserId: !!userId });
+      // Try currentUser first
+      const user = await currentUser();
+      if (user) {
+        userId = user.id;
+        isAuthenticated = true;
+        authorName = user.username || 
+                    user.firstName || 
+                    user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                    'Anonymous';
+        console.log('POST API - Clerk currentUser result:', { userId, hasUserId: !!userId, isAuthenticated, username: user.username, authorName });
+      } else {
+        // Fallback to auth() if currentUser doesn't work
+        const authResult = await auth();
+        if (authResult?.userId) {
+          userId = authResult.userId;
+          isAuthenticated = true;
+          // Try to get user info from Clerk client
+          try {
+            const clerkUser = await clerkClient.users.getUser(authResult.userId);
+            authorName = clerkUser.username || 
+                        clerkUser.firstName || 
+                        clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                        'Anonymous';
+          } catch (clerkError) {
+            console.log('Could not fetch user from clerkClient:', clerkError);
+            authorName = 'Anonymous';
+          }
+        }
+        console.log('POST API - Clerk auth fallback result:', { userId, hasUserId: !!userId, isAuthenticated, authorName });
+      }
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach:', authError);
+      console.log('Clerk authentication not available, using fallback approach:', authError);
     }
     
     // If no user ID, use a temporary user ID for testing
@@ -159,17 +217,8 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Get user information for the author field
-    let authorName = 'You'; // Default fallback
-    try {
-      const { user } = await auth();
-      if (user) {
-        // Try to get the user's preferred name
-        authorName = user.username || user.firstName || user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
-      }
-    } catch (authError) {
-      console.log('Could not get user info for author name, using default');
-    }
+    // Author name is already set above
+    console.log('Using author name:', authorName);
 
     // Create new discussion with user-specific fields
     const newDiscussion = {
@@ -245,24 +294,101 @@ export async function DELETE(request: NextRequest) {
     }
 
     console.log('DELETE API - Checking if discussion exists...');
-    // First, check if the discussion exists
+    // First, get the discussion to verify ownership
     const { data: existingDiscussion, error: checkError } = await supabase
       .from('user_discussions')
-      .select('id, user_id, title, type, article_id')
+      .select('id, user_id, title, type, article_id, author')
       .eq('id', discussionId)
-      .eq('user_id', userId)
       .single();
 
     console.log('DELETE API - Existing discussion check:', { existingDiscussion, checkError });
 
-    if (checkError && checkError.code !== 'PGRST116') {
-      console.error('DELETE API - Error checking existing discussion:', checkError);
-      return NextResponse.json({ error: 'Failed to check discussion' }, { status: 500 });
+    if (checkError || !existingDiscussion) {
+      console.error('DELETE API - Error fetching discussion:', checkError);
+      return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
     }
 
-    if (!existingDiscussion) {
-      console.log('DELETE API - Discussion not found or not owned by user');
-      return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
+    // Verify ownership - either by user_id match or by author name
+    let canDelete = false;
+    
+    console.log('=== DELETE DISCUSSION AUTHORIZATION DEBUG ===');
+    console.log('Discussion data:', {
+      id: existingDiscussion.id,
+      user_id: existingDiscussion.user_id,
+      author: existingDiscussion.author,
+      title: existingDiscussion.title
+    });
+    console.log('Current user ID:', userId);
+    
+    if (userId) {
+      // Check if user_id matches (for new posts with Clerk IDs)
+      canDelete = existingDiscussion.user_id === userId;
+      console.log('Level 1 - user_id match:', { 
+        discussionUserId: existingDiscussion.user_id, 
+        currentUserId: userId, 
+        match: canDelete 
+      });
+    }
+    
+    if (!canDelete && userId) {
+      // Try to get user info from Clerk to match by author name
+      try {
+        console.log('Level 2 - Attempting to get Clerk user info for:', userId);
+        const clerkUser = await clerkClient.users.getUser(userId);
+        const authorName = clerkUser.username || 
+                         clerkUser.firstName || 
+                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
+        
+        console.log('Clerk user info:', {
+          username: clerkUser.username,
+          firstName: clerkUser.firstName,
+          email: clerkUser.emailAddresses?.[0]?.emailAddress,
+          derivedAuthorName: authorName
+        });
+        
+        canDelete = existingDiscussion.author === authorName;
+        console.log('Level 2 - author name match:', { 
+          discussionAuthor: existingDiscussion.author, 
+          clerkAuthor: authorName, 
+          match: canDelete 
+        });
+      } catch (clerkError) {
+        console.log('Level 2 - Could not get Clerk user info:', clerkError);
+        // If we can't get Clerk user info, we can't verify ownership
+        canDelete = false;
+      }
+    }
+
+    // Additional fallback: if we have a Clerk userId but can't match by user_id or author name,
+    // and the discussion has a custom user_id format, allow deletion if author matches
+    if (!canDelete && userId && userId.startsWith('user_') && existingDiscussion.user_id && existingDiscussion.user_id.startsWith('user-') && !existingDiscussion.user_id.startsWith('user_')) {
+      console.log('Level 3 - Custom user_id fallback triggered');
+      // This is a custom user_id format, try to get user info again
+      try {
+        const clerkUser = await clerkClient.users.getUser(userId);
+        const authorName = clerkUser.username || 
+                         clerkUser.firstName || 
+                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
+        
+        canDelete = existingDiscussion.author === authorName;
+        console.log('Level 3 - Fallback author name match for custom user_id:', { 
+          discussionAuthor: existingDiscussion.author, 
+          clerkAuthor: authorName, 
+          discussionUserId: existingDiscussion.user_id,
+          currentUserId: userId,
+          match: canDelete 
+        });
+      } catch (clerkError) {
+        console.log('Level 3 - Could not get Clerk user info in fallback:', clerkError);
+      }
+    }
+    
+    console.log('Final authorization result:', { canDelete });
+    console.log('=== END DELETE DISCUSSION AUTHORIZATION DEBUG ===');
+
+    if (!canDelete) {
+      console.log('User not authorized to delete this discussion');
+      return NextResponse.json({ error: 'Not authorized to delete this discussion' }, { status: 403 });
     }
 
     console.log('DELETE API - Discussion found, proceeding with deletion:', existingDiscussion);
@@ -271,8 +397,7 @@ export async function DELETE(request: NextRequest) {
     const { error } = await supabase
       .from('user_discussions')
       .delete()
-      .eq('id', discussionId)
-      .eq('user_id', userId);
+      .eq('id', discussionId);
 
     console.log('DELETE API - Delete result:', { error });
 

@@ -1610,7 +1610,7 @@ export default function DiscussionsPage() {
     setIsDeleting(true);
     try {
       const token = await getToken();
-      const res = await fetch(`/api/discussions/user-answers/${confirmationModal.id}`, {
+      const res = await fetch(`/api/discussions/user-replies/${confirmationModal.id}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -2616,7 +2616,25 @@ function UserQuestionCard({
   const [newAnswer, setNewAnswer] = useState('');
   const [isSubmittingAnswer, setIsSubmittingAnswer] = useState(false);
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
-  const [answerCount, setAnswerCount] = useState(question.answerCount || 0);
+  const [answerCount, setAnswerCount] = useState(question.comment_count || question.answerCount || 0);
+
+  // Fetch actual reply count on component mount
+  useEffect(() => {
+    const fetchActualReplyCount = async () => {
+      try {
+        const response = await fetch(`/api/discussions/user-replies?discussionId=${question.id}`);
+        if (response.ok) {
+          const data = await response.json();
+          const actualCount = data.replies?.length || 0;
+          setAnswerCount(actualCount);
+        }
+      } catch (error) {
+        console.error('Error fetching actual reply count:', error);
+      }
+    };
+
+    fetchActualReplyCount();
+  }, [question.id]);
   const [answerFilter, setAnswerFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
   const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
   const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});
@@ -2663,6 +2681,8 @@ function UserQuestionCard({
       if (response.ok) {
         const data = await response.json();
         setAnswers(data.answers || []);
+        // Update the reply count based on actual answers
+        setAnswerCount(data.answers?.length || 0);
       }
     } catch (error) {
       console.error('Error fetching answers:', error);
@@ -2935,7 +2955,28 @@ function UserQuestionCard({
           )}
           
           {/* Delete button - only visible to question owner */}
-          {isSignedIn && question.user_id === user?.id && (
+          {(() => {
+            // Check if user can delete this question
+            const canDelete = isSignedIn && (
+              // Direct match with Clerk user ID
+              question.user_id === user?.id ||
+              // Match with author name (for older posts with custom user IDs)
+              question.author === (user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0])
+            );
+            
+            console.log('Delete button debug:', {
+              isSignedIn,
+              questionUserId: question.user_id,
+              currentUserId: user?.id,
+              questionAuthor: question.author,
+              userUsername: user?.username,
+              userFirstName: user?.firstName,
+              userEmail: user?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
+              canDelete
+            });
+            
+            return canDelete;
+          })() && (
             <button
               onClick={() => onDeleteQuestion(question.id)}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"

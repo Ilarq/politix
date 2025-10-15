@@ -1,40 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
 export async function POST(request: NextRequest) {
   try {
-    // Generate a temporary user ID since authentication is not working properly
-    const tempUserId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-
+    console.log('=== SIMPLE USER REPLIES API ===');
+    
     const body = await request.json();
-    const { content, discussionId, parentReplyId, author, politicalAffiliation } = body;
+    const { content, discussionId, parentReplyId, politicalAffiliation, username } = body;
+
+    console.log('Request body:', { content, discussionId, parentReplyId, politicalAffiliation, username });
 
     if (!content || !discussionId) {
       return NextResponse.json({ error: 'Content and discussion ID are required' }, { status: 400 });
     }
 
-    // Use the username and political affiliation from the request body, or fallback to Clerk
-    let username = author || 'Anonymous';
-    let userPoliticalAffiliation = politicalAffiliation || 'Not Affiliated';
-    
-    // Use the provided username or default to 'Anonymous'
-    if (!author) {
-      username = 'Anonymous';
-    }
+    // Simple approach: Use the username provided by the frontend
+    const authorName = username || 'Anonymous';
+    const userId = username ? `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}` : `temp-user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+
+    console.log('Using author name:', authorName);
+    console.log('Using user ID:', userId);
+
+    // Use the fetched author name or fallback to Anonymous
+    const userPoliticalAffiliation = politicalAffiliation || 'Not Affiliated';
 
     // Insert the reply
     const { data: reply, error } = await supabase
       .from('user_discussion_replies')
       .insert({
         discussion_id: discussionId,
-        user_id: tempUserId,
+        user_id: userId,
         content: content,
-        author: username,
+        author: authorName,
         political_affiliation: userPoliticalAffiliation,
         parent_reply_id: parentReplyId || null,
         upvotes: 0,
@@ -47,6 +50,8 @@ export async function POST(request: NextRequest) {
       console.error('Error inserting reply:', error);
       return NextResponse.json({ error: 'Failed to save reply', details: error.message }, { status: 500 });
     }
+
+    console.log('Successfully saved reply:', reply);
 
     // Update the comment count in the parent discussion
     // First get the current count
@@ -117,25 +122,32 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch replies' }, { status: 500 });
     }
 
-    // Format the replies
-    const formattedReplies = replies.map(reply => ({
-      id: reply.id,
-      content: reply.content,
-      author: reply.author,
-      userId: reply.user_id,
-      discussion_id: reply.discussion_id,
-      parent_reply_id: reply.parent_reply_id,
-      created_at: reply.created_at,
-      createdAt: reply.created_at,
-      timestamp: reply.created_at,
-      upvotes: reply.upvotes,
-      downvotes: reply.downvotes,
-      replies: [],
-      user: {
-        username: reply.author,
-        politicalAffiliation: 'Democrat' // Force all replies to show Democrat for testing
-      }
-    }));
+    // Format the replies using the author field from the database (set by our simple system)
+    const formattedReplies = replies.map((reply) => {
+      // Use the author name directly from the database
+      const authorName = reply.author || 'Anonymous';
+      
+      console.log('Using author name from database for reply:', authorName);
+      
+      return {
+        id: reply.id,
+        content: reply.content,
+        author: authorName,
+        userId: reply.user_id,
+        discussion_id: reply.discussion_id,
+        parent_reply_id: reply.parent_reply_id,
+        created_at: reply.created_at,
+        createdAt: reply.created_at,
+        timestamp: reply.created_at,
+        upvotes: reply.upvotes,
+        downvotes: reply.downvotes,
+        replies: [],
+        user: {
+          username: authorName,
+          politicalAffiliation: reply.political_affiliation || 'Not Affiliated'
+        }
+      };
+    });
 
     return NextResponse.json({ success: true, replies: formattedReplies });
 
