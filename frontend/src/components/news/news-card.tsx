@@ -554,7 +554,7 @@ export function NewsCard({
         body: JSON.stringify({
           title: title,
           content: `Discussion about: ${title}`,
-          type: 'article_discussion',
+          type: 'user',  // Use 'user' type for article discussions
           articleId: id
         }),
       })

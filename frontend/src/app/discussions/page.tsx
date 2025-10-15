@@ -492,11 +492,11 @@ export default function DiscussionsPage() {
         downvotes: 0,
         commentCount: 0,
         topComment: null,
-        type: 'article_discussion'
+        type: 'user'  // Use 'user' type for article discussions
       };
       
       // Save to backend first
-      console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'article_discussion' });
+      console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'user' });
       
       try {
         const response = await fetch('/api/discussions/user', {
@@ -508,7 +508,7 @@ export default function DiscussionsPage() {
             title: articleTitle,
             content: `Discussion about: ${articleTitle}`,
             articleId: articleId,
-            type: 'article_discussion'
+            type: 'user'  // Use 'user' type for article discussions
           }),
         });
         
@@ -1588,10 +1588,6 @@ export default function DiscussionsPage() {
       
       if (!res.ok) {
         const errorData = await res.json();
-        console.log('Delete error response:', errorData);
-        if (errorData.debug) {
-          console.log('Authorization debug info:', errorData.debug);
-        }
         throw new Error(errorData.error || 'Failed to delete question');
       }
       
@@ -1614,7 +1610,7 @@ export default function DiscussionsPage() {
     setIsDeleting(true);
     try {
       const token = await getToken();
-      const res = await fetch(`/api/discussions/user-replies/${confirmationModal.id}`, {
+      const res = await fetch(`/api/discussions/user-answers/${confirmationModal.id}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -2961,11 +2957,19 @@ function UserQuestionCard({
           {/* Delete button - only visible to question owner */}
           {(() => {
             // Check if user can delete this question
+            const possibleAuthorNames = [
+              user?.username,
+              user?.firstName,
+              user?.emailAddresses?.[0]?.emailAddress?.split('@')[0]
+            ].filter(Boolean);
+            
             const canDelete = isSignedIn && (
               // Direct match with Clerk user ID
               question.user_id === user?.id ||
               // Match with author name (for older posts with custom user IDs)
-              question.author === (user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0])
+              possibleAuthorNames.some(name => 
+                question.author && name && question.author.toLowerCase() === name.toLowerCase()
+              )
             );
             
             console.log('Delete button debug:', {
@@ -2973,9 +2977,7 @@ function UserQuestionCard({
               questionUserId: question.user_id,
               currentUserId: user?.id,
               questionAuthor: question.author,
-              userUsername: user?.username,
-              userFirstName: user?.firstName,
-              userEmail: user?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
+              possibleAuthorNames,
               canDelete
             });
             

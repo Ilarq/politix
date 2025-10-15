@@ -41,10 +41,13 @@ export async function GET(request: NextRequest) {
 
     console.log('ALL discussions for user:', allDiscussions?.length || 0, allDiscussions?.map(d => ({ id: d.id, type: d.type, title: d.title, article_id: d.article_id })));
 
-    // Fetch ALL discussions (both article discussions and user discussions) - visible to everyone
+    // Fetch ONLY article discussions (discussions about specific articles)
+    // These are discussions with article_id and type 'user' (not 'user_question')
     const { data: discussions, error } = await supabase
       .from('user_discussions')
       .select('*')
+      .not('article_id', 'is', null)  // Only discussions with article_id
+      .neq('type', 'user_question')   // Exclude user questions
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -52,7 +55,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch discussions' }, { status: 500 });
     }
 
-    console.log('Discussions API GET - Found discussions:', discussions?.length || 0, discussions);
+    console.log('Discussions API GET - Found article discussions:', discussions?.length || 0, discussions);
     
     // Debug: Log the types of discussions returned
     if (discussions && discussions.length > 0) {
@@ -221,13 +224,14 @@ export async function POST(request: NextRequest) {
     console.log('Using author name:', authorName);
 
     // Create new discussion with user-specific fields
+    // For article discussions, use type 'user' and ensure article_id is set
     const newDiscussion = {
       title,
       content,
       author: authorName,
       user_id: userId,
       article_id: articleId || null,
-      type: type || 'user'
+      type: articleId ? 'user' : (type || 'user')  // Use 'user' for article discussions
     };
 
     console.log('Creating new discussion:', newDiscussion);
@@ -275,8 +279,19 @@ export async function DELETE(request: NextRequest) {
       }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { discussionId } = body;
+    let body;
+    let discussionId;
+    
+    try {
+      body = await request.json();
+      discussionId = body.discussionId;
+      console.log('DELETE API - Successfully parsed request body:', { discussionId, userId });
+    } catch (parseError) {
+      console.error('DELETE API - Error parsing request body:', parseError);
+      return NextResponse.json({ 
+        error: 'Invalid request body - must be valid JSON' 
+      }, { status: 400 });
+    }
     
     console.log('DELETE API - Request body:', { discussionId, userId });
     console.log('DELETE API - Request headers:', Object.fromEntries(request.headers.entries()));
@@ -293,116 +308,92 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
+    console.log('DELETE API - Supabase client configured:', {
+      url: supabaseUrl ? 'configured' : 'missing',
+      key: supabaseKey ? 'configured' : 'missing'
+    });
+
     console.log('DELETE API - Checking if discussion exists...');
-    // First, get the discussion to verify ownership
-    const { data: existingDiscussion, error: checkError } = await supabase
-      .from('user_discussions')
-      .select('id, user_id, title, type, article_id, author')
-      .eq('id', discussionId)
-      .single();
+    // First, check if the discussion exists
+    let existingDiscussion;
+    let checkError;
+    
+    try {
+      const result = await supabase
+        .from('user_discussions')
+        .select('id, user_id, title, type, article_id')
+        .eq('id', discussionId)
+        .eq('user_id', userId)
+        .single();
+      
+      existingDiscussion = result.data;
+      checkError = result.error;
+    } catch (dbError) {
+      console.error('DELETE API - Database error during discussion check:', dbError);
+      return NextResponse.json({ error: 'Database error during discussion check' }, { status: 500 });
+    }
 
     console.log('DELETE API - Existing discussion check:', { existingDiscussion, checkError });
 
-    if (checkError || !existingDiscussion) {
-      console.error('DELETE API - Error fetching discussion:', checkError);
+    if (checkError && checkError.code !== 'PGRST116') {
+      console.error('DELETE API - Error checking existing discussion:', checkError);
+      return NextResponse.json({ error: 'Failed to check discussion' }, { status: 500 });
+    }
+
+    if (!existingDiscussion) {
+      console.log('DELETE API - Discussion not found or not owned by user');
       return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
-    }
-
-    // Verify ownership - either by user_id match or by author name
-    let canDelete = false;
-    
-    console.log('=== DELETE DISCUSSION AUTHORIZATION DEBUG ===');
-    console.log('Discussion data:', {
-      id: existingDiscussion.id,
-      user_id: existingDiscussion.user_id,
-      author: existingDiscussion.author,
-      title: existingDiscussion.title
-    });
-    console.log('Current user ID:', userId);
-    
-    if (userId) {
-      // Check if user_id matches (for new posts with Clerk IDs)
-      canDelete = existingDiscussion.user_id === userId;
-      console.log('Level 1 - user_id match:', { 
-        discussionUserId: existingDiscussion.user_id, 
-        currentUserId: userId, 
-        match: canDelete 
-      });
-    }
-    
-    if (!canDelete && userId) {
-      // Try to get user info from Clerk to match by author name
-      try {
-        console.log('Level 2 - Attempting to get Clerk user info for:', userId);
-        const clerkUser = await clerkClient.users.getUser(userId);
-        const authorName = clerkUser.username || 
-                         clerkUser.firstName || 
-                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
-        
-        console.log('Clerk user info:', {
-          username: clerkUser.username,
-          firstName: clerkUser.firstName,
-          email: clerkUser.emailAddresses?.[0]?.emailAddress,
-          derivedAuthorName: authorName
-        });
-        
-        canDelete = existingDiscussion.author === authorName;
-        console.log('Level 2 - author name match:', { 
-          discussionAuthor: existingDiscussion.author, 
-          clerkAuthor: authorName, 
-          match: canDelete 
-        });
-      } catch (clerkError) {
-        console.log('Level 2 - Could not get Clerk user info:', clerkError);
-        // If we can't get Clerk user info, we can't verify ownership
-        canDelete = false;
-      }
-    }
-
-    // Additional fallback: if we have a Clerk userId but can't match by user_id or author name,
-    // and the discussion has a custom user_id format, allow deletion if author matches
-    if (!canDelete && userId && userId.startsWith('user_') && existingDiscussion.user_id && existingDiscussion.user_id.startsWith('user-') && !existingDiscussion.user_id.startsWith('user_')) {
-      console.log('Level 3 - Custom user_id fallback triggered');
-      // This is a custom user_id format, try to get user info again
-      try {
-        const clerkUser = await clerkClient.users.getUser(userId);
-        const authorName = clerkUser.username || 
-                         clerkUser.firstName || 
-                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
-        
-        canDelete = existingDiscussion.author === authorName;
-        console.log('Level 3 - Fallback author name match for custom user_id:', { 
-          discussionAuthor: existingDiscussion.author, 
-          clerkAuthor: authorName, 
-          discussionUserId: existingDiscussion.user_id,
-          currentUserId: userId,
-          match: canDelete 
-        });
-      } catch (clerkError) {
-        console.log('Level 3 - Could not get Clerk user info in fallback:', clerkError);
-      }
-    }
-    
-    console.log('Final authorization result:', { canDelete });
-    console.log('=== END DELETE DISCUSSION AUTHORIZATION DEBUG ===');
-
-    if (!canDelete) {
-      console.log('User not authorized to delete this discussion');
-      return NextResponse.json({ error: 'Not authorized to delete this discussion' }, { status: 403 });
     }
 
     console.log('DELETE API - Discussion found, proceeding with deletion:', existingDiscussion);
 
-    // PERMANENTLY DELETE the discussion from Supabase
-    const { error } = await supabase
-      .from('user_discussions')
+    // First, check if there are any replies associated with this discussion
+    console.log('DELETE API - Checking for associated replies...');
+    const { data: replies, error: repliesCheckError } = await supabase
+      .from('user_discussion_replies')
+      .select('id')
+      .eq('discussion_id', discussionId);
+
+    if (repliesCheckError) {
+      console.error('DELETE API - Error checking for replies:', repliesCheckError);
+    } else {
+      console.log('DELETE API - Found replies:', replies?.length || 0);
+    }
+
+    // Delete all replies associated with this discussion
+    console.log('DELETE API - Deleting associated replies...');
+    const { error: repliesError } = await supabase
+      .from('user_discussion_replies')
       .delete()
-      .eq('id', discussionId);
+      .eq('discussion_id', discussionId);
 
-    console.log('DELETE API - Delete result:', { error });
+    if (repliesError) {
+      console.error('DELETE API - Error deleting replies:', repliesError);
+      // Continue with discussion deletion even if replies deletion fails
+    } else {
+      console.log('DELETE API - Successfully deleted associated replies');
+    }
 
-    if (error) {
-      console.error('DELETE API - Error deleting user discussion:', error);
+    // PERMANENTLY DELETE the discussion from Supabase
+    let deleteError;
+    
+    try {
+      const result = await supabase
+        .from('user_discussions')
+        .delete()
+        .eq('id', discussionId)
+        .eq('user_id', userId);
+      
+      deleteError = result.error;
+    } catch (dbError) {
+      console.error('DELETE API - Database error during discussion deletion:', dbError);
+      return NextResponse.json({ error: 'Database error during discussion deletion' }, { status: 500 });
+    }
+
+    console.log('DELETE API - Delete result:', { deleteError });
+
+    if (deleteError) {
+      console.error('DELETE API - Error deleting user discussion:', deleteError);
       return NextResponse.json({ error: 'Failed to delete discussion' }, { status: 500 });
     }
 
@@ -417,7 +408,15 @@ export async function DELETE(request: NextRequest) {
     console.error('=== DELETE API EXCEPTION ===');
     console.error('Error deleting user discussion:', error);
     console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace available');
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    console.error('Error details:', {
+      message: error instanceof Error ? error.message : 'Unknown error',
+      name: error instanceof Error ? error.name : 'Unknown',
+      cause: error instanceof Error ? error.cause : undefined
+    });
+    return NextResponse.json({ 
+      error: 'Internal server error',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, { status: 500 });
   }
   console.log('=== DELETE API DEBUG END ===');
 }
