@@ -125,10 +125,10 @@ export async function DELETE(request: NextRequest) {
           const token = authHeader.replace('Bearer ', '');
           console.log('DELETE - Extracted token:', token.substring(0, 20) + '...');
           
-          // Try to get user from token manually
-          const userFromToken = await clerkClient.users.getUserFromToken(token);
-          console.log('DELETE - User from token:', userFromToken);
-          userId = userFromToken?.id;
+          // Try to verify token and get user ID manually
+          const verifiedToken = await clerkClient.verifyToken(token);
+          console.log('DELETE - Verified token:', verifiedToken);
+          userId = verifiedToken?.sub;
           console.log('DELETE - User ID from token:', userId);
         } catch (tokenError) {
           console.log('DELETE - Error getting user from token:', tokenError);
