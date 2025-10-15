@@ -229,7 +229,21 @@ export async function DELETE(request: NextRequest) {
 
     if (!canDelete) {
       console.log('User not authorized to delete this question');
-      return NextResponse.json({ error: 'Not authorized to delete this question' }, { status: 403 });
+      return NextResponse.json({ 
+        error: 'Not authorized to delete this question',
+        debug: {
+          questionUserId: question.user_id,
+          currentUserId: userId,
+          questionAuthor: question.author,
+          authorizationSteps: {
+            level1_userIdMatch: question.user_id === userId,
+            level2_authorMatch: userId ? (await clerkClient.users.getUser(userId).then(u => 
+              u.username || u.firstName || u.emailAddresses?.[0]?.emailAddress?.split('@')[0]
+            ).catch(() => null)) === question.author : false,
+            level3_customUserIdFallback: userId && userId.startsWith('user_') && question.user_id && question.user_id.startsWith('user-') && !question.user_id.startsWith('user_')
+          }
+        }
+      }, { status: 403 });
     }
 
     // PERMANENTLY DELETE the user question from Supabase

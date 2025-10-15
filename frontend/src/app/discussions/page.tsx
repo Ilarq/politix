@@ -1588,6 +1588,10 @@ export default function DiscussionsPage() {
       
       if (!res.ok) {
         const errorData = await res.json();
+        console.log('Delete error response:', errorData);
+        if (errorData.debug) {
+          console.log('Authorization debug info:', errorData.debug);
+        }
         throw new Error(errorData.error || 'Failed to delete question');
       }
       
