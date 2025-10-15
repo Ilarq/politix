@@ -49,18 +49,27 @@ export async function GET(request: NextRequest) {
             };
           }
 
-          // Try to get user info from Clerk for real users
-          if (question.user_id) {
-            const clerkUser = await clerkClient.users.getUser(question.user_id);
-            const authorName = clerkUser.username || 
-                             clerkUser.firstName || 
-                             clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
-                             'Anonymous';
-            
-            return {
-              ...question,
-              author: authorName  // Always use the Clerk username, not the database value
-            };
+          // Try to get user info from Clerk for real users (only if it's a Clerk user ID)
+          if (question.user_id && question.user_id.startsWith('user_')) {
+            try {
+              const clerkUser = await clerkClient.users.getUser(question.user_id);
+              const authorName = clerkUser.username || 
+                               clerkUser.firstName || 
+                               clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                               'Anonymous';
+              
+              return {
+                ...question,
+                author: authorName  // Use the Clerk username for Clerk users
+              };
+            } catch (clerkError) {
+              console.log(`Could not fetch Clerk user info for ${question.user_id}:`, clerkError);
+              // If Clerk can't find the user, fall back to database value
+              return {
+                ...question,
+                author: question.author || 'Anonymous'
+              };
+            }
           }
           
           // If no user_id, keep the existing author
@@ -70,10 +79,10 @@ export async function GET(request: NextRequest) {
           };
         } catch (error) {
           console.log(`Could not fetch user info for ${question.user_id}:`, error);
-          // If Clerk can't find the user, use Anonymous instead of the database value
+          // If there's an error, fall back to the database author value
           return {
             ...question,
-            author: 'Anonymous'
+            author: question.author || 'Anonymous'
           };
         }
       })
