@@ -119,21 +119,8 @@ export async function DELETE(request: NextRequest) {
       const authHeader = request.headers.get('authorization');
       console.log('DELETE - Authorization header:', authHeader);
       
-      // If auth() didn't work, try to manually extract user ID from token
-      if (!userId && authHeader) {
-        try {
-          const token = authHeader.replace('Bearer ', '');
-          console.log('DELETE - Extracted token:', token.substring(0, 20) + '...');
-          
-          // Try to verify token and get user ID manually
-          const verifiedToken = await clerkClient.verifyToken(token);
-          console.log('DELETE - Verified token:', verifiedToken);
-          userId = verifiedToken?.sub;
-          console.log('DELETE - User ID from token:', userId);
-        } catch (tokenError) {
-          console.log('DELETE - Error getting user from token:', tokenError);
-        }
-      }
+      // Log all headers to see what's being sent
+      console.log('DELETE - All headers:', Object.fromEntries(request.headers.entries()));
       
     } catch (authError) {
       console.log('Clerk auth not available for user questions DELETE:', authError);
