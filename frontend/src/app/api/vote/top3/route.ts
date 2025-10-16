@@ -43,19 +43,31 @@ export async function GET() {
     // Get the top 3 most upvoted articles from the database
     console.log('Fetching top 3 most upvoted articles from database...');
     
-    // First, get all votes from article_votes table
-    const { data: voteData, error: voteError } = await supabase
-      .from('article_votes')
-      .select('article_id, vote_value');
+    // Get votes from both voting systems (old and new)
+    const [articleVotesResult, oldVotesResult] = await Promise.all([
+      supabase.from('article_votes').select('article_id, vote_value'),
+      supabase.from('votes').select('article_id, vote_type')
+    ]);
 
-    if (voteError) {
-      console.error('Error fetching vote data:', voteError);
+    const articleVotesError = articleVotesResult.error;
+    const oldVotesError = oldVotesResult.error;
+    const articleVotes = articleVotesResult.data || [];
+    const oldVotes = oldVotesResult.data || [];
+
+    if (articleVotesError && oldVotesError) {
+      console.error('Error fetching vote data from both tables:', articleVotesError, oldVotesError);
       return NextResponse.json({ 
         error: 'Failed to fetch vote data' 
       }, { status: 500 });
     }
 
-    if (!voteData || voteData.length === 0) {
+    // Combine votes from both systems
+    const allVotes = [
+      ...articleVotes.map(v => ({ article_id: v.article_id, vote_value: v.vote_value })),
+      ...oldVotes.map(v => ({ article_id: v.article_id, vote_value: v.vote_type }))
+    ];
+
+    if (allVotes.length === 0) {
       console.log('No votes found in database');
       return NextResponse.json({
         success: true,
@@ -66,7 +78,7 @@ export async function GET() {
     // Group votes by article and calculate counts
     const articleVoteMap = new Map();
     
-    voteData.forEach((vote: any) => {
+    allVotes.forEach((vote: any) => {
       const articleId = vote.article_id;
       
       if (!articleVoteMap.has(articleId)) {
@@ -174,14 +186,23 @@ export async function GET() {
       if (articleData.title === 'Loading...') {
         // Only handle news articles (IDs starting with "news")
         if (articleId.startsWith('news')) {
-          // Extract a meaningful part of the ID for the title
-          const idPart = articleId.substring(4, 12);
-          articleData.title = `Breaking News: ${idPart}`;
-          articleData.description = 'This article has received significant votes from the community';
-          articleData.source = { name: 'Community Voted' };
-          articleData.url = '#';
+          // Try to extract a more meaningful title from the ID
+          // If the ID contains readable characters, use them
+          const idPart = articleId.substring(4); // Remove 'news-' prefix
+          if (idPart.length >= 8) {
+            // Use a more descriptive fallback title
+            articleData.title = `Community Voted Article`;
+            articleData.description = `This article has received significant votes from the community (ID: ${idPart.substring(0, 8)})`;
+            articleData.source = { name: 'Community Voted' };
+            articleData.url = '#';
+          } else {
+            // Skip articles with very short or invalid IDs
+            articleVoteMap.delete(articleId);
+          }
+        } else {
+          // Skip non-news articles (discussions) - they won't be included in the final results
+          articleVoteMap.delete(articleId);
         }
-        // Skip non-news articles (discussions) - they won't be included in the final results
       }
     });
 
@@ -196,6 +217,17 @@ export async function GET() {
       .slice(0, 3); // Get top 3 articles
 
     console.log(`Found ${processedArticles.length} top articles with votes`);
+    
+    // Log details about the articles for debugging
+    processedArticles.forEach((article, index) => {
+      console.log(`Article ${index + 1}:`, {
+        id: article.id,
+        title: article.title,
+        upvotes: article.upvotes,
+        downvotes: article.downvotes,
+        source: article.source?.name
+      });
+    });
 
     // Cache the processed Top 3 articles
     console.log('Caching processed Top 3 articles...');
