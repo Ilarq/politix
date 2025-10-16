@@ -55,9 +55,21 @@ export async function POST(request: NextRequest) {
         userId = getUserIdFromRequest(body);
       }
 
+      // Extract article details from request body if available
+      const articleDetails = body.articleDetails ? {
+        article_id: articleId,
+        title: body.articleDetails.title,
+        description: body.articleDetails.description,
+        url: body.articleDetails.url,
+        source_name: body.articleDetails.source?.name || body.articleDetails.source,
+        published_at: body.articleDetails.publishedAt,
+        image_url: body.articleDetails.imageUrl,
+        category: body.articleDetails.category || 'politics'
+      } : undefined;
+
           // Use shared vote storage
-          console.log('Vote API: Calling voteStorage.vote with:', { articleId, userId, normalizedVoteType });
-          const updatedVotes = await voteStorage.vote(articleId, userId, normalizedVoteType);
+          console.log('Vote API: Calling voteStorage.vote with:', { articleId, userId, normalizedVoteType, articleDetails });
+          const updatedVotes = await voteStorage.vote(articleId, userId, normalizedVoteType, articleDetails);
           console.log('Vote API: voteStorage.vote returned:', updatedVotes);
 
           const response = {

@@ -119,35 +119,32 @@ export async function GET(request: Request) {
     const articleIds = Array.from(articleVoteMap.keys());
     console.log('Looking for article details for IDs:', articleIds);
     
-    // Fetch article details from database
-    let articlesData: any[] = [];
-    try {
-      // Try to fetch articles with string IDs (may fail if schema is still UUID)
-      const { data, error } = await supabase
-        .from('articles')
-        .select('id, title, content, source, url, published_at')
-        .in('id', articleIds);
-      
-      if (error) {
-        console.log('Error fetching article details (likely UUID constraint):', error.message);
-        // If we get a UUID constraint error, the articles table still has UUID schema
-        // We'll need to fetch from news API instead
-      } else {
-        articlesData = data || [];
-        console.log('Found article details:', articlesData.length, 'articles');
-      }
-    } catch (err) {
-      console.log('Exception fetching article details:', err);
-    }
+        // Fetch article details from article_details table
+        let articlesData: any[] = [];
+        try {
+          const { data, error } = await supabase
+            .from('article_details')
+            .select('article_id, title, description, url, source_name, published_at, image_url, category')
+            .in('article_id', articleIds);
+          
+          if (error) {
+            console.log('Error fetching article details:', error.message);
+          } else {
+            articlesData = data || [];
+            console.log('Found article details:', articlesData.length, 'articles');
+          }
+        } catch (err) {
+          console.log('Exception fetching article details:', err);
+        }
 
     // Update article details for articles that were found
     articlesData.forEach((article: any) => {
-      if (articleVoteMap.has(article.id)) {
-        const articleData = articleVoteMap.get(article.id);
+      if (articleVoteMap.has(article.article_id)) {
+        const articleData = articleVoteMap.get(article.article_id);
         articleData.title = article.title || 'No title';
-        articleData.description = article.content || 'No description available';
+        articleData.description = article.description || 'No description available';
         articleData.source = {
-          name: article.source || 'Unknown Source'
+          name: article.source_name || 'Unknown Source'
         };
         articleData.url = article.url || '#';
         articleData.publishedAt = article.published_at || new Date().toISOString();

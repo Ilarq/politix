@@ -21,7 +21,52 @@ export interface VoteData {
   totalVotes: number;
 }
 
+export interface ArticleDetails {
+  article_id: string;
+  title: string;
+  description?: string;
+  url?: string;
+  source_name?: string;
+  published_at?: string;
+  image_url?: string;
+  category?: string;
+}
+
 export const voteStorage = {
+  // Store article details when votes are cast
+  storeArticleDetails: async (articleDetails: ArticleDetails): Promise<void> => {
+    if (!supabase) return;
+    
+    try {
+      console.log('Storing article details:', articleDetails);
+      
+      // Use upsert to insert or update article details
+      const { error } = await supabase
+        .from('article_details')
+        .upsert({
+          article_id: articleDetails.article_id,
+          title: articleDetails.title,
+          description: articleDetails.description,
+          url: articleDetails.url,
+          source_name: articleDetails.source_name,
+          published_at: articleDetails.published_at,
+          image_url: articleDetails.image_url,
+          category: articleDetails.category || 'politics',
+          updated_at: new Date().toISOString()
+        }, {
+          onConflict: 'article_id'
+        });
+      
+      if (error) {
+        console.error('Error storing article details:', error);
+      } else {
+        console.log('Successfully stored article details');
+      }
+    } catch (error) {
+      console.error('Exception storing article details:', error);
+    }
+  },
+
   get: async (articleId: string, userId?: string): Promise<VoteData> => {
     // Always fetch fresh data from Supabase - no caching
     if (supabase) {
@@ -57,10 +102,15 @@ export const voteStorage = {
     return { upvotes: 0, downvotes: 0, userVote: null, netScore: 0, totalVotes: 0 };
   },
 
-  vote: async (articleId: string, userId: string, voteType: 'upvote' | 'downvote'): Promise<VoteData> => {
+  vote: async (articleId: string, userId: string, voteType: 'upvote' | 'downvote', articleDetails?: ArticleDetails): Promise<VoteData> => {
     // Convert vote type to integer
     const voteValue = voteType === 'upvote' ? 1 : -1;
     console.log('voteStorage.vote called with:', { articleId, userId, voteType, voteValue });
+    
+    // Store article details if provided
+    if (articleDetails) {
+      await voteStorage.storeArticleDetails(articleDetails);
+    }
     
     // Save directly to Supabase - no local caching
     if (supabase) {
