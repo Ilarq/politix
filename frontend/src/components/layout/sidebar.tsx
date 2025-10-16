@@ -1,12 +1,12 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
-import { UserButton } from '@clerk/nextjs';
+import { UserButton, useUser } from '@clerk/nextjs';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
-import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut } from 'lucide-react';
+import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown } from 'lucide-react';
 import { FeedbackModal } from './feedback-modal';
 
 const navLinks = [
@@ -23,6 +23,134 @@ const navLinks = [
     <LineChart size={20} />
   ) },
 ];
+
+// Custom Profile Dropdown Component
+function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isClient, setIsClient] = useState(false);
+  const router = useRouter();
+  const { user, isSignedIn } = useUser();
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (isOpen) {
+        const target = event.target as Element;
+        if (!target.closest('.profile-dropdown')) {
+          setIsOpen(false);
+        }
+      }
+    };
+
+    if (isOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [isOpen]);
+
+  const handleSignOut = async () => {
+    try {
+      // Simple sign out by redirecting to home
+      router.push('/');
+      // Clear any local storage
+      if (typeof window !== 'undefined') {
+        localStorage.clear();
+      }
+      // Reload the page to clear any cached state
+      window.location.reload();
+    } catch (error) {
+      console.error('Error signing out:', error);
+      // Fallback: just redirect
+      router.push('/');
+    }
+  };
+
+  const handleProfileClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsOpen(!isOpen);
+  };
+
+  const handleSettingsClick = () => {
+    setIsOpen(false);
+    router.push('/settings');
+  };
+
+  const handleProfileViewClick = () => {
+    setIsOpen(false);
+    router.push('/profile');
+  };
+
+  if (!isClient || !isSignedIn || !user) {
+    return null;
+  }
+
+  return (
+    <div className="relative profile-dropdown">
+      <button
+        onClick={handleProfileClick}
+        className={cn(
+          "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2 w-full",
+          collapsed && 'justify-center px-2 text-base'
+        )}
+      >
+        <div className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
+          {user.imageUrl ? (
+            <img
+              src={user.imageUrl}
+              alt="Profile"
+              className="w-full h-full rounded-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full bg-primary/20 rounded-full flex items-center justify-center">
+              <User className="w-5 h-5 text-primary" />
+            </div>
+          )}
+        </div>
+        {!collapsed && (
+          <>
+            <span className="truncate">{user.firstName || 'User'}</span>
+            <ChevronDown className={cn("w-4 h-4 transition-transform", isOpen && "rotate-180")} />
+          </>
+        )}
+      </button>
+
+      {/* Dropdown Menu */}
+      {isOpen && (
+        <div className="absolute bottom-full left-0 right-0 mb-2 bg-card border border-border rounded-lg shadow-lg z-50">
+          <div className="py-2">
+            <button
+              onClick={handleProfileViewClick}
+              className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
+            >
+              <User className="w-4 h-4" />
+              View Profile
+            </button>
+            <button
+              onClick={handleSettingsClick}
+              className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
+            >
+              <SettingsIcon className="w-4 h-4" />
+              Settings
+            </button>
+            <hr className="my-1 border-border" />
+            <button
+              onClick={handleSignOut}
+              className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2 text-red-600"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign Out
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Sidebar() {
   const [open, setOpen] = useState(false);
@@ -122,36 +250,9 @@ export function Sidebar() {
             {!collapsed && <span className="truncate">Settings</span>}
           </Link>
         </nav>
-        {/* Profile/UserButton or Sign Up/In styled as a sidebar link */}
+        {/* Custom Profile Dropdown or Sign Up/In */}
         {isSignedIn ? (
-          <div
-            className={cn(
-              "relative flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
-              collapsed && 'justify-center px-2 text-base'
-            )}
-          >
-            <div className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
-              {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
-                <UserButton 
-                  afterSignOutUrl="/" 
-                  appearance={{ 
-                    elements: { 
-                      userButtonTrigger: "w-full h-full",
-                      userButtonAvatarBox: "w-full h-full",
-                      userButtonAvatar: "w-full h-full",
-                      userButtonPopoverCard: "z-50",
-                      userButtonPopoverActions: "z-50"
-                    } 
-                  }}
-                />
-              ) : (
-                <div className="w-full h-full bg-gray-200 rounded-full flex items-center justify-center">
-                  <LogIn className="w-5 h-5 text-gray-600" />
-                </div>
-              )}
-            </div>
-              {!collapsed && <span className="truncate">User</span>}
-          </div>
+          <CustomProfileDropdown collapsed={collapsed} />
         ) : (
           <Link
             href="/"
