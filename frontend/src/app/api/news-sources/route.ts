@@ -47,35 +47,27 @@ const SOURCE_LEANINGS: Record<string, 'left' | 'center' | 'right'> = {
 
 export async function GET() {
   try {
-    if (!supabase) {
+    // Fetch articles directly from the news API instead of database
+    const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://politix-mnra4ekhg-daniels-projects-38bcbc88.vercel.app'}/api/news`);
+    
+    if (!newsResponse.ok) {
+      console.error('Error fetching news:', newsResponse.status);
       return NextResponse.json({ 
-        error: 'Database not configured' 
+        error: 'Failed to fetch news data' 
       }, { status: 500 });
     }
 
-    // Get recent articles to analyze sources
-    const { data: articles, error } = await supabase
-      .from('articles')
-      .select('source, published_at')
-      .not('source', 'is', null)
-      .gte('published_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()) // Last 7 days
-      .order('published_at', { ascending: false })
-      .limit(100);
-
-    if (error) {
-      console.error('Error fetching articles:', error);
-      return NextResponse.json({ 
-        error: 'Failed to fetch articles' 
-      }, { status: 500 });
-    }
+    const newsData = await newsResponse.json();
+    const articles = newsData.articles || [];
 
     // Analyze sources
     const sourceCounts: Record<string, number> = {};
     const sourceLeanings: Record<string, 'left' | 'center' | 'right'> = {};
 
     articles?.forEach(article => {
-      const source = article.source;
-      if (source) {
+      // Extract source name from the article object
+      const source = article.source?.name || article.newsSource || 'Unknown Source';
+      if (source && source !== 'Unknown Source') {
         sourceCounts[source] = (sourceCounts[source] || 0) + 1;
         sourceLeanings[source] = SOURCE_LEANINGS[source] || 'center';
       }
