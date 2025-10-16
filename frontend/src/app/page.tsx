@@ -785,7 +785,7 @@ export default function Home() {
                           Personalize your Politix experience by setting up your profile and political preferences. 
                           This helps us provide you with more relevant content and connect you with like-minded users.
                         </p>
-                        <div className="flex items-center text-sm text-blue-600 font-medium">
+                        <div className="flex items-center justify-center text-sm text-blue-600 font-medium">
                           <svg className="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
                           </svg>
