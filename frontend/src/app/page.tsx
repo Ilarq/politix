@@ -131,11 +131,15 @@ export default function Home() {
 
   // Check if user is first-time and show profile notification
   useEffect(() => {
-    if (isSignedIn && isLoaded && getPreference('profileNotificationDismissed') !== 'true') {
-      // Show notification for first-time users
-      setShowProfileNotification(true);
+    if (isSignedIn && isLoaded && clerkUserId) {
+      // Check if this specific user has dismissed the notification
+      const userSpecificKey = `profileNotificationDismissed_${clerkUserId}`;
+      if (getPreference(userSpecificKey) !== 'true') {
+        // Show notification for this specific user
+        setShowProfileNotification(true);
+      }
     }
-  }, [isSignedIn, isLoaded, getPreference]);
+  }, [isSignedIn, isLoaded, clerkUserId, getPreference]);
 
   // All useEffect hooks must be called before any conditional returns
   useEffect(() => {
@@ -792,7 +796,9 @@ export default function Home() {
                     <button
                       onClick={() => {
                         setShowProfileNotification(false);
-                        setPreference('profileNotificationDismissed', 'true');
+                        // Use user-specific key so each user can dismiss individually
+                        const userSpecificKey = `profileNotificationDismissed_${clerkUserId}`;
+                        setPreference(userSpecificKey, 'true');
                       }}
                       className="flex-shrink-0 ml-6 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors duration-200"
                       aria-label="Dismiss notification"
