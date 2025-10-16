@@ -7,6 +7,7 @@ export default authMiddleware({
     '/sign-up(.*)',
     '/sso-callback(.*)',
     '/user-profile(.*)',
+    '/account-settings(.*)',
     '/stocks(.*)',
     '/discussions(.*)',
     '/presidents(.*)',
