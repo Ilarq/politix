@@ -64,7 +64,7 @@ export async function GET() {
     const sourceCounts: Record<string, number> = {};
     const sourceLeanings: Record<string, 'left' | 'center' | 'right'> = {};
 
-    articles?.forEach(article => {
+    articles?.forEach((article: any) => {
       // Extract source name from the article object
       const source = article.source?.name || article.newsSource || 'Unknown Source';
       if (source && source !== 'Unknown Source') {
