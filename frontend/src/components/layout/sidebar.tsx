@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import Image from 'next/image';
-import { UserButton, useUser } from '@clerk/nextjs';
+import { UserButton, useUser, useClerk } from '@clerk/nextjs';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
 import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown, UserCog } from 'lucide-react';
 import { FeedbackModal } from './feedback-modal';
@@ -30,6 +30,7 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
   const [isClient, setIsClient] = useState(false);
   const router = useRouter();
   const { user, isSignedIn } = useUser();
+  const { signOut } = useClerk();
 
   useEffect(() => {
     setIsClient(true);
@@ -54,17 +55,11 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
 
   const handleSignOut = async () => {
     try {
-      // Simple sign out by redirecting to home
-      router.push('/');
-      // Clear any local storage
-      if (typeof window !== 'undefined') {
-        localStorage.clear();
-      }
-      // Reload the page to clear any cached state
-      window.location.reload();
+      setIsOpen(false);
+      await signOut({ redirectUrl: '/' });
     } catch (error) {
       console.error('Error signing out:', error);
-      // Fallback: just redirect
+      // Fallback: redirect to home
       router.push('/');
     }
   };
@@ -78,11 +73,6 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
   const handleSettingsClick = () => {
     setIsOpen(false);
     router.push('/settings');
-  };
-
-  const handleProfileViewClick = () => {
-    setIsOpen(false);
-    router.push('/profile');
   };
 
   const handleClerkProfileClick = () => {
@@ -129,13 +119,6 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
       {isOpen && (
         <div className="absolute bottom-full left-0 right-0 mb-2 bg-card border border-border rounded-lg shadow-lg z-50">
           <div className="py-2">
-            <button
-              onClick={handleProfileViewClick}
-              className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
-            >
-              <User className="w-4 h-4" />
-              View Profile
-            </button>
             <button
               onClick={handleClerkProfileClick}
               className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
