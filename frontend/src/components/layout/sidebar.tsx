@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import Image from 'next/image';
 import { UserButton, useUser } from '@clerk/nextjs';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
-import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown } from 'lucide-react';
+import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown, UserCog } from 'lucide-react';
 import { FeedbackModal } from './feedback-modal';
 
 const navLinks = [
@@ -85,6 +85,12 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
     router.push('/profile');
   };
 
+  const handleClerkProfileClick = () => {
+    setIsOpen(false);
+    // Open Clerk user profile in a new tab to avoid conflicts
+    window.open('/user-profile', '_blank');
+  };
+
   if (!isClient || !isSignedIn || !user) {
     return null;
   }
@@ -131,11 +137,18 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
               View Profile
             </button>
             <button
+              onClick={handleClerkProfileClick}
+              className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
+            >
+              <UserCog className="w-4 h-4" />
+              Account Settings
+            </button>
+            <button
               onClick={handleSettingsClick}
               className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
             >
               <SettingsIcon className="w-4 h-4" />
-              Settings
+              App Settings
             </button>
             <hr className="my-1 border-border" />
             <button
