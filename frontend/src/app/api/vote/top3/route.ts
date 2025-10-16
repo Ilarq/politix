@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 // Cache duration: 10 minutes (600 seconds) to match main news feed
 const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes in milliseconds
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     if (!supabase) {
       console.error('Supabase not configured');
@@ -162,8 +162,10 @@ export async function GET() {
     if (articlesWithoutDetails.length > 0) {
       console.log('Attempting to fetch missing articles from news API...');
       try {
-        // Try to fetch from the production news API
-        const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://politix-ks58musj6-daniels-projects-38bcbc88.vercel.app'}/api/news`);
+        // Try to fetch from the current origin's news API
+        const url = new URL(request.url);
+        const origin = url.origin;
+        const newsResponse = await fetch(`${origin}/api/news`);
         if (newsResponse.ok) {
           const newsData = await newsResponse.json();
           const newsArticles = newsData.articles || [];
