@@ -23,21 +23,21 @@ export default function AccountSettingsPage() {
                 card: 'shadow-none border-0 bg-transparent',
                 
                 // Header styling
-                headerTitle: 'text-2xl font-bold text-foreground',
-                headerSubtitle: 'text-muted-foreground',
+                headerTitle: 'text-xl font-semibold text-foreground',
+                headerSubtitle: 'text-sm text-muted-foreground',
                 
                 // Navigation tabs
                 navbar: 'border-b border-border bg-muted/30',
-                navbarButton: 'text-muted-foreground hover:text-foreground hover:bg-muted/50 px-4 py-2 rounded-md transition-colors',
-                navbarButtonActive: 'text-primary bg-primary/10 border-b-2 border-primary',
+                navbarButton: 'text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 px-4 py-2 rounded-md transition-colors',
+                navbarButtonActive: 'text-sm text-primary bg-primary/10 border-b-2 border-primary',
                 
                 // Form elements
-                formButtonPrimary: 'bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-6 py-2 rounded-md transition-colors',
-                formButtonSecondary: 'bg-secondary hover:bg-secondary/80 text-secondary-foreground font-medium px-6 py-2 rounded-md transition-colors',
-                formFieldInput: 'border border-input bg-background text-foreground rounded-md px-3 py-2 focus:ring-2 focus:ring-ring focus:border-transparent',
-                formFieldLabel: 'text-foreground font-medium mb-1',
-                formFieldSuccessText: 'text-green-600 text-sm',
-                formFieldErrorText: 'text-destructive text-sm',
+                formButtonPrimary: 'bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium px-6 py-2 rounded-md transition-colors',
+                formButtonSecondary: 'bg-secondary hover:bg-secondary/80 text-secondary-foreground text-sm font-medium px-6 py-2 rounded-md transition-colors',
+                formFieldInput: 'border border-input bg-background text-foreground text-sm rounded-md px-3 py-2 focus:ring-2 focus:ring-ring focus:border-transparent',
+                formFieldLabel: 'text-sm text-foreground font-medium mb-1',
+                formFieldSuccessText: 'text-xs text-green-600',
+                formFieldErrorText: 'text-xs text-destructive',
                 
                 // Profile image
                 avatarBox: 'w-20 h-20',
@@ -47,14 +47,14 @@ export default function AccountSettingsPage() {
                 
                 // Identity preview
                 identityPreview: 'bg-muted/30 rounded-lg p-4 border border-border',
-                identityPreviewText: 'text-foreground',
-                identityPreviewEditButton: 'text-primary hover:text-primary/80 font-medium',
+                identityPreviewText: 'text-sm text-foreground',
+                identityPreviewEditButton: 'text-sm text-primary hover:text-primary/80 font-medium',
                 
                 // Security elements
                 securityPage: 'space-y-6',
                 securitySection: 'bg-muted/30 rounded-lg p-4 border border-border',
-                securitySectionTitle: 'text-lg font-semibold text-foreground mb-2',
-                securitySectionDescription: 'text-muted-foreground text-sm mb-4',
+                securitySectionTitle: 'text-sm font-semibold text-foreground mb-2',
+                securitySectionDescription: 'text-sm text-muted-foreground mb-4',
                 
                 // Connected accounts
                 connectedAccount: 'bg-muted/30 rounded-lg p-4 border border-border',
@@ -62,19 +62,19 @@ export default function AccountSettingsPage() {
                 
                 // Danger zone
                 dangerSection: 'bg-destructive/10 border border-destructive/20 rounded-lg p-4',
-                dangerSectionTitle: 'text-destructive font-semibold',
-                dangerSectionDescription: 'text-destructive/80 text-sm',
+                dangerSectionTitle: 'text-sm text-destructive font-semibold',
+                dangerSectionDescription: 'text-sm text-destructive/80',
                 dangerButton: 'bg-destructive hover:bg-destructive/90 text-destructive-foreground px-4 py-2 rounded-md text-sm font-medium',
                 
                 // Footer
                 footer: 'border-t border-border pt-4 mt-6',
-                footerActionLink: 'text-primary hover:text-primary/80 font-medium',
+                footerActionLink: 'text-sm text-primary hover:text-primary/80 font-medium',
                 
                 // General styling
                 dividerLine: 'border-border',
-                dividerText: 'text-muted-foreground text-sm',
-                formResendCodeLink: 'text-primary hover:text-primary/80 font-medium',
-                otpCodeFieldInput: 'border border-input bg-background text-foreground rounded-md px-3 py-2 text-center font-mono text-lg focus:ring-2 focus:ring-ring focus:border-transparent',
+                dividerText: 'text-sm text-muted-foreground',
+                formResendCodeLink: 'text-sm text-primary hover:text-primary/80 font-medium',
+                otpCodeFieldInput: 'border border-input bg-background text-foreground text-sm rounded-md px-3 py-2 text-center font-mono focus:ring-2 focus:ring-ring focus:border-transparent',
               },
               variables: {
                 colorPrimary: 'hsl(221.2 83.2% 53.3%)',
