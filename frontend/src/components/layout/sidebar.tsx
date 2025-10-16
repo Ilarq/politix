@@ -138,9 +138,11 @@ export function Sidebar() {
                     elements: { 
                       userButtonTrigger: "w-full h-full",
                       userButtonAvatarBox: "w-full h-full",
-                      userButtonAvatar: "w-full h-full"
+                      userButtonAvatar: "w-full h-full",
+                      userButtonPopoverCard: "z-50",
+                      userButtonPopoverActions: "z-50"
                     } 
-                  }} 
+                  }}
                 />
               ) : (
                 <div className="w-full h-full bg-gray-200 rounded-full flex items-center justify-center">

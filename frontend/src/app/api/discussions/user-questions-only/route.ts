@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth, clerkClient } from '@clerk/nextjs/server';
 
+export const dynamic = 'force-dynamic';
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
@@ -49,27 +51,18 @@ export async function GET(request: NextRequest) {
             };
           }
 
-          // Try to get user info from Clerk for real users (only if it's a Clerk user ID)
-          if (question.user_id && question.user_id.startsWith('user_')) {
-            try {
-              const clerkUser = await clerkClient.users.getUser(question.user_id);
-              const authorName = clerkUser.username || 
-                               clerkUser.firstName || 
-                               clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
-                               'Anonymous';
-              
-              return {
-                ...question,
-                author: authorName  // Use the Clerk username for Clerk users
-              };
-            } catch (clerkError) {
-              console.log(`Could not fetch Clerk user info for ${question.user_id}:`, clerkError);
-              // If Clerk can't find the user, fall back to database value
-              return {
-                ...question,
-                author: question.author || 'Anonymous'
-              };
-            }
+          // Try to get user info from Clerk for real users
+          if (question.user_id) {
+            const clerkUser = await clerkClient.users.getUser(question.user_id);
+            const authorName = clerkUser.username || 
+                             clerkUser.firstName || 
+                             clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                             'Anonymous';
+            
+            return {
+              ...question,
+              author: authorName  // Always use the Clerk username, not the database value
+            };
           }
           
           // If no user_id, keep the existing author
@@ -79,10 +72,10 @@ export async function GET(request: NextRequest) {
           };
         } catch (error) {
           console.log(`Could not fetch user info for ${question.user_id}:`, error);
-          // If there's an error, fall back to the database author value
+          // If Clerk can't find the user, use Anonymous instead of the database value
           return {
             ...question,
-            author: question.author || 'Anonymous'
+            author: 'Anonymous'
           };
         }
       })
@@ -109,19 +102,9 @@ export async function DELETE(request: NextRequest) {
     // Get user ID from Clerk authentication, but allow fallback for existing posts
     let userId = null;
     try {
-      console.log('DELETE - Attempting to get auth...');
       const authResult = await auth();
-      console.log('DELETE - Auth result:', authResult);
       userId = authResult?.userId;
       console.log('User Questions DELETE - Clerk auth result:', { userId, hasUserId: !!userId });
-      
-      // Also try to get the token from headers as a fallback
-      const authHeader = request.headers.get('authorization');
-      console.log('DELETE - Authorization header:', authHeader);
-      
-      // Log all headers to see what's being sent
-      console.log('DELETE - All headers:', Object.fromEntries(request.headers.entries()));
-      
     } catch (authError) {
       console.log('Clerk auth not available for user questions DELETE:', authError);
       // Don't immediately fail - we'll check if the user can delete by author name
@@ -170,6 +153,8 @@ export async function DELETE(request: NextRequest) {
       title: question.title
     });
     console.log('Current user ID:', userId);
+    console.log('Request body:', body);
+    console.log('Question ID from request:', questionId);
     
     if (userId) {
       // Check if user_id matches (for new posts with Clerk IDs)
@@ -194,14 +179,32 @@ export async function DELETE(request: NextRequest) {
           username: clerkUser.username,
           firstName: clerkUser.firstName,
           email: clerkUser.emailAddresses?.[0]?.emailAddress,
-          derivedAuthorName: authorName
+          derivedAuthorName: authorName,
+          allEmails: clerkUser.emailAddresses?.map(e => e.emailAddress),
+          fullUserObject: JSON.stringify(clerkUser, null, 2)
         });
         
-        canDelete = question.author === authorName;
+        // Check multiple possible author name matches
+        const possibleAuthorNames = [
+          clerkUser.username,
+          clerkUser.firstName,
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0],
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0]?.toLowerCase()
+        ].filter(Boolean); // Remove null/undefined values
+        
+        canDelete = possibleAuthorNames.some(name => 
+          question.author && name && question.author.toLowerCase() === name.toLowerCase()
+        );
+        
         console.log('Level 2 - author name match:', { 
           questionAuthor: question.author, 
-          clerkAuthor: authorName, 
-          match: canDelete 
+          possibleAuthorNames,
+          match: canDelete,
+          detailedComparison: possibleAuthorNames.map(name => ({
+            name,
+            questionAuthor: question.author,
+            match: question.author && name && question.author.toLowerCase() === name.toLowerCase()
+          }))
         });
       } catch (clerkError) {
         console.log('Level 2 - Could not get Clerk user info:', clerkError);
@@ -210,27 +213,66 @@ export async function DELETE(request: NextRequest) {
       }
     }
 
-    // Additional fallback: if we have a Clerk userId but can't match by user_id or author name,
+    // Additional fallback: if we have a userId but can't match by user_id or author name,
     // and the question has a custom user_id format, allow deletion if author matches
-    if (!canDelete && userId && userId.startsWith('user_') && question.user_id && question.user_id.startsWith('user-') && !question.user_id.startsWith('user_')) {
+    if (!canDelete && userId && question.user_id && question.user_id.startsWith('user-') && !question.user_id.startsWith('user_')) {
       console.log('Level 3 - Custom user_id fallback triggered');
       // This is a custom user_id format, try to get user info again
       try {
         const clerkUser = await clerkClient.users.getUser(userId);
-        const authorName = clerkUser.username || 
-                         clerkUser.firstName || 
-                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
+        const possibleAuthorNames = [
+          clerkUser.username,
+          clerkUser.firstName,
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0],
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0]?.toLowerCase()
+        ].filter(Boolean); // Remove null/undefined values
         
-        canDelete = question.author === authorName;
+        canDelete = possibleAuthorNames.some(name => 
+          question.author && name && question.author.toLowerCase() === name.toLowerCase()
+        );
+        
         console.log('Level 3 - Fallback author name match for custom user_id:', { 
           questionAuthor: question.author, 
-          clerkAuthor: authorName, 
+          possibleAuthorNames,
           questionUserId: question.user_id,
-          currentUserId: userId,
           match: canDelete 
         });
       } catch (clerkError) {
         console.log('Level 3 - Could not get Clerk user info in fallback:', clerkError);
+      }
+    }
+    
+    // Final fallback: if still not authorized, try a more permissive check
+    if (!canDelete && userId && question.author) {
+      console.log('Level 4 - Final fallback authorization check');
+      // Try to get any possible match from Clerk user data
+      try {
+        const clerkUser = await clerkClient.users.getUser(userId);
+        const allPossibleNames = [
+          clerkUser.username,
+          clerkUser.firstName,
+          clerkUser.lastName,
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0],
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0]?.toLowerCase(),
+          // Try without any special characters
+          clerkUser.username?.replace(/[^a-zA-Z0-9]/g, ''),
+          clerkUser.firstName?.replace(/[^a-zA-Z0-9]/g, ''),
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0]?.replace(/[^a-zA-Z0-9]/g, '')
+        ].filter(Boolean);
+        
+        console.log('Level 4 - All possible names:', allPossibleNames);
+        
+        canDelete = allPossibleNames.some(name => 
+          question.author && name && question.author.toLowerCase() === name.toLowerCase()
+        );
+        
+        console.log('Level 4 - Final fallback result:', { 
+          questionAuthor: question.author,
+          allPossibleNames,
+          match: canDelete
+        });
+      } catch (clerkError) {
+        console.log('Level 4 - Could not get Clerk user info in final fallback:', clerkError);
       }
     }
     
@@ -239,21 +281,7 @@ export async function DELETE(request: NextRequest) {
 
     if (!canDelete) {
       console.log('User not authorized to delete this question');
-      return NextResponse.json({ 
-        error: 'Not authorized to delete this question',
-        debug: {
-          questionUserId: question.user_id,
-          currentUserId: userId,
-          questionAuthor: question.author,
-          authorizationSteps: {
-            level1_userIdMatch: question.user_id === userId,
-            level2_authorMatch: userId ? (await clerkClient.users.getUser(userId).then(u => 
-              u.username || u.firstName || u.emailAddresses?.[0]?.emailAddress?.split('@')[0]
-            ).catch(() => null)) === question.author : false,
-            level3_customUserIdFallback: userId && userId.startsWith('user_') && question.user_id && question.user_id.startsWith('user-') && !question.user_id.startsWith('user_')
-          }
-        }
-      }, { status: 403 });
+      return NextResponse.json({ error: 'Not authorized to delete this question' }, { status: 403 });
     }
 
     // PERMANENTLY DELETE the user question from Supabase

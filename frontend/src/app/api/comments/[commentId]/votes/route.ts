@@ -52,12 +52,12 @@ export async function GET(
       ? commentId 
       : generateDeterministicUUID(commentId);
 
-    // Get vote counts from Supabase using the existing votes table
-    console.log('GET: Fetching votes for commentUuid:', commentUuid, 'actualUserId:', actualUserId);
+    // Get vote counts from Supabase using the comment_votes table
+    console.log('GET: Fetching votes for commentId:', commentId, 'actualUserId:', actualUserId);
     const { data: votes, error } = await supabase
-      .from('votes')
+      .from('comment_votes')
       .select('vote_type, user_id')
-      .eq('article_id', commentUuid);
+      .eq('comment_id', commentId);
 
     if (error) {
       console.error('Error fetching comment votes:', error);
@@ -141,43 +141,17 @@ export async function POST(
       }, { status: 500 });
     }
 
-    // Convert comment ID to UUID for Supabase compatibility
-    const commentUuid = generateDeterministicUUID(commentId);
-    console.log('Generated UUID:', commentUuid);
+    // Use integer vote value directly (database expects INTEGER)
+    const voteTypeInt = value;
+    console.log('Vote type int:', voteTypeInt);
 
-    // Determine vote type
-    const voteType = value === 1 ? 1 : -1;
-
-        // First, ensure the article exists in the articles table
-        const { error: articleError } = await supabase
-          .from('articles')
-          .upsert({
-            id: commentUuid,
-            title: `Comment Article ${commentId}`,
-            content: `Article for comment ${commentId}`,
-            source: 'Politix Platform',
-            published_at: new Date().toISOString(),
-            created_at: new Date().toISOString()
-          });
-
-    if (articleError) {
-      console.error('Article upsert error:', articleError);
-      return NextResponse.json({ 
-        error: 'Failed to create article', 
-        details: articleError,
-        success: false,
-        debug: { commentId, commentUuid, actualUserId, voteType }
-      }, { status: 500 });
-    }
-    console.log('Article upsert successful');
-
-        // First, check if user already has a vote for this comment
-        const { data: existingVote, error: existingVoteError } = await supabase
-          .from('votes')
-          .select('id, vote_type')
-          .eq('article_id', commentUuid)
-          .eq('user_id', actualUserId)
-          .single();
+    // Check if user already has a vote for this comment
+    const { data: existingVote, error: existingVoteError } = await supabase
+      .from('comment_votes')
+      .select('id, vote_type')
+      .eq('comment_id', commentId)
+      .eq('user_id', actualUserId)
+      .single();
 
     console.log('Existing vote check:', { existingVote, existingVoteError });
 
@@ -193,14 +167,14 @@ export async function POST(
     if (existingVote) {
       console.log('Found existing vote:', existingVote);
       // User already has a vote
-      if (existingVote.vote_type === voteType) {
+      if (existingVote.vote_type === voteTypeInt) {
         console.log('Same vote clicked - removing vote');
-            // Same vote clicked again - remove it (toggle off)
-            const { error: deleteError } = await supabase
-              .from('votes')
-              .delete()
-              .eq('id', existingVote.id);
-        
+        // Same vote clicked again - remove it (toggle off)
+        const { error: deleteError } = await supabase
+          .from('comment_votes')
+          .delete()
+          .eq('id', existingVote.id);
+      
         if (deleteError) {
           console.error('Delete vote error:', deleteError);
           return NextResponse.json({ 
@@ -212,12 +186,12 @@ export async function POST(
         console.log('Vote deleted successfully');
       } else {
         console.log('Different vote - updating vote');
-            // Different vote - update the existing vote
-            const { error: updateError } = await supabase
-              .from('votes')
-              .update({ vote_type: voteType })
-              .eq('id', existingVote.id);
-        
+        // Different vote - update the existing vote
+        const { error: updateError } = await supabase
+          .from('comment_votes')
+          .update({ vote_type: voteTypeInt })
+          .eq('id', existingVote.id);
+      
         if (updateError) {
           console.error('Update vote error:', updateError);
           return NextResponse.json({ 
@@ -230,32 +204,32 @@ export async function POST(
       }
     } else {
       console.log('No existing vote - creating new vote');
-          // No existing vote - create new vote
-          const { error: insertError } = await supabase
-            .from('votes')
-            .insert({
-              article_id: commentUuid,
-              user_id: actualUserId,
-              vote_type: voteType
-            });
-      
+      // No existing vote - create new vote
+      const { error: insertError } = await supabase
+        .from('comment_votes')
+        .insert({
+          comment_id: commentId,
+          user_id: actualUserId,
+          vote_type: voteTypeInt
+        });
+    
       if (insertError) {
         console.error('Insert vote error:', insertError);
         return NextResponse.json({ 
           error: 'Failed to record vote', 
           details: insertError,
           success: false,
-          debug: { commentId, commentUuid, actualUserId, voteType, insertData: { article_id: commentUuid, user_id: actualUserId, vote_type: voteType } }
+          debug: { commentId, actualUserId, voteTypeInt, insertData: { comment_id: commentId, user_id: actualUserId, vote_type: voteTypeInt } }
         }, { status: 500 });
       }
       console.log('Vote inserted successfully');
     }
 
-            // Get updated vote counts
-            const { data: votes, error: fetchError } = await supabase
-              .from('votes')
-              .select('vote_type, user_id')
-              .eq('article_id', commentUuid);
+    // Get updated vote counts
+    const { data: votes, error: fetchError } = await supabase
+      .from('comment_votes')
+      .select('vote_type, user_id')
+      .eq('comment_id', commentId);
 
     if (fetchError) {
       console.error('Error fetching updated votes:', fetchError);
@@ -281,22 +255,21 @@ export async function POST(
       }
     });
 
-        const response = { 
-          success: true, 
-          message: 'Vote recorded successfully.',
-          commentId,
-          upvotes,
-          downvotes,
-          totalVotes: upvotes + downvotes,
-          userVote,
-          debug: {
-            commentUuid: commentUuid,
-            votesCount: votes?.length || 0,
-            votes: votes,
-            actualUserId,
-            voteType
-          }
-        };
+    const response = { 
+      success: true, 
+      message: 'Vote recorded successfully.',
+      commentId,
+      upvotes,
+      downvotes,
+      totalVotes: upvotes + downvotes,
+      userVote,
+      debug: {
+        votesCount: votes?.length || 0,
+        votes: votes,
+        actualUserId,
+        voteTypeInt
+      }
+    };
 
     console.log('Final response:', response);
     return NextResponse.json(response);

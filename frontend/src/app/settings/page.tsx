@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
+import { PoliticalAffiliationSettings } from '@/components/settings/political-affiliation-settings';
 import { 
   User, 
   Palette, 
@@ -37,15 +38,12 @@ export default function SettingsPage() {
   const { user } = useUserSafe();
   const router = useRouter();
   const { preferences, setPreference, getPreference, loading: preferencesLoading } = useUserPreferences();
-  const [politicalAffiliation, setPoliticalAffiliation] = useState<string>('Not Affiliated');
-  const [originalPoliticalAffiliation, setOriginalPoliticalAffiliation] = useState<string>('Not Affiliated');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('profile');
   const [fontSize, setFontSize] = useState('medium');
   const [originalFontSize, setOriginalFontSize] = useState('medium');
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [hasUnsavedAppearanceChanges, setHasUnsavedAppearanceChanges] = useState(false);
   const [showAllSavedMessage, setShowAllSavedMessage] = useState(false);
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
@@ -73,17 +71,54 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!isSignedIn) {
       router.push('/sign-in');
-    } else {
-      // Fetch platform stats
-      fetch('/api/stats/platform').then(async (res) => {
+      return;
+    }
+
+    // Fetch platform stats with timeout and error handling
+    const fetchStats = async () => {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
+        
+        const res = await fetch('/api/stats/platform', {
+          signal: controller.signal
+        });
+        
+        clearTimeout(timeoutId);
+        
         if (res.ok) {
           const data = await res.json();
           setPlatformStats(data);
+        } else {
+          console.warn('Failed to fetch platform stats:', res.status);
         }
-      }).finally(() => {
+      } catch (error) {
+        if (error.name === 'AbortError') {
+          console.warn('Platform stats fetch timed out');
+        } else {
+          console.error('Error fetching platform stats:', error);
+        }
+        // Set default stats on error
+        setPlatformStats({
+          activeUsers: 0,
+          totalDiscussions: 0,
+          totalComments: 0,
+          totalVotes: 0,
+          recentActivity: {
+            newUsers: 0,
+            newDiscussions: 0,
+            newComments: 0,
+            newVotes: 0,
+          },
+          topUsers: [],
+          politicalDistribution: [],
+        });
+      } finally {
         setStatsLoading(false);
-      });
-    }
+      }
+    };
+
+    fetchStats();
 
     return () => {
       setError(null);
@@ -95,17 +130,12 @@ export default function SettingsPage() {
   // Load preferences when they're available
   useEffect(() => {
     if (!preferencesLoading && isSignedIn) {
-      // Load political affiliation from Supabase preferences
-      const savedAffiliation = preferences.politicalAffiliation || 'Not Affiliated';
-      setPoliticalAffiliation(savedAffiliation);
-      setOriginalPoliticalAffiliation(savedAffiliation);
-      
       // Load font size from Supabase preferences
       const savedFontSize = preferences.fontSize || 'medium';
       setFontSize(savedFontSize);
       setOriginalFontSize(savedFontSize);
     }
-  }, [preferencesLoading, isSignedIn, preferences.politicalAffiliation, preferences.fontSize]);
+  }, [preferencesLoading, isSignedIn, preferences.fontSize]);
 
   // Cleanup effect to revert font size changes if user navigates away without saving
   useEffect(() => {
@@ -119,11 +149,6 @@ export default function SettingsPage() {
     };
   }, [hasUnsavedAppearanceChanges, originalFontSize]);
 
-
-  const handlePartyChange = (party: string) => {
-    setPoliticalAffiliation(party);
-    setHasUnsavedChanges(party !== originalPoliticalAffiliation);
-  };
 
   const handleFontSizeChange = (size: string) => {
     setFontSize(size);
@@ -193,13 +218,11 @@ export default function SettingsPage() {
 
   const saveAllChanges = async () => {
     console.log('=== SAVE CHANGES DEBUG ===');
-    console.log('hasUnsavedChanges:', hasUnsavedChanges);
     console.log('hasUnsavedAppearanceChanges:', hasUnsavedAppearanceChanges);
-    console.log('politicalAffiliation:', politicalAffiliation);
     console.log('fontSize:', fontSize);
     
     // Check if there are any changes to save
-    if (!hasUnsavedChanges && !hasUnsavedAppearanceChanges) {
+    if (!hasUnsavedAppearanceChanges) {
       console.log('No changes to save, returning');
       return;
     }
@@ -210,18 +233,6 @@ export default function SettingsPage() {
     
     try {
       let successMessages = [];
-
-      // Save political affiliation if there are changes
-      if (hasUnsavedChanges) {
-        console.log('Saving political affiliation:', politicalAffiliation);
-        // Store in Supabase preferences
-        await setPreference('politicalAffiliation', politicalAffiliation);
-        
-        setOriginalPoliticalAffiliation(politicalAffiliation);
-        setHasUnsavedChanges(false);
-        successMessages.push('Political affiliation updated successfully');
-        console.log('Political affiliation saved successfully');
-      }
 
       // Save font size if there are changes
       if (hasUnsavedAppearanceChanges) {
@@ -253,7 +264,7 @@ export default function SettingsPage() {
   }
 
   // Show a minimal loading state only if preferences are still loading and we haven't loaded them yet
-  if (preferencesLoading && !politicalAffiliation && !fontSize) {
+  if (preferencesLoading && !fontSize) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
         <div className="text-center">
@@ -367,37 +378,8 @@ export default function SettingsPage() {
                       <h2 className="text-xl font-semibold text-gray-900 mb-4">Profile Information</h2>
                       
                       {/* Political Affiliation */}
-                      <div>
-                        <Label htmlFor="political-affiliation">Political Affiliation</Label>
-                        <div className="mt-1">
-                          <select
-                            id="political-affiliation"
-                            value={politicalAffiliation}
-                            onChange={(e) => handlePartyChange(e.target.value)}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                          >
-                            {PARTIES.map((party) => (
-                              <option key={party} value={party}>
-                                {party}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="text-sm text-muted-foreground mt-3 mb-4">
-                          This helps us understand the political diversity of our community and displays as a badge next to your comments
-                        </div>
-                      </div>
+                      <PoliticalAffiliationSettings />
 
-                      {/* Save Button */}
-                      <div className="pt-6 border-t border-border">
-                        <Button
-                          onClick={saveAllChanges}
-                          disabled={!hasUnsavedChanges || isLoading}
-                          className="w-full bg-green-600 hover:bg-green-700 text-white"
-                        >
-                          {isLoading ? 'Saving...' : 'Save Changes'}
-                        </Button>
-                      </div>
                     </div>
                   </div>
                 )}

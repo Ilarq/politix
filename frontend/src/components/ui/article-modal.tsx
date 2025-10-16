@@ -310,10 +310,16 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       });
       if (!response.ok) throw new Error('Failed to vote');
       const data = await response.json();
-      // Update the comment in the local state
+      // Update the comment in the local state with the correct vote counts
       setComments(prev => prev.map(comment => 
         comment.id === commentId 
-          ? { ...comment, votes: data.votes }
+          ? { 
+              ...comment, 
+              votes: [
+                ...Array(data.upvotes).fill({ value: 1 }),
+                ...Array(data.downvotes).fill({ value: -1 })
+              ]
+            }
           : comment
       ));
     } catch (error) {
@@ -329,12 +335,27 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
   }, [article.id]);
 
 
+  // Helper function to transform comment format recursively
+  const transformCommentFormat = (comment: any): any => ({
+    ...comment,
+    votes: [
+      ...Array(comment.upvotes || 0).fill({ value: 1 }),
+      ...Array(comment.downvotes || 0).fill({ value: -1 })
+    ],
+    replies: comment.replies ? comment.replies.map(transformCommentFormat) : []
+  });
+
   const fetchComments = async () => {
     try {
       const response = await fetch(`/api/comments/post/${article.id}`);
       if (response.ok) {
         const data = await response.json();
-        setComments(data || []);
+        const comments = data.comments || data || [];
+        
+        // Transform comments to match expected format with votes array
+        const transformedComments = comments.map(transformCommentFormat);
+        
+        setComments(transformedComments);
       }
     } catch (err) {
       setError('Failed to load comments');

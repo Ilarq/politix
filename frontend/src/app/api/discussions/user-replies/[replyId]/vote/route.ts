@@ -15,8 +15,6 @@ export async function POST(
     const body = await request.json();
     const { voteType, userId } = body; // 'upvote' or 'downvote'
     
-    console.log('User reply vote POST:', { replyId, voteType, userId });
-
     if (!voteType || !['upvote', 'downvote'].includes(voteType)) {
       return NextResponse.json({ 
         error: 'Invalid vote type. Must be "upvote" or "downvote"' 
@@ -35,7 +33,6 @@ export async function POST(
       .single();
 
     if (fetchError || !reply) {
-      console.error('Error fetching reply:', fetchError);
       return NextResponse.json({ error: 'Reply not found' }, { status: 404 });
     }
 
@@ -47,15 +44,13 @@ export async function POST(
       .eq('user_id', userId)
       .single();
 
+    if (voteCheckError && voteCheckError.code !== 'PGRST116') {
+      return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
+    }
+
     let newUpvotes = reply.upvotes;
     let newDownvotes = reply.downvotes;
     let message = '';
-
-    if (voteCheckError && voteCheckError.code !== 'PGRST116') {
-      // PGRST116 means no rows found, which is expected for new votes
-      console.error('Error checking existing vote:', voteCheckError);
-      return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
-    }
 
     if (existingVote) {
       // User has voted before
@@ -68,7 +63,6 @@ export async function POST(
           .eq('user_id', userId);
 
         if (deleteError) {
-          console.error('Error deleting vote:', deleteError);
           return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
         }
 
@@ -88,7 +82,6 @@ export async function POST(
           .eq('user_id', userId);
 
         if (updateError) {
-          console.error('Error updating vote:', updateError);
           return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
         }
 
@@ -113,7 +106,6 @@ export async function POST(
         });
       
       if (insertError) {
-        console.error('Insert vote error:', insertError);
         return NextResponse.json({ 
           error: 'Failed to record vote', 
           details: insertError 
@@ -141,7 +133,6 @@ export async function POST(
       .single();
 
     if (updateReplyError) {
-      console.error('Error updating reply vote counts:', updateReplyError);
       return NextResponse.json({ error: 'Failed to update reply vote counts' }, { status: 500 });
     }
 

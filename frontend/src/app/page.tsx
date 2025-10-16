@@ -86,7 +86,7 @@ export default function Home() {
     }>;
     totalVoters: number;
   } | null>(null);
-  const { isSignedIn, isLoaded, getToken } = useAuthSafe();
+  const { isSignedIn, isLoaded, getToken, userId: clerkUserId } = useAuthSafe();
   const { session } = useClerkSafe();
   const { preferences, setPreference, getPreference } = useUserPreferences();
 
@@ -94,7 +94,7 @@ export default function Home() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   
   // State for timer display (separate from refresh logic)
-  const [timerDisplay, setTimerDisplay] = useState<Date | null>(null);
+  const [timerDisplay, setTimerDisplay] = useState<number | null>(null);
 
   // Fetch live poll data with voter information
   const fetchLivePollData = async () => {
@@ -263,10 +263,10 @@ export default function Home() {
       
       // Generate a consistent user ID
       let userId = null;
-      if (isSignedIn) {
-        // For signed-in users, let the API route handle getting the Clerk userId
-        console.log('User is signed in, API will get Clerk userId');
-        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      if (isSignedIn && clerkUserId) {
+        // For signed-in users, use the actual Clerk user ID
+        console.log('User is signed in, using Clerk userId:', clerkUserId);
+        userId = clerkUserId;
       } else if (typeof window !== 'undefined') {
         // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
@@ -279,11 +279,8 @@ export default function Home() {
       
       console.log('Fetching user approval vote for userId:', userId, 'isSignedIn:', isSignedIn);
       
-      // For authenticated users, don't pass userId in URL - let the API get it from auth
-      // For anonymous users, pass userId in URL
-      const url = isSignedIn 
-        ? '/api/vote/user-approval-vote'
-        : userId ? `/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}` : '/api/vote/user-approval-vote';
+      // Always pass userId in URL for consistency
+      const url = userId ? `/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}` : '/api/vote/user-approval-vote';
       
       const response = await fetch(url, {
         headers: {
@@ -337,6 +334,12 @@ export default function Home() {
         
         setTop3Articles(newArticles);
         setLastUpdated(new Date());
+        
+        // Reset the timer after successful refresh
+        if (data.nextRefresh) {
+          setNextRefresh(new Date(data.nextRefresh));
+        }
+        
         return newArticles;
       }
     } catch (error) {
@@ -591,24 +594,32 @@ export default function Home() {
       clearInterval(timerRef.current);
     }
     
-    // Set initial timer display
-    setTimerDisplay(nextRefresh);
+    // Set initial timer display with remaining time
+    const initialTimeUntilRefresh = nextRefresh.getTime() - Date.now();
+    setTimerDisplay(initialTimeUntilRefresh);
     
     timerRef.current = setInterval(() => {
       const now = Date.now();
       const timeUntilRefresh = nextRefresh.getTime() - now;
       
+      console.log(`Timer tick: now=${now}, nextRefresh=${nextRefresh.getTime()}, timeUntilRefresh=${timeUntilRefresh}`);
+      
       if (timeUntilRefresh <= 0) {
         // Timer reached 0, trigger refresh
-        getTop3Articles();
+        console.log('Timer reached 0, triggering refresh...');
+        getTop3Articles().then(() => {
+          console.log('Refresh completed, timer will restart automatically');
+        }).catch((error) => {
+          console.error('Refresh failed:', error);
+        });
         // Clear the timer since we're refreshing
         if (timerRef.current) {
           clearInterval(timerRef.current);
           timerRef.current = null;
         }
       } else {
-        // Update timer display
-        setTimerDisplay(new Date(nextRefresh.getTime()));
+        // Update timer display with remaining time
+        setTimerDisplay(timeUntilRefresh);
       }
     }, 1000);
 
@@ -669,10 +680,10 @@ export default function Home() {
       
       // Generate a consistent user ID
       let userId = null;
-      if (isSignedIn) {
-        // For signed-in users, let the API route handle getting the Clerk userId
-        console.log('User is signed in, API will get Clerk userId');
-        userId = 'signed-in-user'; // Placeholder - API will get real userId
+      if (isSignedIn && clerkUserId) {
+        // For signed-in users, use the actual Clerk user ID
+        console.log('User is signed in, using Clerk userId:', clerkUserId);
+        userId = clerkUserId;
       } else if (typeof window !== 'undefined') {
         // For anonymous users, generate a consistent ID
         let anonymousId = getPreference('anonymousId', '');
@@ -756,7 +767,7 @@ export default function Home() {
                           {timerDisplay && (
                             <div className="flex items-center gap-2">
                               <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                              <span>Next refresh in: {Math.max(0, Math.floor((timerDisplay.getTime() - Date.now()) / 1000 / 60))}m {Math.max(0, Math.floor(((timerDisplay.getTime() - Date.now()) / 1000) % 60))}s</span>
+                              <span>Next refresh in: {Math.max(0, Math.floor(timerDisplay / 1000 / 60))}m {Math.max(0, Math.floor((timerDisplay / 1000) % 60))}s</span>
                             </div>
                           )}
                           {lastUpdated && (

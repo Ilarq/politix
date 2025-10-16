@@ -6,7 +6,7 @@ import { useAuthSafe, useClerkSafe, useUserSafe } from '@/hooks/use-auth-safe'
 import { useUserPreferences } from '@/hooks/use-user-preferences'
 import toast from 'react-hot-toast'
 import { useState, useEffect } from 'react'
-import { Send, Pencil, Trash2, X, Check, Flag } from 'lucide-react'
+import { Send, Pencil, Trash2, X, Check, Flag, Reply } from 'lucide-react'
 import { useCommentVote } from '@/hooks/use-comment-vote'
 import Link from 'next/link'
 import { SignInPrompt } from '@/components/ui/signin-prompt'
@@ -129,57 +129,63 @@ function NewsReplyComponent({
   handleReportComment: (commentId: string, username: string, content: string) => void;
 }) {
   return (
-    <div className="bg-gray-50 rounded p-2 border-l-2 border-gray-300">
-      <div className="flex items-center mb-1">
-        <span className="font-semibold text-xs text-gray-600 mr-2">
-          {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
-        </span>
-        {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
-        {reply.parent && (
-          <span className="text-xs text-gray-500 mr-2">
-            replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
+    <div className="p-3 border-l-2 border-gray-300">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center">
+          <span className="font-semibold text-xs text-gray-600 mr-2">
+            {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
           </span>
-        )}
-        <span className="text-xs text-gray-500">
-          {formatTimeAgo(reply.createdAt)}
-        </span>
-        {isSignedIn && reply.userId === user?.id && (
-          <button
-            onClick={() => handleDeleteComment(reply.id)}
-            className="ml-auto p-1 hover:bg-gray-100 rounded transition-colors group"
-            aria-label="Delete reply"
-          >
-            <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-          </button>
-        )}
+          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
+          {reply.parent && (
+            <span className="text-xs text-gray-500 mr-2 ml-1">
+              replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center">
+          <span className="text-xs text-gray-500 mr-2">
+            {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
+          </span>
+          {isSignedIn && reply.userId === user?.id && (
+            <button
+              onClick={() => handleDeleteComment(reply.id)}
+              className="p-1 hover:bg-gray-100 rounded transition-colors group"
+              aria-label="Delete reply"
+            >
+              <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+            </button>
+          )}
+        </div>
       </div>
-      <div className="flex items-center gap-2">
-        <div className="text-sm text-gray-700 flex-1">{safeRender(reply.content)}</div>
-        <div className="flex items-center gap-2">
+      <p className="text-gray-700 mb-3">{safeRender(reply.content)}</p>
+      
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-1">
           <CommentVoteButtons
             commentId={reply.id}
             initialUpvotes={commentVotes[reply.id]?.upvotes || 0}
             initialDownvotes={commentVotes[reply.id]?.downvotes || 0}
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
           />
+        </div>
+        <div className="flex items-center gap-2">
           <button
             onClick={() => handleReportComment(reply.id, safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'), safeRender(reply.content))}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
-            <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+            <Flag size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
           </button>
+          {isSignedIn && (
+            <button
+              onClick={() => setReplyingTo(reply.id)}
+              className="text-blue-600 hover:text-blue-800 text-sm flex items-center"
+            >
+              <Reply className="w-3 h-3 mr-1" />
+              Reply
+            </button>
+          )}
         </div>
-      </div>
-      
-      {/* Reply button for this reply */}
-      <div className="flex items-center gap-2 mt-2">
-        <button
-          onClick={() => setReplyingTo(reply.id)}
-          className="text-xs text-blue-600 hover:text-blue-800 px-2 py-1 hover:bg-blue-50 rounded transition-colors"
-        >
-          Reply
-        </button>
       </div>
 
       {/* Reply form for this reply */}
@@ -225,7 +231,7 @@ function NewsReplyComponent({
       {/* Nested replies */}
       {reply.replies && reply.replies.length > 0 && (
         <div className="ml-4 mt-2 space-y-2">
-          {reply.replies.map((nestedReply: any) => (
+          {reply.replies.slice(0, 1).map((nestedReply: any) => (
             <NewsReplyComponent
               key={nestedReply.id}
               reply={nestedReply}
@@ -855,7 +861,7 @@ export function NewsCard({
                     position: 'absolute',
                     left: 0,
                     right: 0,
-                    color: flash === 'up' ? '#22c55e' : '#000000', // green-500
+                    color: flash === 'up' ? '#22c55e' : '#000000',
                 }}
                   exit={{ y: -20, opacity: 0, position: 'absolute', left: 0, right: 0 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 20, color: { duration: 0.3 } }}
@@ -884,7 +890,7 @@ export function NewsCard({
                     position: 'absolute',
                     left: 0,
                     right: 0,
-                    color: flash === 'down' ? '#ef4444' : '#000000', // red-500
+                    color: flash === 'down' ? '#ef4444' : '#000000',
                 }}
                   exit={{ y: -20, opacity: 0, position: 'absolute', left: 0, right: 0 }}
                   transition={{ type: 'spring', stiffness: 300, damping: 20, color: { duration: 0.3 } }}
@@ -1019,29 +1025,33 @@ export function NewsCard({
                     <div className="text-red-500 text-sm font-medium mb-2">{commentError}</div>
                   ) : comments.length > 0 ? (
                     <>
-                      <div className="space-y-3">
-                        {comments.slice(0, 5).map((comment) => {
+                      <div className="space-y-4">
+                        {comments.slice(0, 1).map((comment) => {
                           return (
-                            <div key={comment.id} className="bg-white rounded p-2 border border-gray-200 flex flex-col">
-                              <div className="flex items-center mb-1">
-                                <span className="font-semibold text-xs text-gray-700 mr-2">
-                                  {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
-                                </span>
-                                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
+                            <div key={comment.id} className="border border-gray-200 rounded-lg p-4 bg-white shadow-sm">
+                              <div className="flex items-center justify-between mb-2">
+                                <div className="flex items-center">
+                                  <span className="font-semibold text-sm text-gray-700 mr-2">
+                                    {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
+                                  </span>
+                                  {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
+                                  <span className="text-xs text-gray-500 ml-2">
+                                    {formatTimeAgo(comment.createdAt)}
+                                  </span>
+                                </div>
                                 {isSignedIn && comment.userId?.toString() === user?.id?.toString() && (
-                                  <div className="ml-auto flex items-center gap-1">
-                                    <button
-                                      onClick={() => handleDeleteComment(comment.id)}
-                                      className="p-1 hover:bg-gray-100 rounded transition-colors group"
-                                      aria-label="Delete comment"
-                                    >
-                                      <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                                    </button>
-                                  </div>
+                                  <button
+                                    onClick={() => handleDeleteComment(comment.id)}
+                                    className="p-1 hover:bg-gray-100 rounded transition-colors group"
+                                    aria-label="Delete comment"
+                                  >
+                                    <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                                  </button>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2">
-                                <div className="text-sm text-gray-800 flex-1">{comment.content}</div>
+                              <p className="text-gray-700 mb-3">{comment.content}</p>
+                              
+                              <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-1">
                                   <CommentVoteButtons
                                     commentId={comment.id}
@@ -1049,18 +1059,21 @@ export function NewsCard({
                                     initialDownvotes={commentVotes[comment.id]?.downvotes || 0}
                                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                                   />
+                                </div>
+                                <div className="flex items-center gap-2">
                                   <button
                                     onClick={() => handleReportComment(comment.id, cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous', comment.content)}
                                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                                     aria-label="Report comment"
                                   >
-                                    <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                                    <Flag size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
                                   </button>
                                   {isSignedIn && (
                                     <button
                                       onClick={() => handleReply(comment.id)}
-                                      className="text-xs text-blue-600 hover:text-blue-800 px-2 py-1 hover:bg-blue-50 rounded transition-colors"
+                                      className="text-blue-600 hover:text-blue-800 text-sm flex items-center"
                                     >
+                                      <Reply className="w-3 h-3 mr-1" />
                                       Reply
                                     </button>
                                   )}
@@ -1069,7 +1082,7 @@ export function NewsCard({
                               {/* Replies */}
                               {comment.replies && comment.replies.length > 0 && (
                                 <div className="ml-4 mt-2 space-y-2">
-                                  {comment.replies.map((reply: any) => (
+                                  {comment.replies.slice(0, 1).map((reply: any) => (
                                     <NewsReplyComponent
                                       key={reply.id}
                                       reply={reply}
@@ -1134,14 +1147,16 @@ export function NewsCard({
                           );
                         })}
                       </div>
-                      {comments.length > 5 && (
+                      {(comments.length > 1 || comments.some(comment => comment.replies && comment.replies.length > 1)) && (
                         <div className="mt-4 text-center">
-                          <Link
-                            href={`/discussions?id=${id}&article=${encodeURIComponent(title)}`}
-                            className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors"
+                          <Button
+                            onClick={handleJoinDiscussion}
+                            variant="outline"
+                            size="sm"
+                            className="w-full bg-white hover:bg-gray-50"
                           >
-                            Read All Discussions ({comments.length} comments)
-                          </Link>
+                            Join Discussion to see more comments
+                          </Button>
                         </div>
                       )}
                     </>
@@ -1290,8 +1305,10 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(1)}
-          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
+          animate={{ 
+            scale: flash === 'up' ? 1.1 : 1
+          }}
+          transition={{ scale: { duration: 0.1 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >
@@ -1301,8 +1318,10 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(-1)}
-          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
+          animate={{ 
+            scale: flash === 'down' ? 1.1 : 1
+          }}
+          transition={{ scale: { duration: 0.1 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >

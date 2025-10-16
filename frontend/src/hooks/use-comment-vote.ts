@@ -11,6 +11,40 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
   const [loading, setLoading] = useState(false)
 
   const handleVote = async (value: number) => {
+    // Optimistic update - immediately update UI
+    const previousUpvotes = upvotes
+    const previousDownvotes = downvotes
+
+    // Calculate optimistic vote counts
+    let newUpvotes = upvotes
+    let newDownvotes = downvotes
+
+    if (value === 1) {
+      // Upvote
+      if (previousDownvotes > 0) {
+        newDownvotes = Math.max(0, previousDownvotes - 1)
+      }
+      newUpvotes = previousUpvotes + 1
+    } else if (value === -1) {
+      // Downvote
+      if (previousUpvotes > 0) {
+        newUpvotes = Math.max(0, previousUpvotes - 1)
+      }
+      newDownvotes = previousDownvotes + 1
+    } else {
+      // Remove vote (value === 0)
+      if (previousUpvotes > 0) {
+        newUpvotes = Math.max(0, previousUpvotes - 1)
+      }
+      if (previousDownvotes > 0) {
+        newDownvotes = Math.max(0, previousDownvotes - 1)
+      }
+    }
+
+    // Apply optimistic update immediately
+    setUpvotes(newUpvotes)
+    setDownvotes(newDownvotes)
+    
     setLoading(true)
     try {
       // Generate a consistent user ID
@@ -28,30 +62,53 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
         userId = anonymousId;
       }
 
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+
+      // Add authorization header if user is signed in
+      if (isSignedIn) {
+        try {
+          const token = await getToken();
+          if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+          }
+        } catch (tokenError) {
+          // Continue without token
+        }
+      }
+
+      const requestBody = { commentId, voteValue: value, userId };
+
       const response = await fetch('/api/comment-votes', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ commentId, voteValue: value, userId }),
+        headers,
+        body: JSON.stringify(requestBody),
       })
       
       if (!response.ok) {
-        throw new Error('Failed to vote')
+        throw new Error(`Failed to vote: ${response.status}`)
       }
       
       const data = await response.json()
       
-      // Update local state with new counts
-      setUpvotes(data.upvotes ?? upvotes)
-      setDownvotes(data.downvotes ?? downvotes)
+      // Update with server response (in case of discrepancies)
+      setUpvotes(data.upvotes ?? newUpvotes)
+      setDownvotes(data.downvotes ?? newDownvotes)
       
       // Return updated vote counts from server
-      return { 
-        upvotes: data.upvotes ?? upvotes, 
-        downvotes: data.downvotes ?? downvotes 
-      }
+      const result = { 
+        upvotes: data.upvotes ?? newUpvotes, 
+        downvotes: data.downvotes ?? newDownvotes 
+      };
+      return result;
     } catch (error) {
+      console.error('Vote error:', error);
+      
+      // Revert optimistic update on error
+      setUpvotes(previousUpvotes)
+      setDownvotes(previousDownvotes)
+      
       toast.error('Failed to vote. Please try again.')
       return null
     } finally {

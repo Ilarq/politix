@@ -15,59 +15,65 @@ export async function GET(
     const isPositive = changeNum > 0;
     const isNegative = changeNum < 0;
 
-    // Fetch real news from GNews API
+    // Try to fetch real news from GNews API, but provide fallback if it fails
     const gnewsApiKey = process.env.GNEWS_API_KEY;
-    if (!gnewsApiKey) {
-      console.error('GNews API key not found');
-      return NextResponse.json({ error: 'News service not configured' }, { status: 500 });
-    }
+    let realNews: any[] = [];
 
-    // Search for news about this specific stock
-    const searchQuery = `${symbol} stock OR ${symbol} earnings OR ${symbol} analyst OR ${symbol} price target`;
-    const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(searchQuery)}&lang=en&country=us&max=5&apikey=${gnewsApiKey}`;
-    
-    console.log(`Fetching news for ${symbol} with query: ${searchQuery}`);
-    
-    const response = await fetch(gnewsUrl);
-    if (!response.ok) {
-      console.error(`GNews API error: ${response.status} ${response.statusText}`);
-      return NextResponse.json({ error: 'Failed to fetch news' }, { status: 500 });
-    }
+    if (gnewsApiKey) {
+      try {
+        // Search for news about this specific stock
+        const searchQuery = `${symbol} stock OR ${symbol} earnings OR ${symbol} analyst OR ${symbol} price target`;
+        const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(searchQuery)}&lang=en&country=us&max=5&apikey=${gnewsApiKey}`;
+        
+        console.log(`Fetching news for ${symbol} with query: ${searchQuery}`);
+        
+        const response = await fetch(gnewsUrl);
+        
+        if (response.ok) {
+          const data = await response.json();
+          console.log(`Found ${data.articles?.length || 0} articles for ${symbol}`);
 
-    const data = await response.json();
-    console.log(`Found ${data.articles?.length || 0} articles for ${symbol}`);
+          // Transform GNews articles to match our format
+          realNews = (data.articles || []).map((article: any, index: number) => {
+            // Determine sentiment based on stock movement and article content
+            let sentiment = 'neutral';
+            const titleLower = article.title?.toLowerCase() || '';
+            const descriptionLower = article.description?.toLowerCase() || '';
+            
+            if (isPositive) {
+              if (titleLower.includes('surge') || titleLower.includes('rise') || titleLower.includes('gain') || 
+                  titleLower.includes('beat') || titleLower.includes('strong') || titleLower.includes('upgrade')) {
+                sentiment = 'positive';
+              }
+            } else if (isNegative) {
+              if (titleLower.includes('drop') || titleLower.includes('fall') || titleLower.includes('decline') || 
+                  titleLower.includes('miss') || titleLower.includes('weak') || titleLower.includes('downgrade')) {
+                sentiment = 'negative';
+              }
+            }
 
-    // Transform GNews articles to match our format
-    const realNews = (data.articles || []).map((article: any, index: number) => {
-      // Determine sentiment based on stock movement and article content
-      let sentiment = 'neutral';
-      const titleLower = article.title?.toLowerCase() || '';
-      const descriptionLower = article.description?.toLowerCase() || '';
-      
-      if (isPositive) {
-        if (titleLower.includes('surge') || titleLower.includes('rise') || titleLower.includes('gain') || 
-            titleLower.includes('beat') || titleLower.includes('strong') || titleLower.includes('upgrade')) {
-          sentiment = 'positive';
+            return {
+              id: `news-${symbol}-${index + 1}`,
+              title: article.title || `${symbol} Stock News`,
+              description: article.description || `Latest news and analysis for ${symbol} stock.`,
+              source: { name: article.source?.name || 'Financial News' },
+              url: article.url || '#',
+              publishedAt: article.publishedAt || new Date().toISOString(),
+              category: 'finance',
+              imageUrl: article.image || 'https://via.placeholder.com/400x200?text=Stock+News',
+              sentiment
+            };
+          });
+        } else {
+          console.error(`GNews API error for ${symbol}: ${response.status} ${response.statusText}`);
         }
-      } else if (isNegative) {
-        if (titleLower.includes('drop') || titleLower.includes('fall') || titleLower.includes('decline') || 
-            titleLower.includes('miss') || titleLower.includes('weak') || titleLower.includes('downgrade')) {
-          sentiment = 'negative';
-        }
+      } catch (error) {
+        console.error(`Error fetching news for ${symbol}:`, error);
+        // Continue with fallback news
       }
-
-      return {
-        id: `news-${symbol}-${index + 1}`,
-        title: article.title || `${symbol} Stock News`,
-        description: article.description || `Latest news and analysis for ${symbol} stock.`,
-        source: { name: article.source?.name || 'Financial News' },
-        url: article.url || '#',
-        publishedAt: article.publishedAt || new Date().toISOString(),
-        category: 'finance',
-        imageUrl: article.image || 'https://via.placeholder.com/400x200?text=Stock+News',
-        sentiment
-      };
-    });
+    } else {
+      console.log(`No GNews API key found for ${symbol}, using fallback news`);
+    }
 
     // If no real news found, provide fallback with stock movement context
     if (realNews.length === 0) {
@@ -105,4 +111,3 @@ export async function GET(
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
-

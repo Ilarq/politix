@@ -50,8 +50,8 @@ export async function POST(
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Convert vote type to integer (1 for upvote, -1 for downvote)
-    const voteValue = voteType === 'upvote' ? 1 : -1;
+    // Convert vote type to text format expected by database
+    const voteTypeText = voteType;
 
     // Check if user already voted on this comment
     const { data: existingVote, error: checkError } = await supabase
@@ -69,7 +69,7 @@ export async function POST(
     let result;
     if (existingVote) {
       // Update existing vote
-      if (existingVote.vote_type === voteValue) {
+      if (existingVote.vote_type === voteTypeText) {
         // Same vote type - remove the vote
         const { error: deleteError } = await supabase
           .from('comment_votes')
@@ -86,7 +86,7 @@ export async function POST(
         // Different vote type - update the vote
         const { error: updateError } = await supabase
           .from('comment_votes')
-          .update({ vote_type: voteValue })
+          .update({ vote_type: voteTypeText })
           .eq('comment_id', commentId)
           .eq('user_id', userId);
 
@@ -103,7 +103,7 @@ export async function POST(
         .insert({
           comment_id: commentId,
           user_id: userId,
-          vote_type: voteValue
+          vote_type: voteTypeText
         });
 
       if (insertError) {
@@ -124,8 +124,8 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to fetch vote counts' }, { status: 500 });
     }
 
-    const upvotes = voteCounts?.filter(v => v.vote_type === 1).length || 0;
-    const downvotes = voteCounts?.filter(v => v.vote_type === -1).length || 0;
+    const upvotes = voteCounts?.filter(v => v.vote_type === 'upvote').length || 0;
+    const downvotes = voteCounts?.filter(v => v.vote_type === 'downvote').length || 0;
     const totalVotes = upvotes + downvotes;
     const netScore = upvotes - downvotes;
 
@@ -137,7 +137,7 @@ export async function POST(
       .eq('user_id', userId)
       .single();
 
-    const userVote = userVoteData?.vote_type || null;
+    const userVote = userVoteData?.vote_type === 'upvote' ? 1 : userVoteData?.vote_type === 'downvote' ? -1 : null;
 
     return NextResponse.json({
       success: true,
@@ -192,8 +192,8 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch vote counts' }, { status: 500 });
     }
 
-    const upvotes = voteCounts?.filter(v => v.vote_type === 1).length || 0;
-    const downvotes = voteCounts?.filter(v => v.vote_type === -1).length || 0;
+    const upvotes = voteCounts?.filter(v => v.vote_type === 'upvote').length || 0;
+    const downvotes = voteCounts?.filter(v => v.vote_type === 'downvote').length || 0;
     const totalVotes = upvotes + downvotes;
     const netScore = upvotes - downvotes;
 
@@ -205,7 +205,7 @@ export async function GET(
       .eq('user_id', userId)
       .single();
 
-    const userVote = userVoteData?.vote_type || null;
+    const userVote = userVoteData?.vote_type === 'upvote' ? 1 : userVoteData?.vote_type === 'downvote' ? -1 : null;
 
     return NextResponse.json({
       success: true,

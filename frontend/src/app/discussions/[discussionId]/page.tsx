@@ -4,9 +4,46 @@ import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
 import { ArrowLeft, MessageCircle, ThumbsUp, ThumbsDown, Reply, Flag, Trash2 } from 'lucide-react';
+import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 import { formatTimeAgo } from '@/lib/utils';
 import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
 import { DiscussionVoteButtons } from '@/components/ui/discussion-vote-buttons';
+import { useUserPreferences } from '@/hooks/use-user-preferences';
+
+// Helper function to get political affiliation for a comment (prioritizing current user's settings)
+const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
+  // First check if this is the current user's comment - prioritize their current settings
+  if (currentUser && comment.author) {
+    const currentUsername = currentUser.username || 
+                           (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
+                           currentUser.firstName ||
+                           (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
+    
+    // Check if the author matches (either exact match or starts with currentUsername|)
+    if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
+      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+      if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
+        return savedAffiliation;
+      }
+    }
+  }
+  
+  // Fallback to stored database values for other users' comments
+  if (comment.user?.politicalAffiliation) {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none') {
+      return politicalAffiliation;
+    }
+  }
+  
+  return null;
+};
 
 interface Comment {
   id: string;
@@ -41,6 +78,7 @@ export default function UserDiscussionPage() {
   const params = useParams();
   const router = useRouter();
   const { user, isSignedIn } = useUser();
+  const { getPreference } = useUserPreferences();
   const discussionId = params.discussionId as string;
 
   const [discussion, setDiscussion] = useState<Discussion | null>(null);
@@ -111,7 +149,7 @@ export default function UserDiscussionPage() {
             replies: [],
             user: reply.user || { 
               username: reply.author,
-              politicalAffiliation: reply.political_affiliation || 'Democrat' 
+              politicalAffiliation: reply.political_affiliation || 'Not Affiliated' 
             }
           }));
 
@@ -170,7 +208,7 @@ export default function UserDiscussionPage() {
           discussionId: discussionId,
           parentReplyId: parentReplyId || replyingTo,
           username: user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Anonymous',
-          politicalAffiliation: 'Democrat' // Default for testing - in production this would come from user preferences
+          politicalAffiliation: getPreference('politicalAffiliation', 'Not Affiliated')
         }),
       });
 
@@ -244,12 +282,8 @@ export default function UserDiscussionPage() {
                 <span className="font-semibold text-sm text-gray-700 mr-2">
                   {nestedReply.user?.username || nestedReply.author || 'Anonymous'}
                 </span>
-                {nestedReply.user?.politicalAffiliation && nestedReply.user.politicalAffiliation !== 'Not Affiliated' && (
-                  <span className="ml-2 mr-4 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center bg-gray-100 text-gray-400">
-                    • {nestedReply.user.politicalAffiliation}
-                  </span>
-                )}
-                <span className="text-xs text-gray-500 mr-2">
+                <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(nestedReply, user, getPreference)} />
+                <span className="text-xs text-gray-500 mr-2 ml-1">
                   replied to {parentComment.user?.username || parentComment.author || 'Anonymous'}
                 </span>
                 <span className="text-xs text-gray-500">
@@ -453,11 +487,7 @@ export default function UserDiscussionPage() {
                         <span className="font-semibold text-sm text-gray-700 mr-2">
                           {comment.user?.username || comment.author || 'Anonymous'}
                         </span>
-                        {comment.user?.politicalAffiliation && comment.user.politicalAffiliation !== 'Not Affiliated' && (
-                          <span className="ml-2 mr-4 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center bg-gray-100 text-gray-400">
-                            • {comment.user.politicalAffiliation}
-                          </span>
-                        )}
+                        <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(comment, user, getPreference)} />
                         <span className="text-xs text-gray-500">
                           {formatTimeAgo(new Date(comment.createdAt))}
                         </span>

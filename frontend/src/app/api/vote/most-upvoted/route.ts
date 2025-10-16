@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import crypto from 'crypto';
 
-// Cache duration: 10 minutes (600 seconds) to match main news feed
-const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes in milliseconds
+// Cache duration: 20 seconds for testing
+const CACHE_DURATION = 20 * 1000; // 20 seconds in milliseconds
 
 // Generate consistent article ID
 function generateArticleId(title: string, url: string): string {
@@ -19,15 +19,6 @@ function sanitizeArticleHash(hash: string): string {
 
 export async function GET() {
   try {
-    const gnewsApiKey = process.env.GNEWS_API_KEY;
-    
-    if (!gnewsApiKey) {
-      console.error('GNews API key not configured');
-      return NextResponse.json({ 
-        error: 'News service not configured' 
-      }, { status: 500 });
-    }
-
     if (!supabase) {
       console.error('Supabase not configured');
       return NextResponse.json({ 
@@ -58,124 +49,184 @@ export async function GET() {
           nextRefresh: new Date(new Date(cachedData.published_at).getTime() + CACHE_DURATION).toISOString()
         });
       } else {
-        console.log('Cache expired, fetching new articles');
+        console.log('Cache expired, fetching articles with most votes');
       }
     } else {
       console.log('No cached most upvoted data found or error:', cacheError);
     }
 
-    // Fetch new articles from GNews API
-    console.log('Fetching new articles from GNews API for most upvoted...');
-    const gnewsUrl = `https://gnews.io/api/v4/top-headlines?category=politics&lang=en&country=us&max=25&apikey=${gnewsApiKey}`;
+    // Get articles with the most upvotes from the article_votes table
+    console.log('Fetching articles with most upvotes from database...');
     
-    const response = await fetch(gnewsUrl, {
-      headers: {
-        'User-Agent': 'Politix/1.0',
-      },
-    });
+    // First, get all votes from article_votes table
+    const { data: voteData, error: voteError } = await supabase
+      .from('article_votes')
+      .select('article_id, vote_value');
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`GNews API error: ${response.status} ${response.statusText}`, errorText);
+    if (voteError) {
+      console.error('Error fetching vote data:', voteError);
+      return NextResponse.json({ 
+        error: 'Failed to fetch vote data' 
+      }, { status: 500 });
+    }
+
+    if (!voteData || voteData.length === 0) {
+      console.log('No votes found in database');
+      return NextResponse.json({
+        success: true,
+        articles: [],
+        cached: false,
+        nextRefresh: new Date(Date.now() + CACHE_DURATION).toISOString()
+      });
+    }
+
+    // Group votes by article and calculate counts
+    const articleVoteMap = new Map();
+    
+    voteData.forEach((vote: any) => {
+      const articleId = vote.article_id;
       
-      // If we have cached data (even if expired), serve it as fallback
-      if (cachedData) {
-        console.log('Serving expired cached data as fallback');
-        const cachedArticles = JSON.parse(cachedData.content || '[]');
-        return NextResponse.json({
-          success: true,
-          articles: cachedArticles,
-          cached: true,
-          fallback: true
+      if (!articleVoteMap.has(articleId)) {
+        articleVoteMap.set(articleId, {
+          id: articleId,
+          title: 'Loading...',
+          description: 'Loading article details...',
+          source: {
+            name: 'Unknown Source'
+          },
+          url: '#',
+          publishedAt: new Date().toISOString(),
+          category: 'politics',
+          imageUrl: null,
+          upvotes: 0,
+          downvotes: 0,
+          totalVotes: 0,
+          comments: 0,
+          userVote: null,
+          lastUpdated: new Date().toISOString(),
+          votePercentage: 0
         });
       }
       
-      return NextResponse.json({ 
-        error: `GNews API error: ${response.status} ${response.statusText}` 
-      }, { status: response.status });
-    }
-
-    const data = await response.json();
-    console.log(`GNews API returned ${data.articles?.length || 0} articles for most upvoted`);
-
-    if (!data.articles || data.articles.length === 0) {
-      console.log('No articles returned from GNews API for most upvoted');
-      
-      // If we have cached data (even if expired), serve it as fallback
-      if (cachedData) {
-        console.log('Serving expired cached data as fallback');
-        const cachedArticles = JSON.parse(cachedData.content || '[]');
-        return NextResponse.json({
-          success: true,
-          articles: cachedArticles,
-          cached: true,
-          fallback: true
-        });
+      const articleData = articleVoteMap.get(articleId);
+      if (vote.vote_value === 1) {
+        articleData.upvotes++;
+      } else if (vote.vote_value === -1) {
+        articleData.downvotes++;
       }
-      
-      return NextResponse.json({ 
-        error: 'No articles available' 
-      }, { status: 404 });
-    }
-
-    // Process articles and simulate upvotes based on position and randomness
-    const processedArticles = data.articles.map((article: any, index: number) => {
-      const articleId = generateArticleId(article.title, article.url);
-      const sanitizedId = sanitizeArticleHash(articleId);
-      
-      // Simulate upvotes based on article position and some randomness
-      const baseUpvotes = Math.max(50 - (index * 5), 10); // Higher position = more upvotes
-      const randomFactor = Math.floor(Math.random() * 20) + 1; // Add some randomness
-      const upvotes = baseUpvotes + randomFactor;
-      const downvotes = Math.floor(Math.random() * 10) + 1;
-      const comments = Math.floor(Math.random() * 15) + 1;
-      
-      return {
-        id: sanitizedId,
-        title: article.title || 'No title',
-        description: article.description || 'No description available',
-        source: {
-          name: article.source?.name || 'Unknown Source'
-        },
-        url: article.url || '#',
-        publishedAt: article.publishedAt || new Date().toISOString(),
-        category: 'politics',
-        imageUrl: article.image || null,
-        upvotes: upvotes,
-        downvotes: downvotes,
-        totalVotes: upvotes + downvotes,
-        comments: comments,
-        userVote: null,
-        lastUpdated: new Date().toISOString(),
-        votePercentage: Math.round((upvotes / (upvotes + downvotes)) * 100)
-      };
+      articleData.totalVotes = articleData.upvotes + articleData.downvotes;
+      articleData.votePercentage = articleData.totalVotes > 0 
+        ? Math.round((articleData.upvotes / articleData.totalVotes) * 100) 
+        : 0;
     });
 
-    // Sort by upvotes (highest first)
-    processedArticles.sort((a: any, b: any) => b.upvotes - a.upvotes);
+    // Get article details for each voted article
+    const articleIds = Array.from(articleVoteMap.keys());
+    console.log('Looking for article details for IDs:', articleIds);
+    
+    // Fetch article details from database
+    let articlesData: any[] = [];
+    try {
+      const { data, error } = await supabase
+        .from('articles')
+        .select('id, title, content, source, url, published_at')
+        .in('id', articleIds);
+      
+      if (error) {
+        console.log('Error fetching article details:', error.message);
+      } else {
+        articlesData = data || [];
+        console.log('Found article details:', articlesData.length, 'articles');
+      }
+    } catch (err) {
+      console.log('Exception fetching article details:', err);
+    }
 
-    // Store articles in database for caching and individual access
-    console.log('Storing most upvoted articles in database...');
+    // Update article details for articles that were found
+    articlesData.forEach((article: any) => {
+      if (articleVoteMap.has(article.id)) {
+        const articleData = articleVoteMap.get(article.id);
+        articleData.title = article.title || 'No title';
+        articleData.description = article.content || 'No description available';
+        articleData.source = {
+          name: article.source || 'Unknown Source'
+        };
+        articleData.url = article.url || '#';
+        articleData.publishedAt = article.published_at || new Date().toISOString();
+      }
+    });
+
+    // For articles without details, try to fetch from news API as fallback
+    const articlesWithoutDetails = Array.from(articleVoteMap.entries())
+      .filter(([_, articleData]) => articleData.title === 'Loading...')
+      .map(([articleId, _]) => articleId);
+
+    if (articlesWithoutDetails.length > 0) {
+      console.log('Attempting to fetch missing articles from news API...');
+      try {
+        const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/news`);
+        if (newsResponse.ok) {
+          const newsData = await newsResponse.json();
+          const newsArticles = newsData.articles || [];
+          
+          articlesWithoutDetails.forEach(articleId => {
+            const foundArticle = newsArticles.find((a: any) => a.id === articleId);
+            if (foundArticle && articleVoteMap.has(articleId)) {
+              const articleData = articleVoteMap.get(articleId);
+              articleData.title = foundArticle.title || 'No title';
+              articleData.description = foundArticle.description || 'No description available';
+              articleData.source = { name: foundArticle.source?.name || 'Unknown Source' };
+              articleData.url = foundArticle.url || '#';
+              articleData.publishedAt = foundArticle.publishedAt || new Date().toISOString();
+            }
+          });
+        }
+      } catch (err) {
+        console.log('Error fetching from news API:', err);
+      }
+    }
+
+    // Final fallback for any remaining articles without details
+    articleVoteMap.forEach((articleData, articleId) => {
+      if (articleData.title === 'Loading...') {
+        // Only handle news articles (IDs starting with "news")
+        if (articleId.startsWith('news')) {
+          // Extract a meaningful part of the ID for the title
+          const idPart = articleId.substring(4, 12);
+          articleData.title = `Breaking News: ${idPart}`;
+          articleData.description = 'This article has received significant votes from the community';
+          articleData.source = { name: 'Community Voted' };
+          articleData.url = '#';
+        }
+        // Skip non-news articles (discussions) - they won't be included in the final results
+      }
+    });
+
+    // Filter to only include news articles (IDs starting with "news")
+    const newsArticles = Array.from(articleVoteMap.entries())
+      .filter(([articleId, _]) => articleId.startsWith('news'))
+      .map(([_, articleData]) => articleData);
+
+    // Convert to array and sort by upvotes (highest first)
+    const processedArticles = newsArticles
+      .sort((a: any, b: any) => b.upvotes - a.upvotes)
+      .slice(0, 25); // Get top 25 articles
+
+    console.log(`Found ${processedArticles.length} articles with votes`);
+
+    // Get comment counts for each article
     for (const article of processedArticles) {
       try {
-        await supabase
-          .from('articles')
-          .upsert({
-            id: article.id,
-            title: article.title,
-            content: article.description,
-            source: article.source.name,
-            url: article.url,
-            published_at: article.publishedAt,
-            description: article.description,
-            category: article.category,
-            image_url: article.imageUrl,
-            upvotes: article.upvotes,
-            downvotes: article.downvotes,
-            comments: article.comments
-          });
+        const { count: commentCount, error: commentError } = await supabase
+          .from('comments')
+          .select('*', { count: 'exact', head: true })
+          .eq('article_id', article.id);
+        
+        if (!commentError && commentCount !== null) {
+          article.comments = commentCount;
+        }
       } catch (error) {
-        console.error(`Error storing most upvoted article ${article.id}:`, error);
+        console.error(`Error fetching comment count for article ${article.id}:`, error);
       }
     }
 
@@ -186,7 +237,7 @@ export async function GET() {
       id: cacheId,
       title: 'MOST_UPVOTED_CACHE',
       content: JSON.stringify(processedArticles),
-      source: 'GNews API',
+      source: 'Database Votes',
       url: '#most-upvoted-cache',
       published_at: new Date().toISOString()
     };

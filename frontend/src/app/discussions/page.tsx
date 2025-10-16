@@ -14,46 +14,12 @@ const cleanAuthorName = (author: string | undefined) => {
   return author.split('|')[0];
 };
 
-// Helper function to render political affiliation badge (matching comment style)
-const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
-  if (!affiliation) return null;
-  let aff = affiliation.trim().toLowerCase().replace(/_/g, ' ');
-  if (aff === 'prefer not to say') return null;
-  
-  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center ';
-  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
-  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
-  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
-  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
-  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
-  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
-  else badgeClass += 'bg-gray-100 text-gray-600';
-  
-  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  return (
-    <span className={badgeClass}>
-      • {affDisplay}
-    </span>
-  );
-};
+// Import the new clean political affiliation badge component
+import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 
-// Helper function to get political affiliation for a comment (with Supabase fallback for current user)
+// Helper function to get political affiliation for a comment (prioritizing current user's settings)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-  // If comment already has political affiliation, use it
-  if (comment.user?.politicalAffiliation) {
-    return comment.user.politicalAffiliation;
-  }
-  
-  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
-  if (comment.author && comment.author.includes('|')) {
-    const parts = comment.author.split('|');
-    const politicalAffiliation = parts[1];
-    if (politicalAffiliation && politicalAffiliation !== 'none') {
-      return politicalAffiliation;
-    }
-  }
-  
-  // If this is the current user's comment, check Supabase preferences
+  // First check if this is the current user's comment - prioritize their current settings
   if (currentUser && comment.author) {
     const currentUsername = currentUser.username || 
                            (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
@@ -66,6 +32,20 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
       if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
         return savedAffiliation;
       }
+    }
+  }
+  
+  // Fallback to stored database values for other users' comments
+  if (comment.user?.politicalAffiliation) {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none') {
+      return politicalAffiliation;
     }
   }
   
@@ -160,9 +140,9 @@ function DiscussionReplyComponent({
           <span className="font-semibold text-xs text-gray-600 mr-2">
             {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
           </span>
-          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
+          <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(reply, user, getPreference)} />
           {reply.parent && (
-            <span className="text-xs text-gray-500 mr-2 ml-3">
+            <span className="text-xs text-gray-500 mr-2 ml-1">
               replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
             </span>
           )}
@@ -775,8 +755,10 @@ export default function DiscussionsPage() {
       const votesPromises = allCommentIds.filter(commentId => commentId).map(async (commentId: string) => {
         const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
-          const v = await resp.json();
-          return { commentId, votes: v };
+          const response = await resp.json();
+          // Handle the wrapped response format: {success: true, data: {upvotes, downvotes, ...}}
+          const votes = response.success && response.data ? response.data : response;
+          return { commentId, votes };
         }
         return { commentId, votes: { upvotes: 0, downvotes: 0 } };
       });
@@ -985,8 +967,10 @@ export default function DiscussionsPage() {
       const votesPromises = allCommentIds.filter(commentId => commentId).map(async (commentId: string) => {
         const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
-          const v = await resp.json();
-          return { commentId, votes: v };
+          const response = await resp.json();
+          // Handle the wrapped response format: {success: true, data: {upvotes, downvotes, ...}}
+          const votes = response.success && response.data ? response.data : response;
+          return { commentId, votes };
         }
         return { commentId, votes: { upvotes: 0, downvotes: 0 } };
       });
@@ -1135,8 +1119,10 @@ export default function DiscussionsPage() {
       const votesPromises = allCommentIds.filter(commentId => commentId).map(async (commentId: string) => {
         const resp = await fetch(`/api/comments/${commentId}/votes`);
         if (resp.ok) {
-          const v = await resp.json();
-          return { commentId, votes: v };
+          const response = await resp.json();
+          // Handle the wrapped response format: {success: true, data: {upvotes, downvotes, ...}}
+          const votes = response.success && response.data ? response.data : response;
+          return { commentId, votes };
         }
         return { commentId, votes: { upvotes: 0, downvotes: 0 } };
       });
@@ -1440,6 +1426,12 @@ export default function DiscussionsPage() {
         // For user discussions, refresh the replies to ensure we have the latest data and count
         if (isUserDiscussion && selectedDiscussion) {
           await loadUserDiscussionReplies(selectedDiscussion.id);
+        } else if (selectedDiscussion && selectedDiscussion.article_id) {
+          // For article discussions, refresh the comments to show new replies
+          const crypto = require('crypto');
+          const hash = crypto.createHash('md5').update(selectedDiscussion.article_id).digest('hex');
+          const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+          await fetchCommentsForArticle(uuidArticleId);
         }
         
         setReplyContent('');
@@ -1765,7 +1757,7 @@ export default function DiscussionsPage() {
                           <span className="font-medium text-sm text-gray-700 mr-2">
                             {cleanAuthorName(discussion.topComment.author) || discussion.topComment.user?.username || 'Anonymous'}
                           </span>
-                          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(discussion.topComment, user, getPreference))}
+                          <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(discussion.topComment, user, getPreference)} />
                           <span className="text-xs text-gray-500 ml-2">
                             {formatTimeAgo(discussion.topComment.createdAt ? new Date(discussion.topComment.createdAt) : new Date())}
                           </span>
@@ -2032,7 +2024,7 @@ export default function DiscussionsPage() {
                 <span className="font-semibold text-sm text-gray-700 mr-2">
                   {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                 </span>
-                {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
+                <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(comment, user, getPreference)} />
                 <span className="text-xs text-gray-500 ml-2">
                   {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
@@ -2938,7 +2930,7 @@ function UserQuestionCard({
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
             Asked by {safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous')}
-            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(question, user, getPreference))}
+            <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(question, user, getPreference)} />
             <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>
@@ -3022,20 +3014,51 @@ function UserQuestionCard({
 }
 
 function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
-  const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes);
+  const { loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes);
   const { isSignedIn } = useAuthSafe();
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [flash, setFlash] = useState<'up' | 'down' | null>(null);
+  const [upvotes, setUpvotes] = useState(initialUpvotes);
+  const [downvotes, setDownvotes] = useState(initialDownvotes);
+
+  // Update local state when initial values change
+  useEffect(() => {
+    setUpvotes(initialUpvotes);
+    setDownvotes(initialDownvotes);
+  }, [initialUpvotes, initialDownvotes]);
 
   const handleVoteClick = async (value: 1 | -1) => {
+    console.log('=== COMMENT VOTE BUTTON CLICKED ===');
+    console.log('Comment ID:', commentId);
+    console.log('Vote value:', value);
+    console.log('Is signed in:', isSignedIn);
+    console.log('Initial upvotes:', initialUpvotes);
+    console.log('Initial downvotes:', initialDownvotes);
+    
     if (!isSignedIn) {
+      console.log('User not signed in, showing sign-in prompt');
       setShowSignInPrompt(true);
       return;
     }
 
-    await handleVote(value);
+    console.log('User is signed in, proceeding with vote...');
+    const result = await handleVote(value);
+    console.log('Vote result:', result);
+    
+    if (result) {
+      console.log('Updating local state with result:', result);
+      setUpvotes(result.upvotes);
+      setDownvotes(result.downvotes);
+      
+      console.log('Calling onVoteUpdate with result:', result);
+      onVoteUpdate(result);
+    } else {
+      console.log('No result from handleVote');
+    }
+    
     setFlash(value === 1 ? 'up' : 'down');
     setTimeout(() => setFlash(null), 350);
+    console.log('=== COMMENT VOTE BUTTON CLICK END ===');
   };
 
   return (
@@ -3045,8 +3068,10 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(1)}
-          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
+          animate={{ 
+            scale: flash === 'up' ? 1.1 : 1
+          }}
+          transition={{ scale: { duration: 0.1 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >
@@ -3055,9 +3080,10 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
         <motion.button
           type="button"
           disabled={loading}
-          onClick={() => handleVoteClick(-1)}
-          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
+          animate={{ 
+            scale: flash === 'down' ? 1.1 : 1
+          }}
+          transition={{ scale: { duration: 0.1 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >
@@ -3091,6 +3117,7 @@ function UserQuestionVoteButtons({
   const [downvotes, setDownvotes] = useState(initialDownvotes);
   const [loading, setLoading] = useState(false);
   const [flash, setFlash] = useState<'up' | 'down' | null>(null);
+  const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null);
   const { isSignedIn } = useAuthSafe();
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
@@ -3107,11 +3134,65 @@ function UserQuestionVoteButtons({
     }
 
     setLoading(true);
+
+    // Store original values for rollback
+    const originalUpvotes = upvotes;
+    const originalDownvotes = downvotes;
+    const originalUserVote = userVote;
+
+    // Optimistic update with proper vote state tracking
+    let newUpvotes = upvotes;
+    let newDownvotes = downvotes;
+    let newUserVote: 'upvote' | 'downvote' | null = value === 1 ? 'upvote' : 'downvote';
+
+    if (value === 1) {
+      // Upvote logic
+      if (userVote === 'upvote') {
+        // Already upvoted, remove vote
+        newUpvotes = upvotes - 1;
+        newUserVote = null;
+      } else if (userVote === 'downvote') {
+        // Was downvoted, change to upvote
+        newUpvotes = upvotes + 1;
+        newDownvotes = downvotes - 1;
+      } else {
+        // No previous vote, add upvote
+        newUpvotes = upvotes + 1;
+      }
+    } else {
+      // Downvote logic
+      if (userVote === 'downvote') {
+        // Already downvoted, remove vote
+        newDownvotes = downvotes - 1;
+        newUserVote = null;
+      } else if (userVote === 'upvote') {
+        // Was upvoted, change to downvote
+        newDownvotes = downvotes + 1;
+        newUpvotes = upvotes - 1;
+      } else {
+        // No previous vote, add downvote
+        newDownvotes = downvotes + 1;
+      }
+    }
+
+    // Apply optimistic update immediately
+    setUpvotes(newUpvotes);
+    setDownvotes(newDownvotes);
+    setUserVote(newUserVote);
+    setFlash(value === 1 ? 'up' : 'down');
+    setTimeout(() => setFlash(null), 200);
+
+    // Update parent component
+    onVoteUpdate({ upvotes: newUpvotes, downvotes: newDownvotes });
+
     try {
       await onVoteQuestion(questionId, value);
-      setFlash(value === 1 ? 'up' : 'down');
-      setTimeout(() => setFlash(null), 350);
     } catch (error) {
+      // Rollback optimistic update on error
+      setUpvotes(originalUpvotes);
+      setDownvotes(originalDownvotes);
+      setUserVote(originalUserVote);
+      onVoteUpdate({ upvotes: originalUpvotes, downvotes: originalDownvotes });
       console.error('Error voting on question:', error);
     } finally {
       setLoading(false);
@@ -3125,9 +3206,12 @@ function UserQuestionVoteButtons({
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(1)}
-          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
-          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none text-black"
+          animate={{ 
+            color: flash === 'up' ? '#22c55e' : '#000',
+            scale: flash === 'up' ? 1.1 : 1
+          }}
+          transition={{ color: { duration: 0.2 }, scale: { duration: 0.15 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >
           ↑ {upvotes}
@@ -3136,9 +3220,12 @@ function UserQuestionVoteButtons({
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(-1)}
-          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
-          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none text-black"
+          animate={{ 
+            color: flash === 'down' ? '#ef4444' : '#000',
+            scale: flash === 'down' ? 1.1 : 1
+          }}
+          transition={{ color: { duration: 0.2 }, scale: { duration: 0.15 } }}
+          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >
           ↓ {downvotes}
@@ -3158,7 +3245,7 @@ function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { post
   const { upvotes, downvotes, loading, handleVote } = useVote({ postId, initialUpvotes, initialDownvotes });
   const { isSignedIn } = useAuthSafe();
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
-  const [flash, setFlash] = useState<'up' | 'down' | null>(null);
+  const [flash, setFlash] = useState<string>('');
 
   const handleVoteClick = async (value: 1 | -1) => {
     if (!isSignedIn) {
@@ -3168,7 +3255,7 @@ function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { post
 
     await handleVote(value);
     setFlash(value === 1 ? 'up' : 'down');
-    setTimeout(() => setFlash(null), 200);
+    setTimeout(() => setFlash(''), 200);
   };
 
   return (
@@ -3178,8 +3265,11 @@ function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { post
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(1)}
-          animate={{ color: flash === 'up' ? '#22c55e' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
+          animate={{ 
+            color: flash === 'up' ? '#22c55e' : '#000',
+            scale: flash === 'up' ? 1.1 : 1
+          }}
+          transition={{ color: { duration: 0.2 }, scale: { duration: 0.15 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >
@@ -3189,8 +3279,11 @@ function ArticleVoteButtons({ postId, initialUpvotes, initialDownvotes }: { post
           type="button"
           disabled={loading}
           onClick={() => handleVoteClick(-1)}
-          animate={{ color: flash === 'down' ? '#ef4444' : '#000' }}
-          transition={{ color: { duration: 0.3 } }}
+          animate={{ 
+            color: flash === 'down' ? '#ef4444' : '#000',
+            scale: flash === 'down' ? 1.1 : 1
+          }}
+          transition={{ color: { duration: 0.2 }, scale: { duration: 0.15 } }}
           className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
           style={{ background: 'none' }}
         >

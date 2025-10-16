@@ -41,6 +41,47 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       return null
     }
 
+    // Optimistic update - immediately update UI
+    const previousUpvotes = upvotes
+    const previousDownvotes = downvotes
+    const previousUserVote = userVote
+
+    // Calculate optimistic vote counts
+    let newUpvotes = upvotes
+    let newDownvotes = downvotes
+    let newUserVote: 'upvote' | 'downvote' | null = voteType
+
+    if (previousUserVote === voteType) {
+      // Toggle off - remove vote
+      if (voteType === 'upvote') {
+        newUpvotes = Math.max(0, upvotes - 1)
+      } else {
+        newDownvotes = Math.max(0, downvotes - 1)
+      }
+      newUserVote = null
+    } else if (previousUserVote) {
+      // Switch vote type
+      if (voteType === 'upvote') {
+        newUpvotes = upvotes + 1
+        newDownvotes = Math.max(0, downvotes - 1)
+      } else {
+        newDownvotes = downvotes + 1
+        newUpvotes = Math.max(0, upvotes - 1)
+      }
+    } else {
+      // New vote
+      if (voteType === 'upvote') {
+        newUpvotes = upvotes + 1
+      } else {
+        newDownvotes = downvotes + 1
+      }
+    }
+
+    // Apply optimistic update immediately
+    setUpvotes(newUpvotes)
+    setDownvotes(newDownvotes)
+    setUserVote(newUserVote)
+
     setLoading(true)
     try {
       // Generate a consistent user ID
@@ -69,9 +110,9 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       
       const data = await response.json()
       
-      // Update local state with new counts
-      setUpvotes(data.upvotes ?? upvotes)
-      setDownvotes(data.downvotes ?? downvotes)
+      // Update with server response (in case of discrepancies)
+      setUpvotes(data.upvotes ?? newUpvotes)
+      setDownvotes(data.downvotes ?? newDownvotes)
       
       // Update user's vote status
       if (data.message.includes('removed')) {
@@ -84,11 +125,17 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       
       // Return updated vote counts from server
       return { 
-        upvotes: data.upvotes ?? upvotes, 
-        downvotes: data.downvotes ?? downvotes 
+        upvotes: data.upvotes ?? newUpvotes, 
+        downvotes: data.downvotes ?? newDownvotes 
       }
     } catch (error) {
       console.error('Error voting on reply:', error)
+      
+      // Revert optimistic update on error
+      setUpvotes(previousUpvotes)
+      setDownvotes(previousDownvotes)
+      setUserVote(previousUserVote)
+      
       toast.error('Failed to vote. Please try again.')
       return null
     } finally {

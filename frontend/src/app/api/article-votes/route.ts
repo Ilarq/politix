@@ -18,10 +18,6 @@ export async function GET(request: NextRequest) {
       // In development, continue without authentication
       userId = null;
     }
-    
-    if (!userId) {
-      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
-    }
 
     const { searchParams } = new URL(request.url);
     const articleId = searchParams.get('articleId');
@@ -30,7 +26,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Article ID is required' }, { status: 400 });
     }
 
-    // Get vote counts for the article
+    // Get vote counts for the article (always available)
     const { data: votes, error: votesError } = await supabase
       .from('article_votes')
       .select('vote_value')
@@ -45,15 +41,18 @@ export async function GET(request: NextRequest) {
     const upvotes = votes.filter(v => v.vote_value === 1).length;
     const downvotes = votes.filter(v => v.vote_value === -1).length;
 
-    // Get user's vote
-    const { data: userVote, error: userVoteError } = await supabase
-      .from('article_votes')
-      .select('vote_value')
-      .eq('article_id', articleId)
-      .eq('user_id', userId)
-      .single();
+    // Get user's vote (only if authenticated)
+    let userVoteValue = 0;
+    if (userId) {
+      const { data: userVote, error: userVoteError } = await supabase
+        .from('article_votes')
+        .select('vote_value')
+        .eq('article_id', articleId)
+        .eq('user_id', userId)
+        .single();
 
-    const userVoteValue = userVoteError ? 0 : userVote.vote_value;
+      userVoteValue = userVoteError ? 0 : userVote.vote_value;
+    }
 
     return NextResponse.json({
       upvotes,

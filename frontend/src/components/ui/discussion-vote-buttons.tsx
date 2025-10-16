@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { useDiscussionVote } from '@/hooks/use-discussion-vote'
 import { useAuthSafe } from '@/hooks/use-auth-safe'
@@ -20,19 +20,21 @@ export function DiscussionVoteButtons({
   const [showSignInPrompt, setShowSignInPrompt] = useState(false)
   const [flash, setFlash] = useState('')
   
-  const handleVoteClick = async (voteType: 'upvote' | 'downvote') => {
+  const handleVoteClick = useCallback(async (voteType: 'upvote' | 'downvote') => {
     if (!isSignedIn) {
       setShowSignInPrompt(true)
       return
     }
     
+    // Immediate visual feedback
+    setFlash(voteType === 'upvote' ? 'up' : 'down')
+    setTimeout(() => setFlash(''), 200)
+    
     const newCounts = await handleVote(voteType)
     if (newCounts) {
       onVoteUpdate(newCounts)
-      setFlash(voteType === 'upvote' ? 'up' : 'down')
-      setTimeout(() => setFlash(''), 200)
     }
-  }
+  }, [isSignedIn, handleVote, onVoteUpdate])
   
   return (
     <>

@@ -12,9 +12,12 @@ interface UseVoteProps {
 export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVoteProps) {
   const { isSignedIn, getToken, isLoaded } = useAuthSafe()
   const { getPreference, setPreference } = useUserPreferences()
-  // NO LOCAL STATE - Server-side only
-
-  // NO LOCAL STATE - Server-side only
+  
+  // Local state for optimistic updates
+  const [upvotes, setUpvotes] = useState(initialUpvotes)
+  const [downvotes, setDownvotes] = useState(initialDownvotes)
+  const [loading, setLoading] = useState(false)
+  const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null)
 
   // Fetch user's current vote status
   const fetchUserVote = useCallback(async () => {
@@ -50,19 +53,34 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const response = await fetch(`/api/vote/${postId}`, {
+      const response = await fetch(`/api/article-votes?articleId=${postId}`, {
         method: 'GET',
         headers,
       });
 
       if (response.ok) {
         const data = await response.json();
-        // NO LOCAL STATE - Server-side only
+        setUpvotes(data.upvotes || initialUpvotes)
+        setDownvotes(data.downvotes || initialDownvotes)
+        // Convert numeric userVote to string format
+        if (data.userVote === 1) {
+          setUserVote('upvote')
+        } else if (data.userVote === -1) {
+          setUserVote('downvote')
+        } else {
+          setUserVote(null)
+        }
       }
     } catch (error) {
       // Silent error handling
     }
   }, [isLoaded, isSignedIn, postId, getToken, getPreference, setPreference]);
+
+  // Sync with initial values when they change
+  useEffect(() => {
+    setUpvotes(initialUpvotes)
+    setDownvotes(initialDownvotes)
+  }, [initialUpvotes, initialDownvotes])
 
   // Fetch user vote when auth state changes
   useEffect(() => {
@@ -77,15 +95,54 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       return null
     }
     
-    // NO LOCAL STATE - Server-side only
-    try {
-      // NO OFFLINE MODE - Server-side only
-      if (false) {
-        // NO LOCAL STATE - Server-side only
-        // NO OFFLINE MODE - Server-side only
-        toast.success('Vote recorded')
-        return { upvotes: initialUpvotes, downvotes: initialDownvotes, userVote: null }
+    setLoading(true)
+    
+    // Store original values for rollback
+    const originalUpvotes = upvotes
+    const originalDownvotes = downvotes
+    const originalUserVote = userVote
+    
+    // Optimistic update
+    let newUpvotes = upvotes
+    let newDownvotes = downvotes
+    let newUserVote: 'upvote' | 'downvote' | null = value === 1 ? 'upvote' : 'downvote'
+    
+    if (value === 1) {
+      // Upvote logic
+      if (userVote === 'upvote') {
+        // Already upvoted, remove vote
+        newUpvotes = upvotes - 1
+        newUserVote = null
+      } else if (userVote === 'downvote') {
+        // Was downvoted, change to upvote
+        newUpvotes = upvotes + 1
+        newDownvotes = downvotes - 1
+      } else {
+        // No previous vote, add upvote
+        newUpvotes = upvotes + 1
       }
+    } else {
+      // Downvote logic
+      if (userVote === 'downvote') {
+        // Already downvoted, remove vote
+        newDownvotes = downvotes - 1
+        newUserVote = null
+      } else if (userVote === 'upvote') {
+        // Was upvoted, change to downvote
+        newDownvotes = downvotes + 1
+        newUpvotes = upvotes - 1
+      } else {
+        // No previous vote, add downvote
+        newDownvotes = downvotes + 1
+      }
+    }
+    
+    // Apply optimistic update
+    setUpvotes(newUpvotes)
+    setDownvotes(newDownvotes)
+    setUserVote(newUserVote)
+    
+    try {
 
       // Get token only if user is signed in
       let token = null;
@@ -139,24 +196,38 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
 
       const data = await response.json()
       console.log('Vote API response data:', data)
-      console.log('Setting upvotes to:', data.upvotes)
-      console.log('Setting downvotes to:', data.downvotes)
-      // NO LOCAL STATE - Server-side only
-      console.log('Updated local state - upvotes:', data.upvotes, 'downvotes:', data.downvotes)
+      
+      // Update with server response
+      setUpvotes(data.upvotes)
+      setDownvotes(data.downvotes)
+      // Convert numeric userVote to string format
+      if (data.userVote === 1) {
+        setUserVote('upvote')
+      } else if (data.userVote === -1) {
+        setUserVote('downvote')
+      } else {
+        setUserVote(null)
+      }
+      
       return data
     } catch (error) {
+      // Rollback optimistic update on error
+      setUpvotes(originalUpvotes)
+      setDownvotes(originalDownvotes)
+      setUserVote(originalUserVote)
+      
       toast.error('Failed to vote. Please try again.')
       return null
     } finally {
-      // NO LOCAL STATE - Server-side only
+      setLoading(false)
     }
   }
 
   return {
-    upvotes: initialUpvotes,
-    downvotes: initialDownvotes,
-    loading: false,
+    upvotes,
+    downvotes,
+    loading,
     handleVote,
-    userVote: null,
+    userVote,
   }
 }

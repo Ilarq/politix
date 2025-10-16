@@ -129,11 +129,24 @@ function TimelineView({ presidents, onPresidentSelect }: { presidents: President
 }
 
 export default function PresidentsPage() {
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [sortOrder, setSortOrder] = useState<SortOrder>('desc');
   const [partyFilter, setPartyFilter] = useState<PartyFilter>('All');
   const [showFilters, setShowFilters] = useState(false);
   const [selectedPresident, setSelectedPresident] = useState<President | null>(null);
+
+  // Toggle function for expanding/collapsing presidents
+  const togglePresident = (presidentId: number) => {
+    setExpandedIds(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(presidentId)) {
+        newSet.delete(presidentId);
+      } else {
+        newSet.add(presidentId);
+      }
+      return newSet;
+    });
+  };
 
   // Get unique parties for filter options
   const uniqueParties = Array.from(new Set(presidents.map(p => p.party)));
@@ -204,8 +217,8 @@ export default function PresidentsPage() {
           <h2 className="text-2xl font-bold mb-4">Current President</h2>
           <CurrentPresidentCard
             president={currentPresident}
-            isExpanded={expandedId === currentPresident.id}
-            onToggle={() => setExpandedId(expandedId === currentPresident.id ? null : currentPresident.id)}
+            isExpanded={expandedIds.has(currentPresident.id)}
+            onToggle={() => togglePresident(currentPresident.id)}
           />
         </div>
       )}
@@ -217,8 +230,8 @@ export default function PresidentsPage() {
           <PresidentCard
             key={president.id}
             president={president}
-            isExpanded={expandedId === president.id}
-            onToggle={() => setExpandedId(expandedId === president.id ? null : president.id)}
+            isExpanded={expandedIds.has(president.id)}
+            onToggle={() => togglePresident(president.id)}
           />
         ))}
       </div>

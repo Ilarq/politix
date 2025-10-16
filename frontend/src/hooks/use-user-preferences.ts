@@ -28,7 +28,14 @@ export function useUserPreferences() {
     console.log('=== LOADING PREFERENCES DEBUG ===');
     setLoading(true);
     try {
-      const response = await fetch('/api/user-preferences');
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+      
+      const response = await fetch('/api/user-preferences', {
+        signal: controller.signal
+      });
+      
+      clearTimeout(timeoutId);
       console.log('Preferences API response status:', response.status);
       
       if (response.ok) {
@@ -68,7 +75,11 @@ export function useUserPreferences() {
         console.error('Failed to fetch preferences:', response.status, response.statusText);
       }
     } catch (error) {
-      console.error('Error loading preferences:', error);
+      if (error.name === 'AbortError') {
+        console.warn('Preferences fetch timed out');
+      } else {
+        console.error('Error loading preferences:', error);
+      }
     } finally {
       setLoading(false);
     }
@@ -102,14 +113,19 @@ export function useUserPreferences() {
     if (isSignedIn) {
       try {
         console.log('Saving to server...');
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
+        
         const response = await fetch('/api/user-preferences', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ key, value }),
+          signal: controller.signal
         });
 
+        clearTimeout(timeoutId);
         console.log('Server response status:', response.status);
         if (!response.ok) {
           console.error('Error saving preference to server:', response.status, response.statusText);
@@ -117,7 +133,11 @@ export function useUserPreferences() {
           console.log('Successfully saved to server');
         }
       } catch (error) {
-        console.error('Error saving preference:', error);
+        if (error.name === 'AbortError') {
+          console.warn('Preference save timed out');
+        } else {
+          console.error('Error saving preference:', error);
+        }
       }
     } else {
       console.log('Not signed in, skipping server save');

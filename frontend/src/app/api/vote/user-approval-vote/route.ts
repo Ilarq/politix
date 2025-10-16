@@ -23,7 +23,6 @@ export async function GET(request: Request) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('User approval vote GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
       console.log('Clerk auth not available, using fallback approach:', authError);
     }
@@ -32,10 +31,9 @@ export async function GET(request: Request) {
     if (!userId) {
       const { searchParams } = new URL(request.url);
       userId = searchParams.get('userId') || 'temp-anonymous-' + Date.now();
-      console.log('Using user ID from URL params:', userId);
     }
     
-    // Use the special approval-rating article UUID
+    // Use the same article ID as the main approval rating API
     const articleId = '00000000-0000-0000-0000-000000000001';
 
     // Check if user has voted on approval rating
@@ -100,18 +98,17 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
     
-    // Create a UUID-compatible hash for the article ID
-    const crypto = require('crypto');
-    const hash = crypto.createHash('md5').update('approval-rating').digest('hex');
-    const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+    // Use the same article ID as the main approval rating API
+    const articleId = '00000000-0000-0000-0000-000000000001';
     
-    const voteType = vote; // Use 'approve' or 'disapprove' directly
+    // Convert vote to integer to match the main API
+    const voteValue = vote === 'approve' ? 1 : -1;
 
     // Check if user already voted
     const { data: existingVote } = await supabase
       .from('votes')
       .select('*')
-      .eq('article_id', uuidArticleId)
+      .eq('article_id', articleId)
       .eq('user_id', userId)
       .single();
 
@@ -119,7 +116,7 @@ export async function POST(request: Request) {
       // Update existing vote
       const { error } = await supabase
         .from('votes')
-        .update({ vote_type: voteType })
+        .update({ vote_type: voteValue })
         .eq('id', existingVote.id);
 
       if (error) {
@@ -131,9 +128,9 @@ export async function POST(request: Request) {
       const { error } = await supabase
         .from('votes')
         .insert({
-          article_id: uuidArticleId,
+          article_id: articleId,
           user_id: userId,
-          vote_type: voteType
+          vote_type: voteValue
         });
 
       if (error) {
@@ -147,7 +144,7 @@ export async function POST(request: Request) {
       message: 'Vote recorded successfully',
       data: {
         hasVoted: true,
-        vote: vote,
+        vote: voteValue, // Return integer value to match what the frontend expects
         lastVoted: new Date()
       }
     });
