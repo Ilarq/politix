@@ -162,10 +162,10 @@ export async function GET(request: Request) {
     if (articlesWithoutDetails.length > 0) {
       console.log('Attempting to fetch missing articles from news API...');
       try {
-        // Try to fetch from the current origin's news API
-        const url = new URL(request.url);
-        const origin = url.origin;
-        const newsResponse = await fetch(`${origin}/api/news`);
+        // Try to fetch from the news API
+        // Use environment variable or fallback to production URL
+        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://politix-18570oo8i-daniels-projects-38bcbc88.vercel.app';
+        const newsResponse = await fetch(`${baseUrl}/api/news`);
         if (newsResponse.ok) {
           const newsData = await newsResponse.json();
           const newsArticles = newsData.articles || [];
