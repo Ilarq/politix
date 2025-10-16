@@ -13,6 +13,16 @@ export default function ProfilePage() {
         </div>
         
         <div className="bg-card rounded-lg shadow-lg border">
+          <style jsx>{`
+            .cl-formButtonPrimary {
+              font-size: 14px !important;
+              font-weight: 500 !important;
+            }
+            .cl-formButtonSecondary {
+              font-size: 14px !important;
+              font-weight: 500 !important;
+            }
+          `}</style>
           <UserProfile 
             routing="path" 
             path="/account-settings"
@@ -32,8 +42,8 @@ export default function ProfilePage() {
                 navbarButtonActive: 'text-sm text-primary bg-primary/10 border-b-2 border-primary',
                 
                 // Form elements
-                formButtonPrimary: 'bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium px-6 py-2 rounded-md transition-colors',
-                formButtonSecondary: 'bg-secondary hover:bg-secondary/80 text-secondary-foreground text-sm font-medium px-6 py-2 rounded-md transition-colors',
+                formButtonPrimary: 'bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium px-6 py-2 rounded-md transition-colors !text-sm !font-medium',
+                formButtonSecondary: 'bg-secondary hover:bg-secondary/80 text-secondary-foreground text-sm font-medium px-6 py-2 rounded-md transition-colors !text-sm !font-medium',
                 formFieldInput: 'border border-input bg-background text-foreground text-sm rounded-md px-3 py-2 focus:ring-2 focus:ring-ring focus:border-transparent',
                 formFieldLabel: 'text-sm text-foreground font-medium mb-1',
                 formFieldSuccessText: 'text-xs text-green-600',
