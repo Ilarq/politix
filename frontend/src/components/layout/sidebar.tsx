@@ -56,7 +56,9 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
   const handleSignOut = async () => {
     try {
       setIsOpen(false);
-      await signOut({ redirectUrl: '/' });
+      await signOut();
+      // Redirect to home after sign out
+      router.push('/');
     } catch (error) {
       console.error('Error signing out:', error);
       // Fallback: redirect to home
