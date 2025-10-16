@@ -122,13 +122,16 @@ export async function GET() {
     // Fetch article details from database
     let articlesData: any[] = [];
     try {
+      // Try to fetch articles with string IDs (may fail if schema is still UUID)
       const { data, error } = await supabase
         .from('articles')
         .select('id, title, content, source, url, published_at')
         .in('id', articleIds);
       
       if (error) {
-        console.log('Error fetching article details:', error.message);
+        console.log('Error fetching article details (likely UUID constraint):', error.message);
+        // If we get a UUID constraint error, the articles table still has UUID schema
+        // We'll need to fetch from news API instead
       } else {
         articlesData = data || [];
         console.log('Found article details:', articlesData.length, 'articles');
@@ -159,10 +162,13 @@ export async function GET() {
     if (articlesWithoutDetails.length > 0) {
       console.log('Attempting to fetch missing articles from news API...');
       try {
-        const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/news`);
+        // Try to fetch from the production news API
+        const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://politix-ks58musj6-daniels-projects-38bcbc88.vercel.app'}/api/news`);
         if (newsResponse.ok) {
           const newsData = await newsResponse.json();
           const newsArticles = newsData.articles || [];
+          
+          console.log(`Found ${newsArticles.length} articles from news API`);
           
           articlesWithoutDetails.forEach(articleId => {
             const foundArticle = newsArticles.find((a: any) => a.id === articleId);
@@ -173,8 +179,11 @@ export async function GET() {
               articleData.source = { name: foundArticle.source?.name || 'Unknown Source' };
               articleData.url = foundArticle.url || '#';
               articleData.publishedAt = foundArticle.publishedAt || new Date().toISOString();
+              console.log(`Found article details for ${articleId}: ${foundArticle.title}`);
             }
           });
+        } else {
+          console.log('News API response not OK:', newsResponse.status);
         }
       } catch (err) {
         console.log('Error fetching from news API:', err);
@@ -187,14 +196,14 @@ export async function GET() {
         // Only handle news articles (IDs starting with "news")
         if (articleId.startsWith('news')) {
           // Try to extract a more meaningful title from the ID
-          // If the ID contains readable characters, use them
           const idPart = articleId.substring(4); // Remove 'news-' prefix
           if (idPart.length >= 8) {
-            // Use a more descriptive fallback title
-            articleData.title = `Community Voted Article`;
-            articleData.description = `This article has received significant votes from the community (ID: ${idPart.substring(0, 8)})`;
+            // Use a more descriptive fallback title that indicates we couldn't fetch the real title
+            articleData.title = `Voted Article (${idPart.substring(0, 8)})`;
+            articleData.description = `This article has received votes from the community. Unable to fetch full details due to database schema constraints.`;
             articleData.source = { name: 'Community Voted' };
             articleData.url = '#';
+            console.log(`Using fallback title for ${articleId}: ${articleData.title}`);
           } else {
             // Skip articles with very short or invalid IDs
             articleVoteMap.delete(articleId);
