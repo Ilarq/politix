@@ -86,6 +86,17 @@ export default function Home() {
     }>;
     totalVoters: number;
   } | null>(null);
+  
+  const [newsSourceData, setNewsSourceData] = useState<{
+    totalSources: number;
+    totalArticles: number;
+    leanings: {
+      left: { count: number; percentage: number; sources: Array<{ name: string; count: number }> };
+      center: { count: number; percentage: number; sources: Array<{ name: string; count: number }> };
+      right: { count: number; percentage: number; sources: Array<{ name: string; count: number }> };
+    };
+    allSources: Array<{ name: string; count: number; leaning: string }>;
+  } | null>(null);
   const { isSignedIn, isLoaded, getToken, userId: clerkUserId } = useAuthSafe();
   const { session } = useClerkSafe();
   const { preferences, setPreference, getPreference } = useUserPreferences();
@@ -95,6 +106,21 @@ export default function Home() {
   
   // State for timer display (separate from refresh logic)
   const [timerDisplay, setTimerDisplay] = useState<number | null>(null);
+
+  // Fetch news source analysis data
+  const fetchNewsSourceData = async () => {
+    try {
+      const response = await fetch('/api/news-sources');
+      if (response.ok) {
+        const data = await response.json();
+        if (data.success) {
+          setNewsSourceData(data.data);
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching news source data:', error);
+    }
+  };
 
   // Fetch live poll data with voter information
   const fetchLivePollData = async () => {
@@ -131,6 +157,8 @@ export default function Home() {
   useEffect(() => {
     // Immediately fetch live poll data
     fetchLivePollData();
+    // Fetch news source analysis
+    fetchNewsSourceData();
     // Fetch platform statistics
     fetchPlatformStats();
     // Fetch approval rating
@@ -750,132 +778,122 @@ export default function Home() {
                 </span>
               </h1>
               <p className="text-xl text-muted-foreground mb-6">Join the Debate</p>
-              {/* Top 3 Voting Phase */}
-              {votingPhase === 'top3' && (
-                <div className="bg-card rounded-lg shadow-lg max-w-4xl mx-auto">
-                  <div className="p-6">
-                    <div className="flex justify-between items-center mb-4">
-                      <div>
-                        <h2 className="text-2xl font-bold text-gray-900">Top 3 Highest Rated Articles</h2>
-                        <p className="text-sm text-gray-600 mt-1 font-medium">
-                          Most upvoted articles from the community
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-sm text-gray-500">
-                          {timerDisplay && (
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                              <span>Next refresh in: {Math.max(0, Math.floor(timerDisplay / 1000 / 60))}m {Math.max(0, Math.floor((timerDisplay / 1000) % 60))}s</span>
-                            </div>
-                          )}
-                          {lastUpdated && (
-                            <div className="text-xs text-gray-400 mt-1">
-                              Last updated: {formatDateNoSeconds(lastUpdated.toISOString())}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <p className="text-gray-600 mb-6 text-center font-medium">
-                      These are the most upvoted articles from our community
+              {/* News Source Analysis */}
+              <div className="bg-card rounded-lg shadow-lg max-w-6xl mx-auto">
+                <div className="p-6">
+                  <div className="text-center mb-6">
+                    <h2 className="text-2xl font-bold text-gray-900">News Source Analysis</h2>
+                    <p className="text-sm text-gray-600 mt-1 font-medium">
+                      Political leanings of our news sources
                     </p>
                   </div>
                   
-                  
-                  <div className="px-6 pb-6">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {livePollData?.articles ? livePollData.articles.map((article, index) => {
-                      const isVotedFor = userVotedFor === article.id;
-                      const hasVoted = userVotedFor !== null;
-                      const percentage = livePollData.totalVoters > 0 ? 
-                        Math.round((article.votes / livePollData.totalVoters) * 100) : 0;
-                      
-                      return (
-                        <div key={article.id} className={`border rounded-lg p-4 hover:shadow-md transition-shadow flex flex-col h-full ${
-                          isVotedFor ? 'ring-2 ring-primary bg-primary/5' : ''
-                        }`}>
-                          <div className="flex justify-between items-start mb-2">
-                            <span className="text-sm font-medium text-primary">#{index + 1}</span>
-                            {isVotedFor && (
-                              <span className="text-xs bg-primary text-primary-foreground px-2 py-1 rounded-full">
-                                Your Vote
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="font-semibold mb-2 line-clamp-3">{article.title}</h3>
-                          
-                          {/* Live Poll Results */}
-                  <div className="mb-4">
-                            <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                              <span>Poll Results</span>
-                              <span>{article.votes} votes</span>
-                            </div>
-                            <div className="w-full bg-gray-200 rounded-full h-2">
-                              <div 
-                                className="bg-primary h-2 rounded-full transition-all duration-500"
-                                style={{ width: `${percentage}%` }}
-                              ></div>
-                            </div>
-                          </div>
-
-                          <div className="mt-auto space-y-3">
-                            <div className="w-full px-4 py-2 rounded-md text-sm font-medium bg-blue-50 text-blue-700 text-center">
-                              {article.votes} upvotes
-                            </div>
-                            
-                            {/* Read More Link */}
-                            <div className="text-center">
-                              <a 
-                                href={article.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center text-sm text-gray-500 hover:text-gray-700 underline decoration-dotted underline-offset-2 transition-colors"
-                              >
-                                <svg 
-                                  className="w-3 h-3 mr-1" 
-                                  fill="none" 
-                                  stroke="currentColor" 
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path 
-                                    strokeLinecap="round" 
-                                    strokeLinejoin="round" 
-                                    strokeWidth={2} 
-                                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" 
-                                  />
-                                </svg>
-                                Read More
-                              </a>
-                            </div>
-                          </div>
-                  </div>
-                      );
-                    }) : (
-                      <div className="col-span-3 text-center py-8">
-                        <div className="text-muted-foreground">Loading voting options...</div>
-                      </div>
-                    )}
-                    </div>
-                  </div>
-                  
-                  {/* Poll Summary */}
-                {livePollData && (
-                  <div className="px-6 pb-6">
-                    <div className="mt-6 p-4 bg-muted rounded-lg">
-                      <div className="flex justify-between items-center">
-                        <div className="flex-1">
-                          <h4 className="font-semibold">Live Poll Summary</h4>
-                          <p className="text-sm text-muted-foreground">
-                            {safeRender(livePollData?.totalVoters)} total votes • Updates every minute
-                          </p>
+                  {newsSourceData ? (
+                    <div className="space-y-6">
+                      {/* Overall Statistics */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                        <div className="text-center p-4 bg-blue-50 rounded-lg">
+                          <div className="text-2xl font-bold text-blue-600">{newsSourceData.leanings.left.percentage}%</div>
+                          <div className="text-sm text-blue-700">Left Leaning</div>
+                          <div className="text-xs text-blue-600">{newsSourceData.leanings.left.count} sources</div>
+                        </div>
+                        <div className="text-center p-4 bg-gray-50 rounded-lg">
+                          <div className="text-2xl font-bold text-gray-600">{newsSourceData.leanings.center.percentage}%</div>
+                          <div className="text-sm text-gray-700">Center/Neutral</div>
+                          <div className="text-xs text-gray-600">{newsSourceData.leanings.center.count} sources</div>
+                        </div>
+                        <div className="text-center p-4 bg-red-50 rounded-lg">
+                          <div className="text-2xl font-bold text-red-600">{newsSourceData.leanings.right.percentage}%</div>
+                          <div className="text-sm text-red-700">Right Leaning</div>
+                          <div className="text-xs text-red-600">{newsSourceData.leanings.right.count} sources</div>
                         </div>
                       </div>
+
+                      {/* Visual Bar Chart */}
+                      <div className="bg-gray-50 rounded-lg p-4">
+                        <h3 className="text-lg font-semibold mb-4 text-center">Source Distribution</h3>
+                        <div className="flex h-8 rounded-lg overflow-hidden">
+                          <div 
+                            className="bg-blue-500 flex items-center justify-center text-white text-xs font-medium"
+                            style={{ width: `${newsSourceData.leanings.left.percentage}%` }}
+                          >
+                            {newsSourceData.leanings.left.percentage > 10 && `${newsSourceData.leanings.left.percentage}%`}
+                          </div>
+                          <div 
+                            className="bg-gray-500 flex items-center justify-center text-white text-xs font-medium"
+                            style={{ width: `${newsSourceData.leanings.center.percentage}%` }}
+                          >
+                            {newsSourceData.leanings.center.percentage > 10 && `${newsSourceData.leanings.center.percentage}%`}
+                          </div>
+                          <div 
+                            className="bg-red-500 flex items-center justify-center text-white text-xs font-medium"
+                            style={{ width: `${newsSourceData.leanings.right.percentage}%` }}
+                          >
+                            {newsSourceData.leanings.right.percentage > 10 && `${newsSourceData.leanings.right.percentage}%`}
+                          </div>
+                        </div>
+                        <div className="flex justify-between mt-2 text-xs text-gray-600">
+                          <span>Left ({newsSourceData.leanings.left.count})</span>
+                          <span>Center ({newsSourceData.leanings.center.count})</span>
+                          <span>Right ({newsSourceData.leanings.right.count})</span>
+                        </div>
+                      </div>
+
+                      {/* Top Sources by Category */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {/* Left Leaning Sources */}
+                        <div className="bg-blue-50 rounded-lg p-4">
+                          <h4 className="font-semibold text-blue-800 mb-3">Left Leaning Sources</h4>
+                          <div className="space-y-2">
+                            {newsSourceData.leanings.left.sources.slice(0, 5).map((source, index) => (
+                              <div key={source.name} className="flex justify-between items-center text-sm">
+                                <span className="text-blue-700">{source.name}</span>
+                                <span className="text-blue-600 font-medium">{source.count}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Center Sources */}
+                        <div className="bg-gray-50 rounded-lg p-4">
+                          <h4 className="font-semibold text-gray-800 mb-3">Center/Neutral Sources</h4>
+                          <div className="space-y-2">
+                            {newsSourceData.leanings.center.sources.slice(0, 5).map((source, index) => (
+                              <div key={source.name} className="flex justify-between items-center text-sm">
+                                <span className="text-gray-700">{source.name}</span>
+                                <span className="text-gray-600 font-medium">{source.count}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Right Leaning Sources */}
+                        <div className="bg-red-50 rounded-lg p-4">
+                          <h4 className="font-semibold text-red-800 mb-3">Right Leaning Sources</h4>
+                          <div className="space-y-2">
+                            {newsSourceData.leanings.right.sources.slice(0, 5).map((source, index) => (
+                              <div key={source.name} className="flex justify-between items-center text-sm">
+                                <span className="text-red-700">{source.name}</span>
+                                <span className="text-red-600 font-medium">{source.count}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Summary */}
+                      <div className="text-center text-sm text-gray-600">
+                        Analysis based on {newsSourceData.totalArticles} articles from {newsSourceData.totalSources} sources
+                      </div>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="text-center py-8">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
+                      <p className="text-gray-600">Analyzing news sources...</p>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
 
               {/* Debate Phase - Hot Topic Being Debated */}
               {votingPhase === 'debate' && selectedArticle && (
