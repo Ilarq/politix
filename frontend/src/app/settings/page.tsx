@@ -93,7 +93,7 @@ export default function SettingsPage() {
           console.warn('Failed to fetch platform stats:', res.status);
         }
       } catch (error) {
-        if (error.name === 'AbortError') {
+        if (error instanceof Error && error.name === 'AbortError') {
           console.warn('Platform stats fetch timed out');
         } else {
           console.error('Error fetching platform stats:', error);

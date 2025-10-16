@@ -75,7 +75,7 @@ export function useUserPreferences() {
         console.error('Failed to fetch preferences:', response.status, response.statusText);
       }
     } catch (error) {
-      if (error.name === 'AbortError') {
+      if (error instanceof Error && error.name === 'AbortError') {
         console.warn('Preferences fetch timed out');
       } else {
         console.error('Error loading preferences:', error);
@@ -133,7 +133,7 @@ export function useUserPreferences() {
           console.log('Successfully saved to server');
         }
       } catch (error) {
-        if (error.name === 'AbortError') {
+        if (error instanceof Error && error.name === 'AbortError') {
           console.warn('Preference save timed out');
         } else {
           console.error('Error saving preference:', error);
