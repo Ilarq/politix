@@ -131,7 +131,7 @@ export default function Home() {
 
   // Check if user is first-time and show profile notification
   useEffect(() => {
-    if (isSignedIn && isLoaded && !getPreference('profileNotificationDismissed')) {
+    if (isSignedIn && isLoaded && getPreference('profileNotificationDismissed') !== 'true') {
       // Show notification for first-time users
       setShowProfileNotification(true);
     }
@@ -783,7 +783,7 @@ export default function Home() {
                     <button
                       onClick={() => {
                         setShowProfileNotification(false);
-                        setPreference('profileNotificationDismissed', true);
+                        setPreference('profileNotificationDismissed', 'true');
                       }}
                       className="flex-shrink-0 ml-4 text-blue-400 hover:text-blue-600"
                     >
