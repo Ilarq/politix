@@ -763,21 +763,30 @@ export default function Home() {
 
               {/* First-time user notification */}
               {showProfileNotification && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-2xl mx-auto mb-6">
+                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6 max-w-3xl mx-auto mb-8 shadow-sm">
                   <div className="flex items-start justify-between">
-                    <div className="flex items-start space-x-3">
+                    <div className="flex items-start space-x-4">
                       <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-blue-400 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
-                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                        </svg>
+                        <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                          <svg className="h-6 w-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                          </svg>
+                        </div>
                       </div>
                       <div className="flex-1">
-                        <h3 className="text-sm font-medium text-blue-800">
-                          Welcome to Politix!
+                        <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                          Complete Your Profile Setup
                         </h3>
-                        <p className="mt-1 text-sm text-blue-700">
-                          You can customize your profile and political affiliation by clicking on your username area in the sidebar.
+                        <p className="text-gray-700 leading-relaxed mb-3">
+                          Personalize your Politix experience by setting up your profile and political preferences. 
+                          This helps us provide you with more relevant content and connect you with like-minded users.
                         </p>
+                        <div className="flex items-center text-sm text-blue-600 font-medium">
+                          <svg className="h-4 w-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                          </svg>
+                          Click on your username in the sidebar to get started
+                        </div>
                       </div>
                     </div>
                     <button
@@ -785,10 +794,11 @@ export default function Home() {
                         setShowProfileNotification(false);
                         setPreference('profileNotificationDismissed', 'true');
                       }}
-                      className="flex-shrink-0 ml-4 text-blue-400 hover:text-blue-600"
+                      className="flex-shrink-0 ml-6 p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors duration-200"
+                      aria-label="Dismiss notification"
                     >
-                      <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
-                        <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                      <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
                       </svg>
                     </button>
                   </div>
@@ -1222,4 +1232,5 @@ export default function Home() {
 
     </main>
   )
+} 
 } 
