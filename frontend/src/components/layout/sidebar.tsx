@@ -79,8 +79,8 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
 
   const handleClerkProfileClick = () => {
     setIsOpen(false);
-    // Navigate to Clerk user profile in the same tab to keep sidebar visible
-    router.push('/user-profile');
+    // Navigate to custom account settings page that keeps sidebar visible
+    router.push('/account-settings');
   };
 
   if (!isClient || !isSignedIn || !user) {
