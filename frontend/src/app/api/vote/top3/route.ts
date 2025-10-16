@@ -164,7 +164,7 @@ export async function GET(request: Request) {
       try {
         // Try to fetch from the news API
         // Use environment variable or fallback to production URL
-        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://politix-18570oo8i-daniels-projects-38bcbc88.vercel.app';
+        const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://politix-kuwne953o-daniels-projects-38bcbc88.vercel.app';
         const newsResponse = await fetch(`${baseUrl}/api/news`);
         if (newsResponse.ok) {
           const newsData = await newsResponse.json();
