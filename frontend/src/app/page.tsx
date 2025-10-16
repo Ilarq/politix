@@ -87,16 +87,7 @@ export default function Home() {
     totalVoters: number;
   } | null>(null);
   
-  const [newsSourceData, setNewsSourceData] = useState<{
-    totalSources: number;
-    totalArticles: number;
-    leanings: {
-      left: { count: number; percentage: number; sources: Array<{ name: string; count: number }> };
-      center: { count: number; percentage: number; sources: Array<{ name: string; count: number }> };
-      right: { count: number; percentage: number; sources: Array<{ name: string; count: number }> };
-    };
-    allSources: Array<{ name: string; count: number; leaning: string }>;
-  } | null>(null);
+  const [showProfileNotification, setShowProfileNotification] = useState(false);
   const { isSignedIn, isLoaded, getToken, userId: clerkUserId } = useAuthSafe();
   const { session } = useClerkSafe();
   const { preferences, setPreference, getPreference } = useUserPreferences();
@@ -106,21 +97,6 @@ export default function Home() {
   
   // State for timer display (separate from refresh logic)
   const [timerDisplay, setTimerDisplay] = useState<number | null>(null);
-
-  // Fetch news source analysis data
-  const fetchNewsSourceData = async () => {
-    try {
-      const response = await fetch('/api/news-sources');
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success) {
-          setNewsSourceData(data.data);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching news source data:', error);
-    }
-  };
 
   // Fetch live poll data with voter information
   const fetchLivePollData = async () => {
@@ -153,12 +129,18 @@ export default function Home() {
     }
   };
 
+  // Check if user is first-time and show profile notification
+  useEffect(() => {
+    if (isSignedIn && isLoaded && !getPreference('profileNotificationDismissed')) {
+      // Show notification for first-time users
+      setShowProfileNotification(true);
+    }
+  }, [isSignedIn, isLoaded, getPreference]);
+
   // All useEffect hooks must be called before any conditional returns
   useEffect(() => {
     // Immediately fetch live poll data
     fetchLivePollData();
-    // Fetch news source analysis
-    fetchNewsSourceData();
     // Fetch platform statistics
     fetchPlatformStats();
     // Fetch approval rating
@@ -778,122 +760,40 @@ export default function Home() {
                 </span>
               </h1>
               <p className="text-xl text-muted-foreground mb-6">Join the Debate</p>
-              {/* News Source Analysis */}
-              <div className="bg-card rounded-lg shadow-lg max-w-6xl mx-auto">
-                <div className="p-6">
-                  <div className="text-center mb-6">
-                    <h2 className="text-2xl font-bold text-gray-900">News Source Analysis</h2>
-                    <p className="text-sm text-gray-600 mt-1 font-medium">
-                      Political leanings of our news sources
-                    </p>
+
+              {/* First-time user notification */}
+              {showProfileNotification && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-2xl mx-auto mb-6">
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start space-x-3">
+                      <div className="flex-shrink-0">
+                        <svg className="h-5 w-5 text-blue-400 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                        </svg>
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="text-sm font-medium text-blue-800">
+                          Welcome to Politix!
+                        </h3>
+                        <p className="mt-1 text-sm text-blue-700">
+                          You can customize your profile and political affiliation by clicking on your username area in the sidebar.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setShowProfileNotification(false);
+                        setPreference('profileNotificationDismissed', true);
+                      }}
+                      className="flex-shrink-0 ml-4 text-blue-400 hover:text-blue-600"
+                    >
+                      <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                        <path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd" />
+                      </svg>
+                    </button>
                   </div>
-                  
-                  {newsSourceData ? (
-                    <div className="space-y-6">
-                      {/* Overall Statistics */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                        <div className="text-center p-4 bg-blue-50 rounded-lg">
-                          <div className="text-2xl font-bold text-blue-600">{newsSourceData.leanings.left.percentage}%</div>
-                          <div className="text-sm text-blue-700">Left Leaning</div>
-                          <div className="text-xs text-blue-600">{newsSourceData.leanings.left.count} sources</div>
-                        </div>
-                        <div className="text-center p-4 bg-gray-50 rounded-lg">
-                          <div className="text-2xl font-bold text-gray-600">{newsSourceData.leanings.center.percentage}%</div>
-                          <div className="text-sm text-gray-700">Center/Neutral</div>
-                          <div className="text-xs text-gray-600">{newsSourceData.leanings.center.count} sources</div>
-                        </div>
-                        <div className="text-center p-4 bg-red-50 rounded-lg">
-                          <div className="text-2xl font-bold text-red-600">{newsSourceData.leanings.right.percentage}%</div>
-                          <div className="text-sm text-red-700">Right Leaning</div>
-                          <div className="text-xs text-red-600">{newsSourceData.leanings.right.count} sources</div>
-                        </div>
-                      </div>
-
-                      {/* Visual Bar Chart */}
-                      <div className="bg-gray-50 rounded-lg p-4">
-                        <h3 className="text-lg font-semibold mb-4 text-center">Source Distribution</h3>
-                        <div className="flex h-8 rounded-lg overflow-hidden">
-                          <div 
-                            className="bg-blue-500 flex items-center justify-center text-white text-xs font-medium"
-                            style={{ width: `${newsSourceData.leanings.left.percentage}%` }}
-                          >
-                            {newsSourceData.leanings.left.percentage > 10 && `${newsSourceData.leanings.left.percentage}%`}
-                          </div>
-                          <div 
-                            className="bg-gray-500 flex items-center justify-center text-white text-xs font-medium"
-                            style={{ width: `${newsSourceData.leanings.center.percentage}%` }}
-                          >
-                            {newsSourceData.leanings.center.percentage > 10 && `${newsSourceData.leanings.center.percentage}%`}
-                          </div>
-                          <div 
-                            className="bg-red-500 flex items-center justify-center text-white text-xs font-medium"
-                            style={{ width: `${newsSourceData.leanings.right.percentage}%` }}
-                          >
-                            {newsSourceData.leanings.right.percentage > 10 && `${newsSourceData.leanings.right.percentage}%`}
-                          </div>
-                        </div>
-                        <div className="flex justify-between mt-2 text-xs text-gray-600">
-                          <span>Left ({newsSourceData.leanings.left.count})</span>
-                          <span>Center ({newsSourceData.leanings.center.count})</span>
-                          <span>Right ({newsSourceData.leanings.right.count})</span>
-                        </div>
-                      </div>
-
-                      {/* Top Sources by Category */}
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {/* Left Leaning Sources */}
-                        <div className="bg-blue-50 rounded-lg p-4">
-                          <h4 className="font-semibold text-blue-800 mb-3">Left Leaning Sources</h4>
-                          <div className="space-y-2">
-                            {newsSourceData.leanings.left.sources.slice(0, 5).map((source, index) => (
-                              <div key={source.name} className="flex justify-between items-center text-sm">
-                                <span className="text-blue-700">{source.name}</span>
-                                <span className="text-blue-600 font-medium">{source.count}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Center Sources */}
-                        <div className="bg-gray-50 rounded-lg p-4">
-                          <h4 className="font-semibold text-gray-800 mb-3">Center/Neutral Sources</h4>
-                          <div className="space-y-2">
-                            {newsSourceData.leanings.center.sources.slice(0, 5).map((source, index) => (
-                              <div key={source.name} className="flex justify-between items-center text-sm">
-                                <span className="text-gray-700">{source.name}</span>
-                                <span className="text-gray-600 font-medium">{source.count}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Right Leaning Sources */}
-                        <div className="bg-red-50 rounded-lg p-4">
-                          <h4 className="font-semibold text-red-800 mb-3">Right Leaning Sources</h4>
-                          <div className="space-y-2">
-                            {newsSourceData.leanings.right.sources.slice(0, 5).map((source, index) => (
-                              <div key={source.name} className="flex justify-between items-center text-sm">
-                                <span className="text-red-700">{source.name}</span>
-                                <span className="text-red-600 font-medium">{source.count}</span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Summary */}
-                      <div className="text-center text-sm text-gray-600">
-                        Analysis based on {newsSourceData.totalArticles} articles from {newsSourceData.totalSources} sources
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-center py-8">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-                      <p className="text-gray-600">Analyzing news sources...</p>
-                    </div>
-                  )}
                 </div>
-              </div>
+              )}
 
               {/* Debate Phase - Hot Topic Being Debated */}
               {votingPhase === 'debate' && selectedArticle && (
