@@ -311,15 +311,14 @@ export default function Home() {
   // Get top 3 most upvoted articles
   const getTop3Articles = async () => {
     try {
-      const response = await fetch('/api/vote/most-upvoted');
+      const response = await fetch('/api/vote/top3');
       if (response.ok) {
         const data = await response.json();
         const newArticles = data.articles || [];
         
-        // Update refresh timer
-        if (data.nextRefresh) {
-          setNextRefresh(new Date(data.nextRefresh));
-        }
+        // Update refresh timer - set to 10 minutes from now
+        const nextRefreshTime = new Date(Date.now() + 10 * 60 * 1000);
+        setNextRefresh(nextRefreshTime);
         
         // Check if articles have changed
         const currentIds = top3Articles.map(a => a.id).sort();
