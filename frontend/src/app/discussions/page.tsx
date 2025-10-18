@@ -172,7 +172,17 @@ function DiscussionReplyComponent({
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
           />
           <button
-            onClick={() => handleReportComment(reply.id, reply.author || reply.user?.username || 'Anonymous', reply.content)}
+            onClick={() => {
+              // Redirect to report page with query parameters
+              const params = new URLSearchParams({
+                questionId: reply.id,
+                username: reply.author || reply.user?.username || 'Anonymous',
+                content: reply.content,
+                type: 'reply'
+              });
+              
+              window.location.href = `/report?${params.toString()}`;
+            }}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
@@ -2053,7 +2063,17 @@ export default function DiscussionsPage() {
                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                   />
                   <button
-                    onClick={() => handleReportComment(comment.id, cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous', comment.content)}
+                    onClick={() => {
+                      // Redirect to report page with query parameters
+                      const params = new URLSearchParams({
+                        questionId: comment.id,
+                        username: cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous',
+                        content: comment.content,
+                        type: 'comment'
+                      });
+                      
+                      window.location.href = `/report?${params.toString()}`;
+                    }}
                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                     aria-label="Report comment"
                   >
@@ -2954,7 +2974,17 @@ function UserQuestionCard({
               onClick={() => {
                 console.log('Report button clicked:', { questionId: question.id, author: question.author, title: question.title, content: question.content });
                 console.log('userIsSignedIn:', userIsSignedIn);
-                onReportQuestion(question.id, question.author, question.title, question.content);
+                
+                // Redirect to report page with query parameters
+                const params = new URLSearchParams({
+                  questionId: question.id,
+                  username: question.author,
+                  title: question.title || '',
+                  content: question.content,
+                  type: 'question'
+                });
+                
+                window.location.href = `/report?${params.toString()}`;
               }}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
               aria-label="Report question"
