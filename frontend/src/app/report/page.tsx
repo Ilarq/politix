@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { useAuthSafe, useUserSafe } from '@clerk/nextjs';
+import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { toast } from 'react-hot-toast';
 
 export default function ReportPage() {
