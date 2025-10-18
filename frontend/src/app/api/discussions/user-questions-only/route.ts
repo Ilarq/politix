@@ -157,14 +157,6 @@ export async function DELETE(request: NextRequest) {
                          clerkUser.firstName || 
                          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
         
-          username: clerkUser.username,
-          firstName: clerkUser.firstName,
-          email: clerkUser.emailAddresses?.[0]?.emailAddress,
-          derivedAuthorName: authorName,
-          allEmails: clerkUser.emailAddresses?.map(e => e.emailAddress),
-          fullUserObject: JSON.stringify(clerkUser, null, 2)
-        });
-        
         // Check multiple possible author name matches
         const possibleAuthorNames = [
           clerkUser.username,
