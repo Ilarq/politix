@@ -6,7 +6,6 @@ import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
-import { AnimatedSection } from '@/components/ui/animated-section';
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -1916,11 +1915,9 @@ export default function DiscussionsPage() {
         </div>
         
         <div className="mb-8 pt-16">
-          <AnimatedSection delay={100}>
-            <div className="mb-2">
-              <h1 className="text-3xl font-bold">Discussions</h1>
-            </div>
-          </AnimatedSection>
+          <div className="mb-2">
+            <h1 className="text-3xl font-bold">Discussions</h1>
+          </div>
         {loading && (postId || articleId) && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="animate-pulse">
