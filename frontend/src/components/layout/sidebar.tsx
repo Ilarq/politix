@@ -220,32 +220,61 @@ export function Sidebar() {
           </button>
         </div>
         <nav className="flex flex-col gap-2 flex-1">
-          {navLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className={cn(
-                "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap",
-                collapsed && 'justify-center px-2 text-base'
-              )}
-              onClick={() => setOpen(false)}
-            >
-              <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">{link.icon}</span>
-              {!collapsed && <span className="truncate">{link.label}</span>}
-            </Link>
-          ))}
+          {navLinks.map((link) => {
+            const isActive = pathname === link.href;
+            return (
+              <Link
+                key={link.href}
+                href={link.href}
+                className={cn(
+                  "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative",
+                  collapsed && 'justify-center px-2 text-base',
+                  isActive && 'bg-primary/15 text-primary shadow-sm'
+                )}
+                onClick={() => setOpen(false)}
+              >
+                <span className={cn(
+                  "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
+                  isActive && 'scale-110',
+                  "group-hover:scale-105"
+                )}>{link.icon}</span>
+                {!collapsed && (
+                  <span className={cn(
+                    "truncate transition-all duration-200 ease-in-out",
+                    isActive && 'font-semibold'
+                  )}>{link.label}</span>
+                )}
+                {isActive && !collapsed && (
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-r-full" />
+                )}
+              </Link>
+            );
+          })}
           {/* Settings link above Profile */}
           <Link
             href="/settings"
             className={cn(
-              "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
-              collapsed && 'justify-center px-2 text-base'
+              "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative",
+              collapsed && 'justify-center px-2 text-base',
+              pathname === '/settings' && 'bg-primary/15 text-primary shadow-sm'
             )}
           >
-            <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
+            <span className={cn(
+              "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
+              pathname === '/settings' && 'scale-110',
+              "group-hover:scale-105"
+            )}>
               <SettingsIcon size={20} />
             </span>
-            {!collapsed && <span className="truncate">Settings</span>}
+            {!collapsed && (
+              <span className={cn(
+                "truncate transition-all duration-200 ease-in-out",
+                pathname === '/settings' && 'font-semibold'
+              )}>Settings</span>
+            )}
+            {pathname === '/settings' && !collapsed && (
+              <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-primary rounded-r-full" />
+            )}
           </Link>
         </nav>
         {/* Custom Profile Dropdown or Sign Up/In */}

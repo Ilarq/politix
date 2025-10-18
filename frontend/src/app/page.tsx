@@ -14,6 +14,7 @@ import { Search, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NewsUpdateTimer } from '@/components/news/news-update-timer';
 import { safeRender } from '@/lib/utils';
+import { AnimatedSection } from '@/components/ui/animated-section';
 
 interface DebateMessage {
   id: string;
@@ -756,14 +757,15 @@ export default function Home() {
 
       <div className="flex-1 flex flex-col items-center justify-start w-full px-8 py-8">
         <div className="flex flex-col w-full">
-          <section className="mb-12 w-full mt-8">
-            <div className="text-center mb-8">
-              <h1 className="text-5xl font-bold mb-4">
-                Today's Approval: <span className="text-primary">
-                  {approvalLoading ? '...' : `${safeRender(approvalRating?.percentage)}%`}
-                </span>
-              </h1>
-              <p className="text-xl text-muted-foreground mb-6">Join the Debate</p>
+          <AnimatedSection delay={100}>
+            <section className="mb-12 w-full mt-8">
+              <div className="text-center mb-8">
+                <h1 className="text-5xl font-bold mb-4">
+                  Today's Approval: <span className="text-primary">
+                    {approvalLoading ? '...' : `${safeRender(approvalRating?.percentage)}%`}
+                  </span>
+                </h1>
+                <p className="text-xl text-muted-foreground mb-6">Join the Debate</p>
 
               {/* First-time user notification */}
               {showProfileNotification && (
@@ -1128,16 +1130,21 @@ export default function Home() {
               </div>
             </div>
           </div>
+            </AnimatedSection>
         </div>
         
         {/* News Update Timer */}
-        <div className="w-full max-w-6xl mx-auto">
-          <NewsUpdateTimer />
-        </div>
+        <AnimatedSection delay={200}>
+          <div className="w-full max-w-6xl mx-auto">
+            <NewsUpdateTimer />
+          </div>
+        </AnimatedSection>
         
-        <div className="w-full max-w-6xl mx-auto">
-          <NewsFeed articles={newsArticles} loading={newsLoading} error={newsError} />
-        </div>
+        <AnimatedSection delay={300}>
+          <div className="w-full max-w-6xl mx-auto">
+            <NewsFeed articles={newsArticles} loading={newsLoading} error={newsError} />
+          </div>
+        </AnimatedSection>
       </div>
       
       {/* Search Modal */}

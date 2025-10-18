@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { Sidebar } from './sidebar';
+import { PageTransition } from './page-transition';
 
 interface ConditionalLayoutProps {
   children: React.ReactNode;
@@ -28,7 +29,9 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
     return (
       <div className="flex flex-col h-screen">
         <main className="flex-1 h-screen overflow-y-auto">
-          {children}
+          <PageTransition>
+            {children}
+          </PageTransition>
         </main>
       </div>
     );
@@ -40,7 +43,9 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
       <main className="flex-1 flex">
         <Sidebar />
         <div className="flex-1 h-screen overflow-y-auto">
-          {children}
+          <PageTransition>
+            {children}
+          </PageTransition>
         </div>
       </main>
     </div>
