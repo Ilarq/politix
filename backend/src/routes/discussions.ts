@@ -141,12 +141,17 @@ router.get('/user', requireAuth(), async (req, res) => {
       description: discussion.description,
       type: 'article', // Always return as article type
       articleId: discussion.articleId,
+      article_id: discussion.articleId, // Also include snake_case for backward compatibility
       postId: discussion.postId,
       pinned: discussion.pinned, // Include pinned status
       userId: discussion.userId, // Include user ID for ownership check
+      user_id: discussion.userId, // Also include snake_case for backward compatibility
       createdAt: discussion.createdAt,
+      created_at: discussion.createdAt, // Also include snake_case for backward compatibility
       commentCount: discussion.commentCount,
-      topComment: discussion.topComment
+      comment_count: discussion.commentCount, // Also include snake_case for backward compatibility
+      topComment: discussion.topComment,
+      top_comment: discussion.topComment // Also include snake_case for backward compatibility
     }));
 
     return res.json(transformedDiscussions);

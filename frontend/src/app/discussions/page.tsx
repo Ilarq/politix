@@ -838,10 +838,6 @@ export default function DiscussionsPage() {
         );
         
         // DIRECT SERVER DATA - NO LOCAL STATE
-        console.log('=== FETCHED DISCUSSIONS ===');
-        console.log('Raw response:', response);
-        console.log('Discussions array:', discussionsArray);
-        console.log('Normalized discussions:', discussionsWithVotes);
         setArticleDiscussions(discussionsWithVotes);
       } else {
         const errorText = await res.text();
