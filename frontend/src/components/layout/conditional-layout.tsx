@@ -40,9 +40,7 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
       <main className="flex-1 flex">
         <Sidebar />
         <div className="flex-1 h-screen overflow-y-auto">
-          <PageTransition>
-            {children}
-          </PageTransition>
+          {children}
         </div>
       </main>
     </div>
