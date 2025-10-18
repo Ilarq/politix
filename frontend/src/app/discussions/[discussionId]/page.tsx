@@ -299,19 +299,17 @@ export default function UserDiscussionPage() {
 
     setIsSubmittingReport(true);
     try {
-      const response = await fetch('/api/report/submit', {
+      // Create form data for Formspree
+      const formData = new FormData();
+      formData.append('email', reportForm.email);
+      
+      const reportMessage = `Report for ${reportData.type === 'comment' ? 'comment' : 'reply'} by ${reportData.username}:\n\n${reportData.type === 'comment' ? 'Comment' : 'Reply'} ID: ${reportData.commentId}\nContent: "${reportData.content}"\n\nReport Message: ${reportForm.message}`;
+      
+      formData.append('message', reportMessage);
+
+      const response = await fetch('https://formspree.io/f/xrbypzqd', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          commentId: reportData.commentId,
-          username: reportData.username,
-          content: reportData.content,
-          email: reportForm.email,
-          message: reportForm.message,
-          type: reportData.type
-        }),
+        body: formData,
       });
 
       if (response.ok) {

@@ -1473,12 +1473,14 @@ export default function DiscussionsPage() {
   };
 
   const handleReportQuestion = (questionId: string, author: string, title: string, content: string) => {
+    console.log('handleReportQuestion called:', { questionId, author, title, content });
     setReportData({ 
       questionId, 
       username: author, 
       content: `Question: "${title}"\n\nContent: "${content}"` 
     });
     setShowReportModal(true);
+    console.log('Report modal should be opening now');
   };
 
   const handleSubmitReport = async (e: React.FormEvent) => {
@@ -1487,17 +1489,19 @@ export default function DiscussionsPage() {
 
     setIsSubmittingReport(true);
     try {
-      const response = await fetch(`/api/report/submit`, {
+      // Create form data for Formspree
+      const formData = new FormData();
+      formData.append('email', reportForm.email);
+      
+      const reportMessage = reportData.questionId 
+        ? `Report for question by ${reportData.username}:\n\nQuestion ID: ${reportData.questionId}\nQuestion Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
+        : `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`;
+      
+      formData.append('message', reportMessage);
+
+      const response = await fetch('https://formspree.io/f/xrbypzqd', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: reportForm.email,
-          message: reportData.questionId 
-            ? `Report for question by ${reportData.username}:\n\nQuestion ID: ${reportData.questionId}\nQuestion Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
-            : `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
-        }),
+        body: formData,
       });
 
       if (response.ok) {
@@ -1808,6 +1812,7 @@ export default function DiscussionsPage() {
               onDeleteQuestion={handleDeleteUserQuestion}
               onDeleteAnswer={handleDeleteUserAnswer}
               getPreference={getPreference}
+              onReportQuestion={handleReportQuestion}
             />
           )}
         </div>
@@ -2340,11 +2345,13 @@ export default function DiscussionsPage() {
 function UserDiscussionsTab({
   onDeleteQuestion, 
   onDeleteAnswer,
-  getPreference
+  getPreference,
+  onReportQuestion
 }: { 
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
+  onReportQuestion: (questionId: string, author: string, title: string, content: string) => void;
 }) {
   const [userQuestions, setUserQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2567,6 +2574,7 @@ function UserDiscussionsTab({
               onDeleteQuestion={onDeleteQuestion}
               onDeleteAnswer={onDeleteAnswer}
               getPreference={getPreference}
+              onReportQuestion={onReportQuestion}
             />
           ))
         ) : userQuestions.length > 0 ? (
@@ -2596,12 +2604,14 @@ function UserQuestionCard({
   question, 
   onDeleteQuestion, 
   onDeleteAnswer,
-  getPreference
+  getPreference,
+  onReportQuestion
 }: { 
   question: any;
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
+  onReportQuestion: (questionId: string, author: string, title: string, content: string) => void;
 }) {
   const [answers, setAnswers] = useState<any[]>([]);
   const [showAnswers, setShowAnswers] = useState(false);
@@ -2938,7 +2948,10 @@ function UserQuestionCard({
           {/* Report button - visible to all signed-in users */}
           {isSignedIn && (
             <button
-              onClick={() => handleReportQuestion(question.id, question.author, question.title, question.content)}
+              onClick={() => {
+                console.log('Report button clicked:', { questionId: question.id, author: question.author, title: question.title, content: question.content });
+                onReportQuestion(question.id, question.author, question.title, question.content);
+              }}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
               aria-label="Report question"
             >

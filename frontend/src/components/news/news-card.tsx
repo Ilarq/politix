@@ -764,15 +764,17 @@ export function NewsCard({
 
     setIsSubmittingReport(true);
     try {
-      const response = await fetch(`/api/report/submit`, {
+      // Create form data for Formspree
+      const formData = new FormData();
+      formData.append('email', reportForm.email);
+      
+      const reportMessage = `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`;
+      
+      formData.append('message', reportMessage);
+
+      const response = await fetch('https://formspree.io/f/xrbypzqd', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email: reportForm.email,
-          message: `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`
-        }),
+        body: formData,
       });
 
       if (response.ok) {
