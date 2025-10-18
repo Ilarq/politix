@@ -42,7 +42,7 @@ export default function ReportPage() {
         questionId,
         username,
         content,
-        title,
+        title: title || undefined,
         type
       });
     }
