@@ -899,7 +899,17 @@ export function NewsCard({
             <div className="flex items-center gap-2">
               <CommentVoteButtons commentId={topComment.id} initialUpvotes={commentVotes[topComment.id]?.upvotes || 0} initialDownvotes={commentVotes[topComment.id]?.downvotes || 0} onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [topComment.id]: newCounts }))} />
               <button
-                onClick={() => handleReportComment(topComment.id, safeRender(topComment.author || topComment.user?.username || 'Anonymous'), safeRender(topComment.content))}
+                onClick={() => {
+                  // Redirect to report page with query parameters
+                  const params = new URLSearchParams({
+                    questionId: topComment.id,
+                    username: safeRender(topComment.author || topComment.user?.username || 'Anonymous'),
+                    content: safeRender(topComment.content),
+                    type: 'comment'
+                  });
+                  
+                  window.location.href = `/report?${params.toString()}`;
+                }}
                 className="p-1 hover:bg-red-50 rounded transition-colors group"
                 aria-label="Report comment"
               >
