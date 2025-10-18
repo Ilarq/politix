@@ -576,7 +576,7 @@ export default function SettingsPage() {
                     
                     {/* Support Email */}
                     <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-3">📧 Contact Support</h3>
+                      <h3 className="text-lg font-semibold text-gray-900 mb-3">Contact Support</h3>
                       <p className="text-gray-600 mb-4">
                         Need help or have questions? Reach out to our support team directly.
                       </p>
@@ -596,13 +596,13 @@ export default function SettingsPage() {
 
                     {/* Quick Feedback Form */}
                     <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-3">💬 Quick Feedback</h3>
+                      <h3 className="text-lg font-semibold text-gray-900 mb-3">Quick Feedback</h3>
                       <p className="text-gray-600 mb-4">
                         Have suggestions or found a bug? Send us quick feedback below.
                       </p>
                       {feedbackState.submitted ? (
                         <div className="text-center py-4">
-                          <div className="text-green-600 font-medium mb-2">✅ Thank you for your feedback!</div>
+                          <div className="text-green-600 font-medium mb-2">Thank you for your feedback!</div>
                           <p className="text-sm text-gray-600">We'll review your message and get back to you if needed.</p>
                           <button
                             onClick={() => setFeedbackState({ submitting: false, submitted: false, error: null })}
@@ -656,7 +656,7 @@ export default function SettingsPage() {
 
                     {/* FAQ Section */}
                     <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-3">❓ Frequently Asked Questions</h3>
+                      <h3 className="text-lg font-semibold text-gray-900 mb-3">Frequently Asked Questions</h3>
                       <div className="space-y-4">
                         <div>
                           <h4 className="font-medium text-gray-900 mb-2">How do I change my political affiliation?</h4>

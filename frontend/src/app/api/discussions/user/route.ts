@@ -108,9 +108,16 @@ export async function GET(request: NextRequest) {
       })
     );
 
+    // Map database fields to frontend expected fields
+    const formattedDiscussions = discussionsWithUserInfo.map(discussion => ({
+      ...discussion,
+      createdAt: discussion.created_at,
+      updatedAt: discussion.updated_at
+    }));
+
     return NextResponse.json({
       success: true,
-      discussions: discussionsWithUserInfo
+      discussions: formattedDiscussions
     }, {
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
@@ -172,13 +179,12 @@ export async function POST(request: NextRequest) {
       console.log('Clerk authentication not available, using fallback approach:', authError);
     }
     
-    // If no user ID, use a temporary user ID for testing
+    // If no user ID, return authentication error
     if (!userId) {
-      // Generate a proper UUID format for temporary user
-      const crypto = require('crypto');
-      const hash = crypto.createHash('md5').update(`temp-user-${Date.now()}`).digest('hex');
-      userId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-4${hash.substring(12, 15)}-8${hash.substring(15, 18)}-${hash.substring(18, 30)}`;
-      console.log('Using temporary user ID:', userId);
+      console.log('POST API - No authentication found, rejecting request');
+      return NextResponse.json({ 
+        error: 'Authentication required for this operation' 
+      }, { status: 401 });
     }
 
     const body = await request.json();
@@ -288,13 +294,12 @@ export async function DELETE(request: NextRequest) {
       }
     }
     
-    // If still no userId, we'll proceed without strict authentication
-    // but we'll verify ownership through the discussion data itself
+    // If no user ID, return authentication error
     if (!userId) {
-      console.log('DELETE API - No Clerk authentication found, proceeding with ownership verification');
-      // We'll verify ownership by checking if the discussion exists and can be deleted
-      // This is less secure but more permissive for users experiencing auth issues
-      userId = 'auth-bypass-user';
+      console.log('DELETE API - No authentication found, rejecting request');
+      return NextResponse.json({ 
+        error: 'Authentication required for this operation' 
+      }, { status: 401 });
     }
 
     let body;

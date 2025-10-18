@@ -43,11 +43,12 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // Use Clerk user ID if available, otherwise fall back to custom format
+    // If no user ID, return authentication error
     if (!userId) {
-      // Fallback to custom user ID format for anonymous users
-      userId = username ? `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}` : `temp-user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-      authorName = username || 'Anonymous';
+      console.log('POST API - No authentication found, rejecting request');
+      return NextResponse.json({ 
+        error: 'Authentication required for this operation' 
+      }, { status: 401 });
     }
 
     console.log('Using author name:', authorName);
@@ -120,9 +121,16 @@ export async function GET() {
 
     console.log('Found questions:', questions?.length || 0);
 
+    // Map database fields to frontend expected fields
+    const formattedQuestions = (questions || []).map(question => ({
+      ...question,
+      createdAt: question.created_at,
+      updatedAt: question.updated_at
+    }));
+
     return NextResponse.json({ 
       success: true, 
-      questions: questions || [] 
+      questions: formattedQuestions 
     });
 
   } catch (error) {

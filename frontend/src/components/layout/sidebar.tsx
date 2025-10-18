@@ -111,7 +111,7 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
         </div>
         {!collapsed && (
           <>
-            <span className="truncate">{user.firstName || 'User'}</span>
+            <span className="truncate">{user.username || user.firstName || 'User'}</span>
             <ChevronDown className={cn("w-4 h-4 transition-transform", isOpen && "rotate-180")} />
           </>
         )}

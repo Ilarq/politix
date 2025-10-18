@@ -81,9 +81,16 @@ export async function GET(request: NextRequest) {
       })
     );
 
+    // Map database fields to frontend expected fields
+    const formattedQuestions = questionsWithUserInfo.map(question => ({
+      ...question,
+      createdAt: question.created_at,
+      updatedAt: question.updated_at
+    }));
+
     return NextResponse.json({
       success: true,
-      questions: questionsWithUserInfo
+      questions: formattedQuestions
     }, {
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
