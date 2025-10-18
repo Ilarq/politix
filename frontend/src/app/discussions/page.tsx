@@ -459,13 +459,6 @@ export default function DiscussionsPage() {
 
   // Add discussion to user's list when they join
   const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
-      articleTitle, 
-      articleId, 
-      isSignedIn, 
-      user: user ? { id: user.id, username: user.username } : null,
-      clerkLoaded,
-      authStatus: 'checking auth...'
-    });
     
     if (!articleTitle || !articleId) {
       return;
