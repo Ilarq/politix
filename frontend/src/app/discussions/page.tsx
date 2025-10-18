@@ -151,15 +151,26 @@ function DiscussionReplyComponent({
           <span className="text-xs text-gray-500 mr-2">
             {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
           </span>
-          {isSignedIn && reply.userId === user?.id && (
-            <button
-              onClick={() => handleDeleteComment(reply.id)}
-              className="p-1 hover:bg-gray-100 rounded transition-colors group"
-              aria-label="Delete reply"
-            >
-              <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-            </button>
-          )}
+          {(() => {
+            // Debug delete button logic
+            console.log('Delete button debug for reply:', {
+              replyId: reply.id,
+              replyUserId: reply.userId,
+              currentUserId: user?.id,
+              isSignedIn,
+              canDelete: isSignedIn && reply.userId === user?.id
+            });
+            
+            return isSignedIn && reply.userId === user?.id ? (
+              <button
+                onClick={() => handleDeleteComment(reply.id)}
+                className="p-1 hover:bg-gray-100 rounded transition-colors group"
+                aria-label="Delete reply"
+              >
+                <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+              </button>
+            ) : null;
+          })()}
         </div>
       </div>
       <div className="flex items-center gap-2">
@@ -2043,15 +2054,26 @@ export default function DiscussionsPage() {
                 <span className="text-xs text-gray-500 ml-2">
                   {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
-                {isSignedIn && comment.userId === user?.id && (
-                  <button
-                    onClick={() => handleDeleteComment(comment.id)}
-                    className="ml-auto p-1 hover:bg-gray-100 rounded transition-colors group"
-                    aria-label="Delete comment"
-                  >
-                    <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                  </button>
-                )}
+                {(() => {
+                  // Debug delete button logic for main comments
+                  console.log('Delete button debug for main comment:', {
+                    commentId: comment.id,
+                    commentUserId: comment.userId,
+                    currentUserId: user?.id,
+                    isSignedIn,
+                    canDelete: isSignedIn && comment.userId === user?.id
+                  });
+                  
+                  return isSignedIn && comment.userId === user?.id ? (
+                    <button
+                      onClick={() => handleDeleteComment(comment.id)}
+                      className="ml-auto p-1 hover:bg-gray-100 rounded transition-colors group"
+                      aria-label="Delete comment"
+                    >
+                      <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                    </button>
+                  ) : null;
+                })()}
               </div>
               <div className="flex items-center gap-2">
                 <div className="text-gray-800 flex-1">{comment.content}</div>
