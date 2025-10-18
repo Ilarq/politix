@@ -560,9 +560,18 @@ export default function DiscussionsPage() {
     
     // Filter by articleId if provided
     if (articleId) {
-      filtered = articleDiscussions.filter(discussion => 
-        discussion.articleId === articleId || discussion.article_id === articleId
-      );
+      console.log('=== FILTERING DISCUSSIONS ===');
+      console.log('articleId from URL:', articleId);
+      console.log('Total discussions:', articleDiscussions.length);
+      console.log('All discussions:', articleDiscussions.map(d => ({ id: d.id, articleId: d.articleId, article_id: d.article_id, title: d.title })));
+      
+      filtered = articleDiscussions.filter(discussion => {
+        const matches = discussion.articleId === articleId || discussion.article_id === articleId;
+        console.log(`Discussion ${discussion.id}: articleId=${discussion.articleId}, article_id=${discussion.article_id}, matches=${matches}`);
+        return matches;
+      });
+      
+      console.log('Filtered discussions:', filtered.length);
     }
     
     // Sort based on filter setting
@@ -829,6 +838,10 @@ export default function DiscussionsPage() {
         );
         
         // DIRECT SERVER DATA - NO LOCAL STATE
+        console.log('=== FETCHED DISCUSSIONS ===');
+        console.log('Raw response:', response);
+        console.log('Discussions array:', discussionsArray);
+        console.log('Normalized discussions:', discussionsWithVotes);
         setArticleDiscussions(discussionsWithVotes);
       } else {
         const errorText = await res.text();
