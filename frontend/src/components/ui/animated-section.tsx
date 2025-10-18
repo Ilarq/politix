@@ -21,10 +21,10 @@ export function AnimatedSection({ children, delay = 0, className = "" }: Animate
 
   return (
     <div 
-      className={`transition-all duration-500 ease-out ${
+      className={`transition-all duration-300 ease-out ${
         isVisible 
           ? 'opacity-100 transform translate-y-0' 
-          : 'opacity-0 transform translate-y-4'
+          : 'opacity-0 transform translate-y-2'
       } ${className}`}
     >
       {children}
