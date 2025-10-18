@@ -134,10 +134,6 @@ export async function POST(request: NextRequest) {
             // Get user details from Clerk
             try {
               userInfo = await clerkClient.users.getUser(userId);
-                username: userInfo.username, 
-                firstName: userInfo.firstName,
-                email: userInfo.emailAddresses?.[0]?.emailAddress 
-              });
             } catch (userError) {
             }
           }

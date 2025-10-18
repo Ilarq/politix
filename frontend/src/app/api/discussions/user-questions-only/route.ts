@@ -144,12 +144,6 @@ export async function DELETE(request: NextRequest) {
     // Verify ownership - either by user_id match or by author name
     let canDelete = false;
     
-      id: question.id,
-      user_id: question.user_id,
-      author: question.author,
-      title: question.title
-    });
-    
     if (userId) {
       // Check if user_id matches (for new posts with Clerk IDs)
       canDelete = question.user_id === userId;

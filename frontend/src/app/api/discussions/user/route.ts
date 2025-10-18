@@ -290,10 +290,6 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-      url: supabaseUrl ? 'configured' : 'missing',
-      key: supabaseKey ? 'configured' : 'missing'
-    });
-
     // First, check if the discussion exists
     let existingDiscussion;
     let checkError;

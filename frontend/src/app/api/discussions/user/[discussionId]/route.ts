@@ -67,12 +67,6 @@ export async function GET(
       formattedDate: formattedDate
     };
 
-      id: updatedDiscussion.id, 
-      title: updatedDiscussion.title, 
-      author: updatedDiscussion.author,
-      formattedDate: updatedDiscussion.formattedDate
-    });
-
     return NextResponse.json({ discussion: updatedDiscussion });
 
   } catch (error) {

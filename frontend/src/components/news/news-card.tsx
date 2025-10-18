@@ -45,11 +45,6 @@ const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
 
 // Helper function to get political affiliation for a comment (with Supabase fallback for current user)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-    commentId: comment.id,
-    commentAuthor: comment.author,
-    commentUser: comment.user,
-    currentUser: currentUser?.username || currentUser?.firstName
-  });
   
   // If comment already has political affiliation, use it
   if (comment.user?.politicalAffiliation) {
