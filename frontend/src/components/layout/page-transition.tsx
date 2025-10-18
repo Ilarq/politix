@@ -20,17 +20,17 @@ export function PageTransition({ children }: PageTransitionProps) {
     const timer = setTimeout(() => {
       setDisplayChildren(children);
       setIsTransitioning(false);
-    }, 50); // Very short delay for immediate bounce
+    }, 100); // Shorter delay for smoother transition
 
     return () => clearTimeout(timer);
   }, [pathname, children]);
 
   return (
     <div 
-      className={`transition-all duration-300 ease-out ${
+      className={`transition-all duration-200 ease-out ${
         isTransitioning 
-          ? 'transform scale-95 translate-y-1' 
-          : 'transform scale-100 translate-y-0'
+          ? 'opacity-0 transform scale-98' 
+          : 'opacity-100 transform scale-100'
       }`}
     >
       {displayChildren}
