@@ -1686,7 +1686,8 @@ export default function DiscussionsPage() {
                       )}
                     </div>
                   </div>
-                    <p className="text-sm text-gray-500 mb-2">
+                  
+                  <p className="text-sm text-gray-500 mb-2">
                       {formatTimeAgo(discussion.createdAt ? new Date(discussion.createdAt) : new Date())} • {discussion.commentCount} comments
                     </p>
                     {discussion.type === 'user' ? (
