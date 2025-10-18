@@ -466,10 +466,6 @@ export default function DiscussionsPage() {
     
     // Wait for Clerk to finish loading AND user to be signed in
     if (!clerkLoaded || !isSignedIn) {
-        clerkLoaded,
-        isSignedIn,
-        user: user ? { id: user.id, username: user.username } : null
-      });
       return;
     }
     
