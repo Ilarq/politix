@@ -151,16 +151,6 @@ function DiscussionReplyComponent({
           </span>
           {(() => {
             // Debug delete button logic
-              replyId: reply.id,
-              replyUserId: reply.userId,
-              currentUserId: user?.id,
-              isSignedIn,
-              replyAuthor: reply.author,
-              userUsername: user?.username,
-              userFirstName: user?.firstName,
-              userEmail: user?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
-              canDelete: isSignedIn && reply.userId === user?.id
-            });
             
             // Check if user can delete this reply
             let canDelete = false;
