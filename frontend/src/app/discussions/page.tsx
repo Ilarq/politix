@@ -2607,7 +2607,7 @@ function UserQuestionCard({
   onDeleteAnswer,
   getPreference,
   onReportQuestion,
-  isSignedIn
+  isSignedIn: userIsSignedIn
 }: { 
   question: any;
   onDeleteQuestion: (questionId: string) => void;
@@ -2949,11 +2949,11 @@ function UserQuestionCard({
         </div>
         <div className="flex items-center gap-2">
           {/* Report button - visible to all signed-in users */}
-          {isSignedIn && (
+          {userIsSignedIn && (
             <button
               onClick={() => {
                 console.log('Report button clicked:', { questionId: question.id, author: question.author, title: question.title, content: question.content });
-                console.log('isSignedIn:', isSignedIn);
+                console.log('userIsSignedIn:', userIsSignedIn);
                 onReportQuestion(question.id, question.author, question.title, question.content);
               }}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
