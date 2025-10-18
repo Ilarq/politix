@@ -531,10 +531,14 @@ export function NewsCard({
   const handleJoinDiscussion = async () => {
     try {
       const token = await getToken()
-      if (!token) return
+      if (!token) {
+        setSignInAction('interact')
+        setShowSignInPrompt(true)
+        return
+      }
 
       // First, try to create a discussion for this article
-      const discussionResponse = await fetch(`/api/discussions/user`, {
+      const discussionResponse = await fetch(`/api/discussions/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -542,7 +546,7 @@ export function NewsCard({
         },
         body: JSON.stringify({
           title: title,
-          content: `Discussion about: ${title}`,
+          description: `Discussion about: ${title}`,
           type: 'user',  // Use 'user' type for article discussions
           articleId: id
         }),
