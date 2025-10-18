@@ -25,7 +25,6 @@ export function useUserPreferences() {
   const loadPreferences = useCallback(async () => {
     if (!isSignedIn) return;
     
-    console.log('=== LOADING PREFERENCES DEBUG ===');
     setLoading(true);
     try {
       const controller = new AbortController();
@@ -36,13 +35,10 @@ export function useUserPreferences() {
       });
       
       clearTimeout(timeoutId);
-      console.log('Preferences API response status:', response.status);
       
       if (response.ok) {
         const data = await response.json();
-        console.log('Preferences API data:', data);
         const serverPreferences = data.preferences || {};
-        console.log('Server preferences:', serverPreferences);
         
         // Get current localStorage preferences
         let localPreferences = {};
@@ -50,7 +46,6 @@ export function useUserPreferences() {
           try {
             const saved = localStorage.getItem('user-preferences');
             localPreferences = saved ? JSON.parse(saved) : {};
-            console.log('Local preferences:', localPreferences);
           } catch {
             localPreferences = {};
           }
@@ -59,14 +54,12 @@ export function useUserPreferences() {
         // Merge server preferences with localStorage preferences
         // Server preferences take precedence for authenticated users
         const mergedPreferences = { ...localPreferences, ...serverPreferences };
-        console.log('Merged preferences:', mergedPreferences);
         setPreferences(mergedPreferences);
         
         // Update localStorage with merged preferences
         if (typeof window !== 'undefined') {
           try {
             localStorage.setItem('user-preferences', JSON.stringify(mergedPreferences));
-            console.log('Updated localStorage with merged preferences');
           } catch (error) {
             console.error('Error updating localStorage:', error);
           }
@@ -87,20 +80,15 @@ export function useUserPreferences() {
 
   // Save preference to server and localStorage
   const setPreference = useCallback(async (key: string, value: string) => {
-    console.log('=== SETTING PREFERENCE DEBUG ===');
-    console.log('Setting preference:', key, '=', value);
-    console.log('isSignedIn:', isSignedIn);
     
     // Always update local state and localStorage immediately
     setPreferences(prevPreferences => {
       const newPreferences = { ...prevPreferences, [key]: value };
-      console.log('Updated local preferences:', newPreferences);
       
       // Save to localStorage for persistence
       if (typeof window !== 'undefined') {
         try {
           localStorage.setItem('user-preferences', JSON.stringify(newPreferences));
-          console.log('Saved to localStorage');
         } catch (error) {
           console.error('Error saving to localStorage:', error);
         }
@@ -112,7 +100,6 @@ export function useUserPreferences() {
     // Save to server if signed in
     if (isSignedIn) {
       try {
-        console.log('Saving to server...');
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
         
@@ -126,11 +113,9 @@ export function useUserPreferences() {
         });
 
         clearTimeout(timeoutId);
-        console.log('Server response status:', response.status);
         if (!response.ok) {
           console.error('Error saving preference to server:', response.status, response.statusText);
         } else {
-          console.log('Successfully saved to server');
         }
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
@@ -140,7 +125,6 @@ export function useUserPreferences() {
         }
       }
     } else {
-      console.log('Not signed in, skipping server save');
     }
   }, [isSignedIn]);
 

@@ -8,7 +8,6 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Adding political_affiliation column to user_discussion_replies table...');
 
     // Add the political_affiliation column if it doesn't exist
     const { data, error } = await supabase.rpc('exec_sql', {
@@ -26,7 +25,6 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully added political_affiliation column');
     return NextResponse.json({ 
       success: true, 
       message: 'political_affiliation column added successfully' 

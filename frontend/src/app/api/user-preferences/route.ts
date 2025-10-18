@@ -8,18 +8,13 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('=== USER PREFERENCES API DEBUG START ===');
-    console.log('Supabase URL:', supabaseUrl);
-    console.log('Supabase Key exists:', !!supabaseKey);
     
     let userId: string | null = null;
     
     try {
       const authResult = await auth();
       userId = authResult?.userId || null;
-      console.log('User ID from Clerk:', userId);
     } catch (authError) {
-      console.log('Clerk auth failed (expected in development):', authError instanceof Error ? authError.message : 'Unknown error');
       // In development, continue without authentication
       userId = null;
     }
@@ -27,17 +22,14 @@ export async function GET(request: NextRequest) {
     // For unauthenticated users, we'll rely on localStorage on the client side
     // and return empty preferences to avoid server-side temporary user management
     if (!userId) {
-      console.log('No authenticated user, returning empty preferences');
       return NextResponse.json({ preferences: {} });
     }
 
-    console.log('Attempting to fetch preferences for user:', userId);
     const { data: preferences, error } = await supabase
       .from('user_preferences')
       .select('preference_key, preference_value')
       .eq('user_id', userId);
 
-    console.log('Supabase response - data:', preferences, 'error:', error);
     if (error) {
       console.error('Error fetching user preferences:', error);
       return NextResponse.json({ error: 'Failed to fetch preferences', details: error }, { status: 500 });
@@ -65,7 +57,6 @@ export async function POST(request: NextRequest) {
       const authResult = await auth();
       userId = authResult?.userId || null;
     } catch (authError) {
-      console.log('Clerk auth failed (expected in development):', authError instanceof Error ? authError.message : 'Unknown error');
       // In development, continue without authentication
       userId = null;
     }
@@ -73,7 +64,6 @@ export async function POST(request: NextRequest) {
     // For unauthenticated users, we'll rely on localStorage on the client side
     // and return success to avoid server-side temporary user management
     if (!userId) {
-      console.log('No authenticated user, returning success (preferences saved to localStorage)');
       return NextResponse.json({ success: true });
     }
 

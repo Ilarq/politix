@@ -38,7 +38,6 @@ export const voteStorage = {
     if (!supabase) return;
     
     try {
-      console.log('Storing article details:', articleDetails);
       
       // Use upsert to insert or update article details
       const { error } = await supabase
@@ -60,7 +59,6 @@ export const voteStorage = {
       if (error) {
         console.error('Error storing article details:', error);
       } else {
-        console.log('Successfully stored article details');
       }
     } catch (error) {
       console.error('Exception storing article details:', error);
@@ -105,7 +103,6 @@ export const voteStorage = {
   vote: async (articleId: string, userId: string, voteType: 'upvote' | 'downvote', articleDetails?: ArticleDetails): Promise<VoteData> => {
     // Convert vote type to integer
     const voteValue = voteType === 'upvote' ? 1 : -1;
-    console.log('voteStorage.vote called with:', { articleId, userId, voteType, voteValue });
     
     // Store article details if provided
     if (articleDetails) {
@@ -117,7 +114,6 @@ export const voteStorage = {
       try {
         
         // Check if user already voted
-        console.log('Checking for existing vote...');
         const { data: existingVote, error: existingVoteError } = await supabase
           .from('article_votes')
           .select('id, vote_value')
@@ -125,36 +121,27 @@ export const voteStorage = {
           .eq('user_id', userId)
           .single();
         
-        console.log('Existing vote query result:', { existingVote, existingVoteError });
 
         if (existingVote) {
-          console.log('Found existing vote:', existingVote);
           // If same vote → remove (toggle off)
           if (existingVote.vote_value === voteValue) {
-            console.log('Removing existing vote (toggle off)');
             const { error: deleteError } = await supabase
               .from('article_votes')
               .delete()
               .eq('id', existingVote.id);
             if (deleteError) {
-              console.log('Error deleting vote:', deleteError);
             } else {
-              console.log('Successfully deleted vote');
             }
           } else {
-            console.log('Updating existing vote');
             const { error: updateError } = await supabase
               .from('article_votes')
               .update({ vote_value: voteValue })
               .eq('id', existingVote.id);
             if (updateError) {
-              console.log('Error updating vote:', updateError);
             } else {
-              console.log('Successfully updated vote');
             }
           }
         } else {
-          console.log('No existing vote found, creating new vote');
           // Create new vote
           const { error: insertError } = await supabase
             .from('article_votes')
@@ -164,9 +151,7 @@ export const voteStorage = {
               vote_value: voteValue
             });
           if (insertError) {
-            console.log('Error inserting vote:', insertError);
           } else {
-            console.log('Successfully inserted vote');
           }
         }
       } catch (error) {
@@ -175,9 +160,7 @@ export const voteStorage = {
     }
     
     // Return fresh data from Supabase
-    console.log('Fetching fresh vote data...');
     const freshData = await voteStorage.get(articleId, userId);
-    console.log('Fresh vote data:', freshData);
     return freshData;
   }
 };

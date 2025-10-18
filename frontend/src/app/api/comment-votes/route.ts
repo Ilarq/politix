@@ -9,43 +9,34 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('=== COMMENT VOTES API GET DEBUG START ===');
     const { searchParams } = new URL(request.url);
     const commentId = searchParams.get('commentId');
     const userIdParam = searchParams.get('userId');
 
-    console.log('GET request params:', { commentId, userIdParam });
 
     // Get user ID from Clerk authentication or URL params
     let userId = null;
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('Comment votes API GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Comment votes API GET - Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no authenticated user ID, get from URL params (for anonymous users)
     if (!userId) {
       userId = userIdParam || 'temp-anonymous-' + Date.now();
-      console.log('Using user ID from URL params:', userId);
     } else {
-      console.log('Using Clerk user ID:', userId);
     }
 
     if (!commentId) {
-      console.log('ERROR: No commentId provided');
       return NextResponse.json({ error: 'Comment ID is required' }, { status: 400 });
     }
 
     // Check Supabase connection
     if (!supabase) {
-      console.log('ERROR: Supabase not configured');
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Fetching votes for comment:', commentId);
 
     // Get vote counts for the comment
     const { data: votes, error: votesError } = await supabase
@@ -58,13 +49,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
 
-    console.log('Fetched votes from Supabase:', votes);
 
     // Calculate vote counts (database uses INTEGER format)
     const upvotes = votes.filter(v => v.vote_type === 1).length;
     const downvotes = votes.filter(v => v.vote_type === -1).length;
 
-    console.log('Calculated vote counts - upvotes:', upvotes, 'downvotes:', downvotes);
 
     // Get user's vote
     const { data: userVote, error: userVoteError } = await supabase
@@ -76,7 +65,6 @@ export async function GET(request: NextRequest) {
 
     const userVoteValue = userVoteError ? 0 : userVote.vote_type;
 
-    console.log('User vote:', userVoteValue);
 
     const result = {
       upvotes,
@@ -84,12 +72,9 @@ export async function GET(request: NextRequest) {
       userVote: userVoteValue
     };
 
-    console.log('Returning result:', result);
-    console.log('=== COMMENT VOTES API GET DEBUG END ===');
     return NextResponse.json(result);
   } catch (error) {
     console.error('Error in comment votes API:', error);
-    console.log('=== COMMENT VOTES API GET DEBUG END (ERROR) ===');
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

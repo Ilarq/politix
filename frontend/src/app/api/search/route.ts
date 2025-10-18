@@ -46,7 +46,6 @@ export async function GET(request: NextRequest) {
     }
 
     // First, search through cached articles in database
-    console.log(`Searching cached articles for: ${query}`);
     
     // Sanitize the query for database search
     const sanitizedQuery = query.trim().replace(/[%_\\]/g, '\\$&');
@@ -59,7 +58,6 @@ export async function GET(request: NextRequest) {
       .limit(10);
 
     if (!cacheError && cachedResults && cachedResults.length > 0) {
-      console.log(`Found ${cachedResults.length} cached articles matching "${query}"`);
       
       const processedCachedResults = cachedResults.map((article: any) => {
         const articleId = generateArticleId(article.title, article.url);
@@ -96,13 +94,11 @@ export async function GET(request: NextRequest) {
     }
 
     // If no cached results, search GNews API
-    console.log(`No cached results found, searching GNews API for: ${query}`);
     
     // Validate and sanitize the query for GNews API
     const cleanQuery = query.trim().replace(/[^\w\s-]/g, '').substring(0, 100);
     
     if (cleanQuery.length < 2) {
-      console.log(`Query too short after sanitization: "${cleanQuery}"`);
       return NextResponse.json({
         success: true,
         results: [],
@@ -135,10 +131,8 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await response.json();
-    console.log(`GNews API search returned ${data.articles?.length || 0} articles for "${query}"`);
 
     if (!data.articles || data.articles.length === 0) {
-      console.log(`No articles found for search query: ${query}`);
       return NextResponse.json({
         success: true,
         results: [],
@@ -174,7 +168,6 @@ export async function GET(request: NextRequest) {
     });
 
     // Store search results in database for future caching
-    console.log('Storing search results in database...');
     for (const article of processedResults) {
       try {
         await supabase
@@ -194,13 +187,11 @@ export async function GET(request: NextRequest) {
             comments: article.comments
           });
         
-        console.log(`Stored search result: ${article.id}`);
       } catch (error) {
         console.error(`Error storing search result ${article.id}:`, error);
       }
     }
 
-    console.log(`Successfully processed ${processedResults.length} search results for "${query}"`);
     return NextResponse.json({
       success: true,
       results: processedResults,

@@ -7,7 +7,6 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Setting up user_preferences table...');
     
     // Create user_preferences table
     const { error: createTableError } = await supabase
@@ -17,7 +16,6 @@ export async function POST(request: NextRequest) {
 
     if (createTableError && createTableError.code === 'PGRST116') {
       // Table doesn't exist, we need to create it
-      console.log('Table does not exist, creating it...');
       
       // Since we can't create tables via the client, we'll return instructions
       return NextResponse.json({ 
@@ -77,7 +75,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON user_sessions TO anon;
       return NextResponse.json({ error: 'Failed to check table', details: createTableError }, { status: 500 });
     }
 
-    console.log('Table exists and is accessible');
     return NextResponse.json({ success: true, message: 'Table exists and is working' });
 
   } catch (error) {

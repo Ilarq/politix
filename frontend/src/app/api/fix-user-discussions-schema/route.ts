@@ -12,10 +12,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Starting comprehensive user_discussions schema fix...');
 
     // Step 1: Drop and recreate the table to ensure proper schema
-    console.log('Step 1: Dropping and recreating user_discussions table...');
     
     const dropTableSQL = `DROP TABLE IF EXISTS user_discussions CASCADE;`;
     const { error: dropError } = await supabase.rpc('exec_sql', { sql: dropTableSQL });
@@ -26,7 +24,6 @@ export async function GET(request: NextRequest) {
     }
 
     // Step 2: Create the table with proper schema
-    console.log('Step 2: Creating user_discussions table with proper schema...');
     
     const createTableSQL = `
       CREATE TABLE user_discussions (
@@ -56,10 +53,8 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully created user_discussions table');
 
     // Step 3: Create indexes
-    console.log('Step 3: Creating indexes...');
     
     const createIndexesSQL = `
       CREATE INDEX IF NOT EXISTS idx_user_discussions_user_id ON user_discussions(user_id);
@@ -75,7 +70,6 @@ export async function GET(request: NextRequest) {
     }
 
     // Step 4: Enable RLS
-    console.log('Step 4: Enabling Row Level Security...');
     
     const enableRLSSQL = `
       ALTER TABLE user_discussions ENABLE ROW LEVEL SECURITY;
@@ -91,7 +85,6 @@ export async function GET(request: NextRequest) {
     }
 
     // Step 5: Test the table with proper UUID
-    console.log('Step 5: Testing table with proper UUID...');
     
     const testDiscussion = {
       id: randomUUID(), // Use proper UUID format
@@ -108,7 +101,6 @@ export async function GET(request: NextRequest) {
       top_comment: null
     };
 
-    console.log('Attempting to create test discussion with UUID:', testDiscussion.id);
     
     const { data: savedDiscussion, error: insertError } = await supabase
       .from('user_discussions')
@@ -126,10 +118,8 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully created test discussion:', savedDiscussion);
 
     // Step 6: Clean up the test discussion
-    console.log('Step 6: Cleaning up test discussion...');
     
     const { error: deleteError } = await supabase
       .from('user_discussions')
@@ -141,7 +131,6 @@ export async function GET(request: NextRequest) {
     }
 
     // Step 7: Verify table structure
-    console.log('Step 7: Verifying table structure...');
     
     const { data: structureData, error: structureError } = await supabase
       .from('user_discussions')
@@ -151,7 +140,6 @@ export async function GET(request: NextRequest) {
     if (structureError) {
       console.error('Error verifying table structure:', structureError);
     } else {
-      console.log('Table structure verified successfully');
     }
 
     return NextResponse.json({ 

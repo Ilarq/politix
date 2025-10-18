@@ -10,7 +10,6 @@ export async function POST() {
       }, { status: 500 });
     }
 
-    console.log('Creating article_details table...');
 
     // Create the table
     const { error: createError } = await supabase.rpc('exec_sql', {
@@ -50,7 +49,6 @@ export async function POST() {
       }, { status: 500 });
     }
 
-    console.log('Successfully created article_details table');
 
     return NextResponse.json({
       success: true,

@@ -11,7 +11,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Checking if user_discussions table exists...');
 
     // Try to select from user_discussions table
     const { data, error } = await supabase
@@ -29,8 +28,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('user_discussions table exists and is accessible');
-    console.log('Sample data:', data);
 
     return NextResponse.json({ 
       success: true, 

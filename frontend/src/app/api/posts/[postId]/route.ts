@@ -16,17 +16,14 @@ export async function GET(
       }, { status: 400 });
     }
 
-    console.log(`Fetching article with ID: ${postId}`);
 
     // First, try to fetch from Supabase database
     if (supabase && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      console.log(`Searching Supabase for article ID: ${postId}`);
       
       // Check if postId is a valid UUID format
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       const isValidUUID = uuidRegex.test(postId);
       
-      console.log(`PostId UUID validation:`, { postId, isValidUUID });
       
       let article = null;
       let articleError = null;
@@ -43,13 +40,10 @@ export async function GET(
       articleError = result.error;
       
       if (articleError && !isValidUUID) {
-        console.log(`Supabase query failed for non-UUID ID: ${postId}, error:`, articleError);
       }
 
-      console.log(`Supabase query result:`, { article, articleError });
 
       if (!articleError && article) {
-        console.log(`Found article in Supabase: ${article.title}`);
         
         // Transform article data to match frontend format
         const transformedArticle = {
@@ -83,7 +77,6 @@ export async function GET(
     }
 
     // If not found in Supabase, try to fetch from the news API
-    console.log(`Article not found in Supabase, trying news API for: ${postId}`);
     
     try {
       const newsResponse = await fetch(`${request.nextUrl.origin}/api/news`);
@@ -92,7 +85,6 @@ export async function GET(
         const article = newsData.articles?.find((a: any) => a.id === postId);
         
         if (article) {
-          console.log(`Found article in news API: ${article.title}`);
           
           // Get vote counts from the vote storage
           const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
@@ -137,7 +129,6 @@ export async function GET(
     }
 
     // If not found in news API, try to get the article from search API
-    console.log(`Article not found in news API, trying to fetch from search API for: ${postId}`);
     
     try {
       // Try to get the article from search API using the article ID
@@ -148,7 +139,6 @@ export async function GET(
         const article = searchData.results?.find((a: any) => a.id === postId);
         
         if (article) {
-          console.log(`Found article in search API: ${article.title}`);
           
           // Get vote counts from the vote storage
           const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
@@ -190,7 +180,6 @@ export async function GET(
       
       // If not found by ID search, try searching for common terms that might match
       // This is a fallback for articles that might be found by title keywords
-      console.log(`Article not found by ID search, trying keyword search for: ${postId}`);
       
       // Extract potential keywords from the article ID (this is a heuristic approach)
       // For news articles, we can try searching for common political terms
@@ -202,7 +191,6 @@ export async function GET(
           const article = keywordSearchData.results?.find((a: any) => a.id === postId);
           
           if (article) {
-            console.log(`Found article in keyword search (${term}): ${article.title}`);
             
             // Get vote counts from the vote storage
             const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
@@ -247,7 +235,6 @@ export async function GET(
     }
 
     // If not found in search API, check for vote data and return archived article
-    console.log(`Article not found in search API, checking for vote data for: ${postId}`);
     
     try {
       // Get vote counts from the vote storage
@@ -260,7 +247,6 @@ export async function GET(
       
       // If there are votes, return a basic article structure
       if (voteCounts.upvotes > 0 || voteCounts.downvotes > 0) {
-        console.log(`Found vote data for article ${postId}, returning basic article structure`);
         
         const basicArticle = {
           id: postId,
@@ -296,7 +282,6 @@ export async function GET(
     }
 
     // If not found anywhere, return 404
-    console.log(`Article not found anywhere: ${postId}`);
     return NextResponse.json({ 
       error: 'Article not found' 
     }, { status: 404 });

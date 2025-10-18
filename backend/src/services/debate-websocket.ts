@@ -42,7 +42,6 @@ export class DebateWebSocketService {
   private setupEventHandlers() {
     this.io.on('connection', (socket: Socket) => {
       const authSocket = socket as AuthenticatedSocket;
-      console.log(`User ${authSocket.username} connected`);
 
       // Join debate room
       socket.on('join-debate', async (data: { debateId: string }) => {
@@ -86,7 +85,6 @@ export class DebateWebSocketService {
 
       // Disconnect
       socket.on('disconnect', () => {
-        console.log(`User ${authSocket.username} disconnected`);
       });
     });
   }

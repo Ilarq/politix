@@ -3,7 +3,6 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Starting articles schema fix...');
     
     if (!supabaseAdmin) {
       return NextResponse.json({ 
@@ -16,26 +15,21 @@ export async function POST(request: NextRequest) {
     }
     
     // Step 1: Drop the view that depends on articles.id
-    console.log('Dropping article_vote_totals view...');
     
     try {
       await supabaseAdmin.rpc('exec_sql', {
         sql: 'DROP VIEW IF EXISTS article_vote_totals;'
       });
-      console.log('Successfully dropped article_vote_totals view');
     } catch (error) {
-      console.log('Error dropping view (may not exist):', error);
     }
     
     // Step 2: Drop foreign key constraints
-    console.log('Dropping foreign key constraints...');
     
     try {
       await supabaseAdmin.rpc('exec_sql', {
         sql: 'ALTER TABLE votes DROP CONSTRAINT IF EXISTS votes_article_id_fkey;'
       });
     } catch (error) {
-      console.log('Error dropping votes constraint (may not exist):', error);
     }
     
     try {
@@ -43,17 +37,14 @@ export async function POST(request: NextRequest) {
         sql: 'ALTER TABLE comments DROP CONSTRAINT IF EXISTS comments_article_id_fkey;'
       });
     } catch (error) {
-      console.log('Error dropping comments constraint (may not exist):', error);
     }
     
     // Step 3: Change articles.id from UUID to TEXT
-    console.log('Changing articles.id from UUID to TEXT...');
     
     try {
       await supabaseAdmin.rpc('exec_sql', {
         sql: 'ALTER TABLE articles ALTER COLUMN id TYPE TEXT;'
       });
-      console.log('Successfully changed articles.id to TEXT');
     } catch (error) {
       console.error('Error changing articles.id type:', error);
       return NextResponse.json({ 
@@ -63,13 +54,11 @@ export async function POST(request: NextRequest) {
     }
     
     // Step 4: Recreate foreign key constraints
-    console.log('Recreating foreign key constraints...');
     
     try {
       await supabaseAdmin.rpc('exec_sql', {
         sql: 'ALTER TABLE votes ADD CONSTRAINT votes_article_id_fkey FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE;'
       });
-      console.log('Successfully recreated votes foreign key');
     } catch (error) {
       console.error('Error recreating votes constraint:', error);
     }
@@ -78,13 +67,11 @@ export async function POST(request: NextRequest) {
       await supabaseAdmin.rpc('exec_sql', {
         sql: 'ALTER TABLE comments ADD CONSTRAINT comments_article_id_fkey FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE;'
       });
-      console.log('Successfully recreated comments foreign key');
     } catch (error) {
       console.error('Error recreating comments constraint:', error);
     }
     
     // Step 5: Recreate the article_vote_totals view
-    console.log('Recreating article_vote_totals view...');
     
     try {
       await supabaseAdmin.rpc('exec_sql', {
@@ -107,7 +94,6 @@ export async function POST(request: NextRequest) {
           GROUP BY a.id, a.title, a.content, a.source, a.url, a.published_at, a.created_at;
         `
       });
-      console.log('Successfully recreated article_vote_totals view');
     } catch (error) {
       console.error('Error recreating view:', error);
       return NextResponse.json({ 
@@ -117,7 +103,6 @@ export async function POST(request: NextRequest) {
     }
     
     // Step 6: Test the fix by trying to insert a search result
-    console.log('Testing the fix with a sample search result...');
     
     const testArticle = {
       id: 'newsTEST123456789',
@@ -141,7 +126,6 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
       
-      console.log('Successfully inserted test article:', data);
       
       // Clean up test article
       await supabaseAdmin
@@ -149,7 +133,6 @@ export async function POST(request: NextRequest) {
         .delete()
         .eq('id', 'newsTEST123456789');
       
-      console.log('Cleaned up test article');
       
     } catch (error) {
       console.error('Error testing the fix:', error);

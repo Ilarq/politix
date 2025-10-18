@@ -4,7 +4,6 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('Users/me API called');
     
     // Since the frontend is already loading username from Clerk,
     // we'll just return a default user profile for political affiliation
@@ -18,7 +17,6 @@ export async function GET(request: NextRequest) {
       }
     };
     
-    console.log('Users/me API: Returning user data:', userData);
     return NextResponse.json(userData);
   } catch (error) {
     console.error('Error fetching user profile:', error);

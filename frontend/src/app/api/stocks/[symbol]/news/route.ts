@@ -25,13 +25,11 @@ export async function GET(
         const searchQuery = `${symbol} stock OR ${symbol} earnings OR ${symbol} analyst OR ${symbol} price target`;
         const gnewsUrl = `https://gnews.io/api/v4/search?q=${encodeURIComponent(searchQuery)}&lang=en&country=us&max=5&apikey=${gnewsApiKey}`;
         
-        console.log(`Fetching news for ${symbol} with query: ${searchQuery}`);
         
         const response = await fetch(gnewsUrl);
         
         if (response.ok) {
           const data = await response.json();
-          console.log(`Found ${data.articles?.length || 0} articles for ${symbol}`);
 
           // Transform GNews articles to match our format
           realNews = (data.articles || []).map((article: any, index: number) => {
@@ -72,7 +70,6 @@ export async function GET(
         // Continue with fallback news
       }
     } else {
-      console.log(`No GNews API key found for ${symbol}, using fallback news`);
     }
 
     // If no real news found, provide fallback with stock movement context

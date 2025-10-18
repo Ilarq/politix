@@ -8,7 +8,6 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Creating feedback_reports table...');
     
     // Create the table
     const { error: createError } = await supabase.rpc('exec_sql', {
@@ -73,7 +72,6 @@ export async function POST(request: NextRequest) {
       console.error('Error creating policy:', policyError);
     }
 
-    console.log('Successfully created feedback_reports table');
     
     return NextResponse.json({ 
       success: true, 

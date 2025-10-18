@@ -8,7 +8,6 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Adding votes column to user_discussions table...');
     
     // Check if votes column already exists by trying to select it
     const { data: testData, error: testError } = await supabase
@@ -17,7 +16,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (!testError) {
-      console.log('votes column already exists');
       return NextResponse.json({ 
         success: true, 
         message: 'votes column already exists',

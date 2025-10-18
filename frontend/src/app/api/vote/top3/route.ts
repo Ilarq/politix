@@ -15,7 +15,6 @@ export async function GET(request: Request) {
     }
 
     // Check for cached Top 3 articles
-    console.log('Checking for cached Top 3 articles...');
     const { data: cachedData, error: cacheError } = await supabase
       .from('articles')
       .select('*')
@@ -24,24 +23,19 @@ export async function GET(request: Request) {
 
     if (!cacheError && cachedData) {
       const cacheAge = Date.now() - new Date(cachedData.published_at).getTime();
-      console.log(`Cache age: ${cacheAge}ms, Cache duration: ${CACHE_DURATION}ms`);
       
       if (cacheAge < CACHE_DURATION) {
-        console.log('Serving cached Top 3 articles');
         const cachedArticles = JSON.parse(cachedData.content || '[]');
         return NextResponse.json({
           success: true,
           articles: cachedArticles
         });
       } else {
-        console.log('Cache expired, fetching new articles');
       }
     } else {
-      console.log('No cached Top 3 data found or error:', cacheError);
     }
 
     // Get the top 3 most upvoted articles from the database
-    console.log('Fetching top 3 most upvoted articles from database...');
     
     // Get votes from both voting systems (old and new)
     const [articleVotesResult, oldVotesResult] = await Promise.all([
@@ -68,7 +62,6 @@ export async function GET(request: Request) {
     ];
 
     if (allVotes.length === 0) {
-      console.log('No votes found in database');
       return NextResponse.json({
         success: true,
         articles: []
@@ -117,7 +110,6 @@ export async function GET(request: Request) {
 
     // Get article details for each voted article
     const articleIds = Array.from(articleVoteMap.keys());
-    console.log('Looking for article details for IDs:', articleIds);
     
         // Fetch article details from article_details table
         let articlesData: any[] = [];
@@ -128,13 +120,10 @@ export async function GET(request: Request) {
             .in('article_id', articleIds);
           
           if (error) {
-            console.log('Error fetching article details:', error.message);
           } else {
             articlesData = data || [];
-            console.log('Found article details:', articlesData.length, 'articles');
           }
         } catch (err) {
-          console.log('Exception fetching article details:', err);
         }
 
     // Update article details for articles that were found
@@ -157,7 +146,6 @@ export async function GET(request: Request) {
       .map(([articleId, _]) => articleId);
 
     if (articlesWithoutDetails.length > 0) {
-      console.log('Attempting to fetch missing articles from news API...');
       try {
         // Try to fetch from the news API
         // Use environment variable or fallback to production URL
@@ -167,7 +155,6 @@ export async function GET(request: Request) {
           const newsData = await newsResponse.json();
           const newsArticles = newsData.articles || [];
           
-          console.log(`Found ${newsArticles.length} articles from news API`);
           
           articlesWithoutDetails.forEach(articleId => {
             const foundArticle = newsArticles.find((a: any) => a.id === articleId);
@@ -178,14 +165,11 @@ export async function GET(request: Request) {
               articleData.source = { name: foundArticle.source?.name || 'Unknown Source' };
               articleData.url = foundArticle.url || '#';
               articleData.publishedAt = foundArticle.publishedAt || new Date().toISOString();
-              console.log(`Found article details for ${articleId}: ${foundArticle.title}`);
             }
           });
         } else {
-          console.log('News API response not OK:', newsResponse.status);
         }
       } catch (err) {
-        console.log('Error fetching from news API:', err);
       }
     }
 
@@ -202,7 +186,6 @@ export async function GET(request: Request) {
             articleData.description = `This article has received votes from the community. Unable to fetch full details due to database schema constraints.`;
             articleData.source = { name: 'Community Voted' };
             articleData.url = '#';
-            console.log(`Using fallback title for ${articleId}: ${articleData.title}`);
           } else {
             // Skip articles with very short or invalid IDs
             articleVoteMap.delete(articleId);
@@ -224,11 +207,9 @@ export async function GET(request: Request) {
       .sort((a: any, b: any) => b.upvotes - a.upvotes)
       .slice(0, 3); // Get top 3 articles
 
-    console.log(`Found ${processedArticles.length} top articles with votes`);
     
     // Log details about the articles for debugging
     processedArticles.forEach((article, index) => {
-      console.log(`Article ${index + 1}:`, {
         id: article.id,
         title: article.title,
         upvotes: article.upvotes,
@@ -238,7 +219,6 @@ export async function GET(request: Request) {
     });
 
     // Cache the processed Top 3 articles
-    console.log('Caching processed Top 3 articles...');
     const cacheId = crypto.createHash('md5').update('top3-cache').digest('hex');
     const cacheData = {
       id: cacheId,
@@ -253,7 +233,6 @@ export async function GET(request: Request) {
       .from('articles')
       .upsert(cacheData);
 
-    console.log(`Successfully processed and cached ${processedArticles.length} Top 3 articles`);
     return NextResponse.json({
       success: true,
       articles: processedArticles
@@ -272,7 +251,6 @@ export async function GET(request: Request) {
           .single();
         
         if (cachedData) {
-          console.log('Serving cached Top 3 data as error fallback');
           const cachedArticles = JSON.parse(cachedData.content || '[]');
           return NextResponse.json({
             success: true,

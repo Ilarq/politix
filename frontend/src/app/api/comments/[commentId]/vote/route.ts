@@ -27,24 +27,19 @@ export async function POST(
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('Comment vote API POST - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Comment vote API POST - Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no authenticated user ID, get from request body (for anonymous users)
     if (!userId) {
       userId = getUserIdFromRequest(body);
-      console.log('Using user ID from request:', userId);
     } else {
-      console.log('Using Clerk user ID:', userId);
     }
 
     if (!userId) {
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
 
-    console.log(`Processing vote for comment ${commentId}: ${voteType} by user ${userId}`);
 
     if (!supabase) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
@@ -81,7 +76,6 @@ export async function POST(
           console.error('Error removing vote:', deleteError);
           return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
         }
-        console.log('Vote removed');
       } else {
         // Different vote type - update the vote
         const { error: updateError } = await supabase
@@ -94,7 +88,6 @@ export async function POST(
           console.error('Error updating vote:', updateError);
           return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
         }
-        console.log('Vote updated');
       }
     } else {
       // Create new vote
@@ -110,7 +103,6 @@ export async function POST(
         console.error('Error inserting vote:', insertError);
         return NextResponse.json({ error: 'Failed to insert vote' }, { status: 500 });
       }
-      console.log('Vote inserted');
     }
 
     // Get updated vote counts
@@ -167,14 +159,12 @@ export async function GET(
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
     }
     
     // If no authenticated user ID, get from URL params (for anonymous users)
     if (!userId) {
       const { searchParams } = new URL(request.url);
       userId = searchParams.get('userId') || 'temp-anonymous-' + Date.now();
-      console.log('Using user ID from URL params:', userId);
     }
 
     if (!supabase) {

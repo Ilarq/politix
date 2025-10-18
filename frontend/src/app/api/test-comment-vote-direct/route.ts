@@ -15,14 +15,12 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { commentId, userId, voteType } = body;
     
-    console.log('Comment vote test:', { commentId, userId, voteType });
     
     if (!supabase) {
       return NextResponse.json({ error: 'Supabase not configured' }, { status: 500 });
     }
     
     const commentUuid = generateDeterministicUUID(commentId);
-    console.log('Generated UUID:', commentUuid);
     
     // Try to insert vote directly
     const { data, error } = await supabase
@@ -43,7 +41,6 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
     
-    console.log('Vote inserted successfully:', data);
     
     return NextResponse.json({ 
       success: true, 

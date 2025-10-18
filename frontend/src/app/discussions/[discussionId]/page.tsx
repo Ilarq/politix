@@ -102,13 +102,9 @@ export default function UserDiscussionPage() {
 
   const loadDiscussion = async () => {
     try {
-      console.log('Loading discussion with ID:', discussionId);
       const response = await fetch(`/api/discussions/user/${discussionId}?t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
-        console.log('Discussion data:', data);
-        console.log('Discussion formattedDate:', data.discussion?.formattedDate);
-        console.log('Discussion author:', data.discussion?.author);
         if (data.discussion) {
           setDiscussion(data.discussion);
           setDiscussionVotes({ 
@@ -116,7 +112,6 @@ export default function UserDiscussionPage() {
             downvotes: data.discussion.downvotes || 0 
           });
         } else {
-          console.log('No discussion found in response');
           setError('Discussion not found');
         }
       } else {

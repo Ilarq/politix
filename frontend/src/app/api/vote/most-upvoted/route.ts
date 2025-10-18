@@ -27,7 +27,6 @@ export async function GET() {
     }
 
     // Check for cached most upvoted articles
-    console.log('Checking for cached most upvoted articles...');
     const { data: cachedData, error: cacheError } = await supabase
       .from('articles')
       .select('*')
@@ -36,10 +35,8 @@ export async function GET() {
 
     if (!cacheError && cachedData) {
       const cacheAge = Date.now() - new Date(cachedData.published_at).getTime();
-      console.log(`Cache age: ${cacheAge}ms, Cache duration: ${CACHE_DURATION}ms`);
       
       if (cacheAge < CACHE_DURATION) {
-        console.log('Serving cached most upvoted articles');
         const cachedArticles = JSON.parse(cachedData.content || '[]');
         return NextResponse.json({
           success: true,
@@ -49,14 +46,11 @@ export async function GET() {
           nextRefresh: new Date(new Date(cachedData.published_at).getTime() + CACHE_DURATION).toISOString()
         });
       } else {
-        console.log('Cache expired, fetching articles with most votes');
       }
     } else {
-      console.log('No cached most upvoted data found or error:', cacheError);
     }
 
     // Get articles with the most upvotes from the article_votes table
-    console.log('Fetching articles with most upvotes from database...');
     
     // First, get all votes from article_votes table
     const { data: voteData, error: voteError } = await supabase
@@ -71,7 +65,6 @@ export async function GET() {
     }
 
     if (!voteData || voteData.length === 0) {
-      console.log('No votes found in database');
       return NextResponse.json({
         success: true,
         articles: [],
@@ -122,7 +115,6 @@ export async function GET() {
 
     // Get article details for each voted article
     const articleIds = Array.from(articleVoteMap.keys());
-    console.log('Looking for article details for IDs:', articleIds);
     
     // Fetch article details from database
     let articlesData: any[] = [];
@@ -133,13 +125,10 @@ export async function GET() {
         .in('id', articleIds);
       
       if (error) {
-        console.log('Error fetching article details:', error.message);
       } else {
         articlesData = data || [];
-        console.log('Found article details:', articlesData.length, 'articles');
       }
     } catch (err) {
-      console.log('Exception fetching article details:', err);
     }
 
     // Update article details for articles that were found
@@ -162,7 +151,6 @@ export async function GET() {
       .map(([articleId, _]) => articleId);
 
     if (articlesWithoutDetails.length > 0) {
-      console.log('Attempting to fetch missing articles from news API...');
       try {
         const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/news`);
         if (newsResponse.ok) {
@@ -182,7 +170,6 @@ export async function GET() {
           });
         }
       } catch (err) {
-        console.log('Error fetching from news API:', err);
       }
     }
 
@@ -212,7 +199,6 @@ export async function GET() {
       .sort((a: any, b: any) => b.upvotes - a.upvotes)
       .slice(0, 25); // Get top 25 articles
 
-    console.log(`Found ${processedArticles.length} articles with votes`);
 
     // Get comment counts for each article
     for (const article of processedArticles) {
@@ -231,7 +217,6 @@ export async function GET() {
     }
 
     // Cache the processed most upvoted articles
-    console.log('Caching processed most upvoted articles...');
     const cacheId = crypto.createHash('md5').update('most-upvoted-cache').digest('hex');
     const cacheData = {
       id: cacheId,
@@ -246,7 +231,6 @@ export async function GET() {
       .from('articles')
       .upsert(cacheData);
 
-    console.log(`Successfully processed and cached ${processedArticles.length} most upvoted articles`);
     return NextResponse.json({
       success: true,
       articles: processedArticles,
@@ -267,7 +251,6 @@ export async function GET() {
           .single();
         
         if (cachedData) {
-          console.log('Serving cached most upvoted data as error fallback');
           const cachedArticles = JSON.parse(cachedData.content || '[]');
           return NextResponse.json({
             success: true,

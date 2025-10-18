@@ -9,7 +9,6 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('=== SIMPLE USER QUESTIONS API ===');
     
     // Try to get user ID from Clerk authentication
     let userId = null;
@@ -18,7 +17,6 @@ export async function POST(request: NextRequest) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('Clerk auth result:', { userId, hasUserId: !!userId });
       
       if (userId) {
         // Get user info from Clerk
@@ -29,13 +27,11 @@ export async function POST(request: NextRequest) {
                     'Anonymous';
       }
     } catch (authError) {
-      console.log('Clerk auth not available:', authError);
     }
     
     const body = await request.json();
     const { title, content, username } = body;
 
-    console.log('Request body:', { title, content, username });
 
     if (!title || !content) {
       return NextResponse.json({ 
@@ -45,14 +41,11 @@ export async function POST(request: NextRequest) {
 
     // If no user ID, return authentication error
     if (!userId) {
-      console.log('POST API - No authentication found, rejecting request');
       return NextResponse.json({ 
         error: 'Authentication required for this operation' 
       }, { status: 401 });
     }
 
-    console.log('Using author name:', authorName);
-    console.log('Using user ID:', userId);
 
     // Create new user question in the database
     const newQuestion = {
@@ -69,7 +62,6 @@ export async function POST(request: NextRequest) {
       top_comment: null
     };
 
-    console.log('Creating user question:', newQuestion);
 
     const { data, error } = await supabase
       .from('user_discussions')
@@ -85,7 +77,6 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully saved user question:', data);
 
     return NextResponse.json({ 
       success: true, 
@@ -103,7 +94,6 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   try {
-    console.log('=== SIMPLE USER QUESTIONS GET ===');
     
     const { data: questions, error } = await supabase
       .from('user_discussions')
@@ -119,7 +109,6 @@ export async function GET() {
       }, { status: 500 });
     }
 
-    console.log('Found questions:', questions?.length || 0);
 
     // Map database fields to frontend expected fields
     const formattedQuestions = (questions || []).map(question => ({

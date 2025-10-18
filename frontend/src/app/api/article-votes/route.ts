@@ -14,7 +14,6 @@ export async function GET(request: NextRequest) {
       const authResult = await auth();
       userId = authResult?.userId || null;
     } catch (authError) {
-      console.log('Clerk auth failed (expected in development):', authError instanceof Error ? authError.message : 'Unknown error');
       // In development, continue without authentication
       userId = null;
     }
@@ -73,7 +72,6 @@ export async function POST(request: NextRequest) {
       const authResult = await auth();
       userId = authResult?.userId || null;
     } catch (authError) {
-      console.log('Clerk auth failed (expected in development):', authError instanceof Error ? authError.message : 'Unknown error');
       // In development, continue without authentication
       userId = null;
     }

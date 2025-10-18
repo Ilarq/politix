@@ -131,7 +131,6 @@ async function fetchStockPrice(symbol: string) {
     const change = currentPrice - previousClose;
     const changePercent = previousClose !== 0 ? (change / previousClose) * 100 : 0;
     
-    console.log(`Stock ${symbol}: current=${currentPrice}, previous=${previousClose}, change=${change.toFixed(2)}, changePercent=${changePercent.toFixed(2)}`);
     
     // Calculate total volume from intraday data
     const totalVolume = volumes.reduce((sum: number, vol: number) => sum + vol, 0);
@@ -166,7 +165,6 @@ async function fetchStockPrice(symbol: string) {
 
 export async function GET() {
   try {
-    console.log('Fetching real-time stock data...');
     
     // Fetch data for all stocks in parallel (but limit concurrent requests)
     const batchSize = 10;
@@ -187,7 +185,6 @@ export async function GET() {
     // Filter out stocks with no price data
     const validStocks = stocks.filter(stock => stock.price > 0);
     
-    console.log(`Successfully fetched data for ${validStocks.length} stocks`);
     
     return NextResponse.json(validStocks);
   } catch (error) {

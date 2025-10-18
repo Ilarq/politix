@@ -78,8 +78,6 @@ export async function GET() {
       .not('author', 'eq', '')
       .not('author', 'eq', 'Anonymous');
 
-    console.log('Top commenter data from database:', topCommenterData);
-    console.log('Number of comments found:', topCommenterData?.length || 0);
 
     let topCommenter = null;
     if (topCommenterData && topCommenterData.length > 0) {
@@ -91,23 +89,19 @@ export async function GET() {
         return acc;
       }, {});
 
-      console.log('Comment counts by author:', commentCounts);
 
       // Find the author with most comments
       const sortedAuthors = Object.entries(commentCounts)
         .sort(([,a], [,b]) => b - a);
       
-      console.log('Sorted authors:', sortedAuthors);
       
       if (sortedAuthors.length > 0) {
         topCommenter = {
           username: sortedAuthors[0][0],
           commentCount: sortedAuthors[0][1]
         };
-        console.log('Top commenter selected:', topCommenter);
       }
     } else {
-      console.log('No comment data found for top commenter');
     }
 
     const metrics = {

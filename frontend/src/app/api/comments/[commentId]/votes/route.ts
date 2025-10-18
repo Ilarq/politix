@@ -30,14 +30,10 @@ export async function GET(
       const authResult = await auth();
       if (authResult?.userId) {
         actualUserId = authResult.userId;
-        console.log('GET: Got Clerk userId:', actualUserId);
       } else if (clientUserId) {
-        console.log('GET: No Clerk userId, using client userId:', actualUserId);
       } else {
-        console.log('GET: No Clerk userId and no client userId provided');
       }
     } catch (authError) {
-      console.log('GET: Clerk auth not available, using client userId:', actualUserId);
     }
 
     if (!supabase) {
@@ -53,7 +49,6 @@ export async function GET(
       : generateDeterministicUUID(commentId);
 
     // Get vote counts from Supabase using the comment_votes table
-    console.log('GET: Fetching votes for commentId:', commentId, 'actualUserId:', actualUserId);
     const { data: votes, error } = await supabase
       .from('comment_votes')
       .select('vote_type, user_id')
@@ -64,7 +59,6 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
 
-    console.log('GET: Found votes:', votes);
 
     // Calculate totals
     let upvotes = 0;
@@ -81,7 +75,6 @@ export async function GET(
       }
     });
 
-    console.log('GET: Calculated totals - upvotes:', upvotes, 'downvotes:', downvotes, 'userVote:', userVote);
     
     const result = {
       commentId,
@@ -109,7 +102,6 @@ export async function POST(
     const value = body.value; // 1 for upvote, -1 for downvote
     const clientUserId = body.userId || 'anonymous-user';
 
-    console.log('Comment vote POST (v3 - cache bust):', { commentId, value, clientUserId });
 
     // Get the actual user ID from Clerk authentication
     let actualUserId = clientUserId; // Default to client-provided userId for anonymous users
@@ -118,14 +110,10 @@ export async function POST(
       const authResult = await auth();
       if (authResult?.userId) {
         actualUserId = authResult.userId;
-        console.log('Got Clerk userId:', actualUserId);
       } else if (clientUserId) {
-        console.log('No Clerk userId, using client userId:', actualUserId);
       } else {
-        console.log('No Clerk userId and no client userId provided');
       }
     } catch (authError) {
-      console.log('Clerk auth not available, using client userId:', actualUserId);
     }
 
     if (!actualUserId) {
@@ -143,7 +131,6 @@ export async function POST(
 
     // Use integer vote value directly (database expects INTEGER)
     const voteTypeInt = value;
-    console.log('Vote type int:', voteTypeInt);
 
     // Check if user already has a vote for this comment
     const { data: existingVote, error: existingVoteError } = await supabase
@@ -153,7 +140,6 @@ export async function POST(
       .eq('user_id', actualUserId)
       .single();
 
-    console.log('Existing vote check:', { existingVote, existingVoteError });
 
     if (existingVoteError && existingVoteError.code !== 'PGRST116') {
       console.error('Existing vote check error:', existingVoteError);
@@ -165,10 +151,8 @@ export async function POST(
     }
 
     if (existingVote) {
-      console.log('Found existing vote:', existingVote);
       // User already has a vote
       if (existingVote.vote_type === voteTypeInt) {
-        console.log('Same vote clicked - removing vote');
         // Same vote clicked again - remove it (toggle off)
         const { error: deleteError } = await supabase
           .from('comment_votes')
@@ -183,9 +167,7 @@ export async function POST(
             success: false 
           }, { status: 500 });
         }
-        console.log('Vote deleted successfully');
       } else {
-        console.log('Different vote - updating vote');
         // Different vote - update the existing vote
         const { error: updateError } = await supabase
           .from('comment_votes')
@@ -200,10 +182,8 @@ export async function POST(
             success: false 
           }, { status: 500 });
         }
-        console.log('Vote updated successfully');
       }
     } else {
-      console.log('No existing vote - creating new vote');
       // No existing vote - create new vote
       const { error: insertError } = await supabase
         .from('comment_votes')
@@ -222,7 +202,6 @@ export async function POST(
           debug: { commentId, actualUserId, voteTypeInt, insertData: { comment_id: commentId, user_id: actualUserId, vote_type: voteTypeInt } }
         }, { status: 500 });
       }
-      console.log('Vote inserted successfully');
     }
 
     // Get updated vote counts
@@ -236,9 +215,6 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to fetch updated votes', details: fetchError }, { status: 500 });
     }
 
-    console.log('Votes fetched successfully:', votes);
-    console.log('Vote count:', votes?.length || 0);
-    console.log('Votes data:', JSON.stringify(votes, null, 2));
 
     // Calculate totals
     let upvotes = 0;
@@ -271,7 +247,6 @@ export async function POST(
       }
     };
 
-    console.log('Final response:', response);
     return NextResponse.json(response);
   } catch (error) {
     console.error('Error processing comment vote:', error);

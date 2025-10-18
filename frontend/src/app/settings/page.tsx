@@ -217,13 +217,9 @@ export default function SettingsPage() {
   };
 
   const saveAllChanges = async () => {
-    console.log('=== SAVE CHANGES DEBUG ===');
-    console.log('hasUnsavedAppearanceChanges:', hasUnsavedAppearanceChanges);
-    console.log('fontSize:', fontSize);
     
     // Check if there are any changes to save
     if (!hasUnsavedAppearanceChanges) {
-      console.log('No changes to save, returning');
       return;
     }
 
@@ -236,14 +232,12 @@ export default function SettingsPage() {
 
       // Save font size if there are changes
       if (hasUnsavedAppearanceChanges) {
-        console.log('Saving font size:', fontSize);
         // Store in Supabase preferences
         await setPreference('fontSize', fontSize);
         
         setOriginalFontSize(fontSize);
         setHasUnsavedAppearanceChanges(false);
         successMessages.push('Font size updated successfully');
-        console.log('Font size saved successfully');
       }
 
       if (successMessages.length > 0) {

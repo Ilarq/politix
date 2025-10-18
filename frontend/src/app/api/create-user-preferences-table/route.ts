@@ -7,7 +7,6 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Checking if user_preferences table exists...');
     
     // Try to query the table to see if it exists
     const { data, error } = await supabase
@@ -16,7 +15,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (error) {
-      console.log('Table does not exist, creating it...');
       
       // If table doesn't exist, we need to create it via SQL
       // Since we can't use exec_sql, we'll return instructions for manual creation
@@ -37,7 +35,6 @@ export async function POST(request: NextRequest) {
       }, { status: 404 });
     }
 
-    console.log('Table exists and is accessible');
     return NextResponse.json({ success: true, message: 'Table exists', data });
   } catch (error) {
     console.error('Error checking user_preferences table:', error);

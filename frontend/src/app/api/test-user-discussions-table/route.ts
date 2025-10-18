@@ -12,7 +12,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Testing user_discussions table...');
 
     // Test 1: Check if table exists by trying to select from it
     const { data: existingDiscussions, error: selectError } = await supabase
@@ -28,7 +27,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Found existing discussions:', existingDiscussions?.length || 0);
 
     // Test 2: Try to insert a test discussion
     const testDiscussion = {
@@ -41,7 +39,6 @@ export async function GET(request: NextRequest) {
       author: 'Test Author'
     };
 
-    console.log('Inserting test discussion:', testDiscussion);
 
     const { data: insertedDiscussion, error: insertError } = await supabase
       .from('user_discussions')
@@ -57,7 +54,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully inserted test discussion:', insertedDiscussion);
 
     // Test 3: Try to delete the test discussion
     const { error: deleteError } = await supabase
@@ -73,7 +69,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully deleted test discussion');
 
     return NextResponse.json({
       success: true,

@@ -85,13 +85,11 @@ export async function POST(request: Request) {
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach');
     }
     
     // If no authenticated user ID, get from request body (for anonymous users)
     if (!userId) {
       userId = getUserIdFromRequest(body);
-      console.log('Using user ID from request:', userId);
     }
     
     if (vote !== 'approve' && vote !== 'disapprove') {

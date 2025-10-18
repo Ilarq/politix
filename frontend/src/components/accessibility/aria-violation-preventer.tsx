@@ -24,7 +24,6 @@ export function AriaViolationPreventer() {
         
         if (focusedElement) {
           // This element has aria-hidden="true" but contains a focused element
-          console.log('Preventing ARIA violation: Removing aria-hidden from focused element container');
           element.removeAttribute('aria-hidden');
           element.setAttribute('aria-hidden', 'false');
         }
@@ -43,7 +42,6 @@ export function AriaViolationPreventer() {
             const handleFocusIn = () => {
               element.removeAttribute('aria-hidden');
               element.setAttribute('aria-hidden', 'false');
-              console.log('ARIA Fix: Removed aria-hidden on focus');
             };
             
             const handleFocusOut = (e: Event) => {
@@ -65,9 +63,7 @@ export function AriaViolationPreventer() {
                     
                     if (!hasFocus) {
                       element.setAttribute('aria-hidden', 'true');
-                      console.log('ARIA Fix: Restored aria-hidden on focus out');
                     } else {
-                      console.log('ARIA Fix: Focus still present, keeping aria-hidden=false');
                     }
                   }
                 }, 150);

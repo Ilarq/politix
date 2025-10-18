@@ -63,7 +63,6 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
     const { username, politicalAffiliation } = req.body;
     const clerkUserId = req.auth?.userId;
     
-    console.log('Profile creation request:', {
       username,
       politicalAffiliation,
       clerkUserId,
@@ -126,7 +125,6 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
         }
       });
 
-      console.log('New user created:', newUser);
       return res.json(newUser);
     }
   } catch (error) {

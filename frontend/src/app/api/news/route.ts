@@ -23,7 +23,6 @@ export async function GET(request: Request) {
   try {
     const gnewsApiKey = process.env.GNEWS_API_KEY;
     
-    console.log('GNews API Key check:', {
       hasKey: !!gnewsApiKey,
       keyLength: gnewsApiKey?.length || 0,
       keyPrefix: gnewsApiKey?.substring(0, 8) || 'none',
@@ -52,7 +51,6 @@ export async function GET(request: Request) {
     // Check for cached news articles first (unless force refresh)
     let cachedData = null;
     if (!forceRefresh) {
-      console.log('Checking for cached news articles...');
       const { data, error: cacheError } = await supabase
         .from('articles')
         .select('*')
@@ -62,10 +60,8 @@ export async function GET(request: Request) {
       if (!cacheError && data) {
         cachedData = data;
         const cacheAge = Date.now() - new Date(cachedData.published_at).getTime();
-        console.log(`Cache age: ${cacheAge}ms, Cache duration: ${CACHE_DURATION}ms`);
         
         if (cacheAge < CACHE_DURATION) {
-          console.log('Serving cached news articles');
           const cachedArticles = JSON.parse(cachedData.content || '[]');
           return NextResponse.json({
             status: 'ok',
@@ -76,17 +72,13 @@ export async function GET(request: Request) {
             cacheAge: Math.round(cacheAge / 1000 / 60)
           });
         } else {
-          console.log('Cache expired, fetching new articles');
         }
       } else {
-        console.log('No cached news data found or error:', cacheError);
       }
     } else {
-      console.log('Force refresh requested, skipping cache check');
     }
 
     // Fetch new articles from GNews API (25 articles every 10 minutes)
-    console.log('Fetching new articles from GNews API...');
     const gnewsUrl = `https://gnews.io/api/v4/top-headlines?category=politics&lang=en&country=us&max=25&apikey=${gnewsApiKey}`;
     
     const response = await fetch(gnewsUrl, {
@@ -102,7 +94,6 @@ export async function GET(request: Request) {
       
       // If we have cached data (even if expired), serve it as fallback
       if (cachedData) {
-        console.log('Serving expired cached data as fallback due to API error');
         const cachedArticles = JSON.parse(cachedData.content || '[]');
         return NextResponse.json({
           status: 'ok',
@@ -123,14 +114,11 @@ export async function GET(request: Request) {
     }
 
     const data = await response.json();
-    console.log(`GNews API returned ${data.articles?.length || 0} articles`);
 
     if (!data.articles || data.articles.length === 0) {
-      console.log('No articles returned from GNews API');
       
       // If we have cached data (even if expired), serve it as fallback
       if (cachedData) {
-        console.log('Serving expired cached data as fallback');
         const cachedArticles = JSON.parse(cachedData.content || '[]');
         return NextResponse.json({
           status: 'ok',
@@ -179,7 +167,6 @@ export async function GET(request: Request) {
     });
 
     // Store articles in database for caching and individual access
-    console.log('Storing articles in database...');
     for (const article of processedArticles) {
       try {
         await supabase
@@ -204,7 +191,6 @@ export async function GET(request: Request) {
     }
 
     // Cache the processed articles
-    console.log('Caching processed articles...');
     const cacheId = crypto.createHash('md5').update('news-cache').digest('hex');
     const cacheData = {
       id: cacheId,
@@ -219,7 +205,6 @@ export async function GET(request: Request) {
       .from('articles')
       .upsert(cacheData);
 
-    console.log(`Successfully processed and cached ${processedArticles.length} articles`);
     return NextResponse.json({
       status: 'ok',
       totalResults: processedArticles.length,
@@ -241,7 +226,6 @@ export async function GET(request: Request) {
           .single();
         
         if (cachedData) {
-          console.log('Serving cached data as error fallback');
           const cachedArticles = JSON.parse(cachedData.content || '[]');
           return NextResponse.json({
             status: 'ok',

@@ -12,7 +12,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Creating user_discussions table...');
 
     // Create the user_discussions table
     const createTableSQL = `
@@ -43,7 +42,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully created user_discussions table');
 
     // Create indexes
     const createIndexesSQL = `
@@ -104,7 +102,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully inserted test discussion:', insertedData);
 
     // Clean up the test record
     const { error: deleteError } = await supabase

@@ -14,7 +14,6 @@ export async function getUserId(): Promise<string> {
       return authResult.userId;
     }
   } catch (authError) {
-    console.log('Clerk auth not available, using anonymous approach');
   }
 
   // For anonymous users, we need to generate a consistent ID

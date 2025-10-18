@@ -153,7 +153,6 @@ function DiscussionReplyComponent({
           </span>
           {(() => {
             // Debug delete button logic
-            console.log('Delete button debug for reply:', {
               replyId: reply.id,
               replyUserId: reply.userId,
               currentUserId: user?.id,
@@ -334,7 +333,6 @@ export default function DiscussionsPage() {
   
   // Debug Clerk authentication
   useEffect(() => {
-    console.log('Clerk Auth Debug:', {
       isSignedIn,
       user: user ? { id: user.id, username: user.username, emailAddresses: user.emailAddresses } : null,
       timestamp: new Date().toISOString()
@@ -448,7 +446,6 @@ export default function DiscussionsPage() {
   }, [pathname]);
 
   useEffect(() => {
-    console.log('Discussions page useEffect triggered:', { postId, articleId, articleTitle });
     if (postId) {
       fetchPost();
       fetchComments();
@@ -477,7 +474,6 @@ export default function DiscussionsPage() {
 
   // Add discussion to user's list when they join
   const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
-    console.log('addDiscussionToUserList called with:', { 
       articleTitle, 
       articleId, 
       isSignedIn, 
@@ -487,13 +483,11 @@ export default function DiscussionsPage() {
     });
     
     if (!articleTitle || !articleId) {
-      console.log('addDiscussionToUserList: Missing article data', { articleTitle, articleId });
       return;
     }
     
     // Wait for Clerk to finish loading AND user to be signed in
     if (!clerkLoaded || !isSignedIn) {
-      console.log('addDiscussionToUserList: Clerk still loading or user not signed in, waiting...', {
         clerkLoaded,
         isSignedIn,
         user: user ? { id: user.id, username: user.username } : null
@@ -520,7 +514,6 @@ export default function DiscussionsPage() {
       };
       
       // Save to backend first
-      console.log('Saving discussion to backend:', { title: articleTitle, articleId, type: 'user' });
       
       try {
         const response = await fetch('/api/discussions/user', {
@@ -536,7 +529,6 @@ export default function DiscussionsPage() {
           }),
         });
         
-        console.log('Backend response status:', response.status);
         
         if (response.ok) {
           const result = await response.json();
@@ -553,15 +545,12 @@ export default function DiscussionsPage() {
           };
           
           // NO LOCAL STATE ADDITION - Let server handle everything
-          console.log('Discussion added successfully to user list');
           
           // Refresh discussions from server to get updated list
           setTimeout(() => {
-            console.log('Refreshing discussions from server after adding new discussion');
             fetchArticleDiscussions();
           }, 1000);
         } else {
-          console.log('Backend save failed');
         }
       } catch (error) {
         console.error('Error saving discussion to backend:', error);
@@ -577,9 +566,6 @@ export default function DiscussionsPage() {
 
   // Always fetch discussions on page load
   useEffect(() => {
-    console.log('=== DISCUSSIONS PAGE LOADED ===');
-    console.log('isSignedIn:', isSignedIn);
-    console.log('current articleDiscussions:', articleDiscussions.length);
     if (isSignedIn) {
       fetchArticleDiscussions();
     }
@@ -589,7 +575,6 @@ export default function DiscussionsPage() {
   useEffect(() => {
     // Disabled automatic discussion creation - users should manually create discussions
     // if (clerkLoaded && isSignedIn && articleId && articleTitle) {
-    //   console.log('Clerk loaded, retrying addDiscussionToUserList for:', { articleId, articleTitle });
     //   addDiscussionToUserList(articleTitle, articleId);
     // }
   }, [clerkLoaded, isSignedIn, articleId, articleTitle]);
@@ -601,7 +586,6 @@ export default function DiscussionsPage() {
 
   // Filter and sort discussions based on articleId and filter settings
   useEffect(() => {
-    console.log('Filtering discussions - articleId:', articleId, 'articleDiscussions:', articleDiscussions.length);
     
     let filtered = articleDiscussions;
     
@@ -610,7 +594,6 @@ export default function DiscussionsPage() {
       filtered = articleDiscussions.filter(discussion => 
         discussion.articleId === articleId || discussion.article_id === articleId
       );
-      console.log('Filtered by articleId:', filtered.length, 'discussions');
     }
     
     // Sort based on filter setting
@@ -627,14 +610,11 @@ export default function DiscussionsPage() {
       }
     });
     
-    console.log('Setting sortedArticles with', sorted.length, 'discussions');
     setSortedArticles(sorted);
   }, [articleDiscussions, articleId, articleFilter]);
 
   // Filter and sort comments based on filter settings
   useEffect(() => {
-    console.log('Filtering comments - comments:', comments.length, 'commentFilter:', commentFilter);
-    console.log('Comments array:', comments.map(c => ({ id: c.id, content: c.content.substring(0, 50) + '...' })));
     
     let filtered = comments;
     
@@ -646,7 +626,6 @@ export default function DiscussionsPage() {
         (comment.author && comment.author.toLowerCase().includes(searchLower)) ||
         (comment.user?.username && comment.user.username.toLowerCase().includes(searchLower))
       );
-      console.log('Filtered by search term:', filtered.length, 'comments');
     }
     
     // Sort based on filter setting (default to recent)
@@ -660,7 +639,6 @@ export default function DiscussionsPage() {
       }
     });
     
-    console.log('Setting sortedComments with', sorted.length, 'comments');
     setSortedComments(sorted);
   }, [comments, commentFilter]);
 
@@ -823,14 +801,11 @@ export default function DiscussionsPage() {
   };
 
   const fetchArticleDiscussions = async () => {
-    console.log('=== FETCH ARTICLE DISCUSSIONS DEBUG START ===');
     
     try {
       setLoading(true);
       const token = await getToken();
-      console.log('Token obtained for fetch:', !!token);
       
-      console.log('Making GET request to /api/discussions/user');
       const headers: Record<string, string> = {};
       if (token) {
         headers.Authorization = `Bearer ${token}`;
@@ -840,18 +815,13 @@ export default function DiscussionsPage() {
         headers,
       });
       
-      console.log('GET response status:', res.status);
-      console.log('GET response headers:', Object.fromEntries(res.headers.entries()));
       
       if (res.ok) {
         const response = await res.json();
-        console.log('GET response data:', response);
         const data = response.discussions || response || [];
         
         // Ensure data is an array before processing
         const discussionsArray = Array.isArray(data) ? data : [];
-        console.log('Discussions array length:', discussionsArray.length);
-        console.log('Discussions array data:', discussionsArray.map(d => ({ id: d.id, title: d.title, type: d.type, article_id: d.article_id })));
         
         // Normalize field names for consistency
         const normalizedDiscussions = discussionsArray.map((discussion: any) => ({
@@ -862,7 +832,6 @@ export default function DiscussionsPage() {
           topComment: discussion.top_comment || discussion.topComment
         }));
         
-        console.log('Normalized discussions:', normalizedDiscussions.map(d => ({ id: d.id, title: d.title, type: d.type, articleId: d.articleId })));
         
         // Fetch vote counts for top comments
         const discussionsWithVotes = await Promise.all(
@@ -894,12 +863,9 @@ export default function DiscussionsPage() {
           })
         );
         
-        console.log('Final discussions with votes:', discussionsWithVotes.map(d => ({ id: d.id, title: d.title, type: d.type, articleId: d.articleId })));
         
         // DIRECT SERVER DATA - NO LOCAL STATE
-        console.log('Setting articleDiscussions state with', discussionsWithVotes.length, 'discussions');
         setArticleDiscussions(discussionsWithVotes);
-        console.log('=== FETCH ARTICLE DISCUSSIONS SUCCESS ===');
       } else {
         const errorText = await res.text();
         console.error('=== FETCH ARTICLE DISCUSSIONS ERROR ===');
@@ -912,13 +878,9 @@ export default function DiscussionsPage() {
     } finally {
       setLoading(false);
     }
-    console.log('=== FETCH ARTICLE DISCUSSIONS DEBUG END ===');
   };
 
   const handleDeleteDiscussion = (discussionId: string) => {
-    console.log('=== LEAVE DISCUSSION BUTTON CLICKED ===');
-    console.log('Discussion ID:', discussionId);
-    console.log('Setting confirmation modal...');
     setConfirmationModal({
       isOpen: true,
       type: 'discussion',
@@ -926,22 +888,15 @@ export default function DiscussionsPage() {
       title: 'Leave Discussion',
       message: 'Are you sure you want to leave this discussion? This action cannot be undone.'
     });
-    console.log('Confirmation modal set successfully');
   };
 
   const confirmDeleteDiscussion = async () => {
     if (!confirmationModal.id) return;
     
-    console.log('=== LEAVE DISCUSSION DEBUG START ===');
-    console.log('Discussion ID to delete:', confirmationModal.id);
-    console.log('Current articleDiscussions before delete:', articleDiscussions.length);
-    console.log('Current articleDiscussions data:', articleDiscussions.map(d => ({ id: d.id, title: d.title, type: d.type })));
     
     setIsDeleting(true);
     try {
       const token = await getToken();
-      console.log('Token obtained:', !!token);
-      console.log('Making DELETE request to /api/discussions/user with body:', { discussionId: confirmationModal.id });
       
       const res = await fetch(`/api/discussions/user`, {
         method: 'DELETE',
@@ -954,8 +909,6 @@ export default function DiscussionsPage() {
         }),
       });
       
-      console.log('DELETE response status:', res.status);
-      console.log('DELETE response headers:', Object.fromEntries(res.headers.entries()));
       
       if (!res.ok) {
         const errorData = await res.json();
@@ -964,19 +917,14 @@ export default function DiscussionsPage() {
       }
       
       const responseData = await res.json();
-      console.log('DELETE success response:', responseData);
       
-      console.log('Discussion deleted successfully from server');
       
       // Refresh from server to get updated list
-      console.log('About to refresh discussions from server...');
       setTimeout(() => {
-        console.log('Calling fetchArticleDiscussions()...');
         fetchArticleDiscussions();
       }, 500);
       
       toast.success('Left discussion successfully');
-      console.log('=== LEAVE DISCUSSION SUCCESS ===');
     } catch (err: any) {
       console.error('=== LEAVE DISCUSSION ERROR ===');
       console.error('Error leaving discussion:', err);
@@ -985,7 +933,6 @@ export default function DiscussionsPage() {
     } finally {
       setIsDeleting(false);
       setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
-      console.log('=== LEAVE DISCUSSION DEBUG END ===');
     }
   };
 
@@ -1050,21 +997,15 @@ export default function DiscussionsPage() {
   };
 
   const loadUserDiscussionReplies = async (discussionId: string) => {
-    console.log('=== LOAD USER DISCUSSION REPLIES START ===');
-    console.log('Loading user discussion replies for ID:', discussionId);
     setLoading(true);
     setError('');
     try {
-      console.log('Making API call to:', `/api/discussions/user-replies?discussionId=${discussionId}`);
       const response = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}`);
-      console.log('Reply API response status:', response.status);
       
       if (response.ok) {
         const data = await response.json();
-        console.log('Reply API response data:', data);
         
         if (data.replies) {
-          console.log('Found replies:', data.replies.length);
           // Convert user discussion replies to the same format as comments
           const formattedReplies = data.replies.map((reply: any) => ({
             id: reply.id,
@@ -1083,12 +1024,8 @@ export default function DiscussionsPage() {
             }
           }));
           
-          console.log('Formatted replies:', formattedReplies);
-          console.log('Setting comments with', formattedReplies.length, 'replies');
           setComments(formattedReplies);
-          console.log('=== COMMENTS SET SUCCESSFULLY ===');
         } else {
-          console.log('No replies found in response');
           setComments([]);
         }
       } else {
@@ -1103,30 +1040,20 @@ export default function DiscussionsPage() {
       setComments([]);
     } finally {
       setLoading(false);
-      console.log('=== LOAD USER DISCUSSION REPLIES END ===');
     }
   };
 
   const handleSelectDiscussion = (discussion: any) => {
-    console.log('=== SELECT DISCUSSION START ===');
-    console.log('Selecting discussion:', discussion);
-    console.log('Discussion type:', discussion.type);
-    console.log('Discussion ID:', discussion.id);
     setSelectedDiscussion(discussion);
     
     // Clear any existing comments first
-    console.log('Clearing existing comments and votes');
     setComments([]);
     setCommentVotes({});
     
     // If it's a user discussion, load its replies
     if (discussion.type === 'user') {
-      console.log('=== USER DISCUSSION DETECTED ===');
-      console.log('Loading user discussion replies for:', discussion.id);
       loadUserDiscussionReplies(discussion.id);
     } else {
-      console.log('=== REGULAR DISCUSSION DETECTED ===');
-      console.log('Loading regular discussion comments for article:', discussion.article_id);
       // For regular discussions, load comments based on the discussion's article_id
       if (discussion.article_id) {
         // Generate UUID for the article_id (same as we do for articles)
@@ -1138,7 +1065,6 @@ export default function DiscussionsPage() {
         fetchCommentsForArticle(uuidArticleId);
       }
     }
-    console.log('=== SELECT DISCUSSION END ===');
   };
 
   const fetchCommentsForArticle = async (articleId: string) => {
@@ -1386,7 +1312,6 @@ export default function DiscussionsPage() {
     if (!replyContent.trim() || !replyingTo) return;
 
     // Debug logging for reply submission
-    console.log('Submitting reply to discussion:', selectedDiscussion?.id);
 
     setIsSubmittingReply(true);
     try {
@@ -1517,14 +1442,12 @@ export default function DiscussionsPage() {
   };
 
   const handleReportQuestion = (questionId: string, author: string, title: string, content: string) => {
-    console.log('handleReportQuestion called:', { questionId, author, title, content });
     setReportData({ 
       questionId, 
       username: author, 
       content: `Question: "${title}"\n\nContent: "${content}"` 
     });
     setShowReportModal(true);
-    console.log('Report modal should be opening now');
   };
 
   const handleSubmitReport = async (e: React.FormEvent) => {
@@ -1864,28 +1787,18 @@ export default function DiscussionsPage() {
         <ConfirmationModal
           isOpen={confirmationModal.isOpen}
           onClose={() => {
-            console.log('=== CONFIRMATION MODAL CLOSED ===');
             setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
           }}
           onConfirm={() => {
-            console.log('=== CONFIRMATION MODAL CONFIRMED ===');
-            console.log('Modal type:', confirmationModal.type);
-            console.log('Modal ID:', confirmationModal.id);
-            console.log('About to call appropriate delete function...');
             if (confirmationModal.type === 'discussion') {
-              console.log('Calling confirmDeleteDiscussion()...');
               confirmDeleteDiscussion();
             } else if (confirmationModal.type === 'comment') {
-              console.log('Calling confirmDeleteComment()...');
               confirmDeleteComment();
             } else if (confirmationModal.type === 'user-question') {
-              console.log('Calling confirmDeleteUserQuestion()...');
               confirmDeleteUserQuestion();
             } else if (confirmationModal.type === 'user-answer') {
-              console.log('Calling confirmDeleteUserAnswer()...');
               confirmDeleteUserAnswer();
             } else {
-              console.log('Calling confirmDeleteComment() (default)...');
               confirmDeleteComment();
             }
           }}
@@ -2079,7 +1992,6 @@ export default function DiscussionsPage() {
                 </span>
                 {(() => {
                   // Debug delete button logic for main comments
-                  console.log('Delete button debug for main comment:', {
                     commentId: comment.id,
                     commentUserId: comment.userId,
                     currentUserId: user?.id,
@@ -2283,28 +2195,18 @@ export default function DiscussionsPage() {
       <ConfirmationModal
         isOpen={confirmationModal.isOpen}
         onClose={() => {
-          console.log('=== CONFIRMATION MODAL CLOSED (BOTTOM) ===');
           setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
         }}
         onConfirm={() => {
-          console.log('=== CONFIRMATION MODAL CONFIRMED (BOTTOM) ===');
-          console.log('Modal type:', confirmationModal.type);
-          console.log('Modal ID:', confirmationModal.id);
-          console.log('About to call appropriate delete function...');
           if (confirmationModal.type === 'discussion') {
-            console.log('Calling confirmDeleteDiscussion()...');
             confirmDeleteDiscussion();
           } else if (confirmationModal.type === 'comment') {
-            console.log('Calling confirmDeleteComment()...');
             confirmDeleteComment();
           } else if (confirmationModal.type === 'user-question') {
-            console.log('Calling confirmDeleteUserQuestion()...');
             confirmDeleteUserQuestion();
           } else if (confirmationModal.type === 'user-answer') {
-            console.log('Calling confirmDeleteUserAnswer()...');
             confirmDeleteUserAnswer();
           } else {
-            console.log('Calling confirmDeleteComment() (default)...');
             confirmDeleteComment();
           }
         }}
@@ -2518,8 +2420,6 @@ function UserDiscussionsTab({
       // Get username from Clerk user object
       const username = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Anonymous';
       
-      console.log('Submitting question with username:', username);
-      console.log('User object:', user);
 
       const response = await fetch('/api/discussions/user-questions-simple', {
         method: 'POST',
@@ -3040,8 +2940,6 @@ function UserQuestionCard({
           {userIsSignedIn && (
             <button
               onClick={() => {
-                console.log('Report button clicked:', { questionId: question.id, author: question.author, title: question.title, content: question.content });
-                console.log('userIsSignedIn:', userIsSignedIn);
                 
                 // Redirect to report page with query parameters
                 const params = new URLSearchParams({
@@ -3079,7 +2977,6 @@ function UserQuestionCard({
               )
             );
             
-            console.log('Delete button debug:', {
               isSignedIn,
               questionUserId: question.user_id,
               currentUserId: user?.id,
@@ -3143,37 +3040,24 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
   }, [initialUpvotes, initialDownvotes]);
 
   const handleVoteClick = async (value: 1 | -1) => {
-    console.log('=== COMMENT VOTE BUTTON CLICKED ===');
-    console.log('Comment ID:', commentId);
-    console.log('Vote value:', value);
-    console.log('Is signed in:', isSignedIn);
-    console.log('Initial upvotes:', initialUpvotes);
-    console.log('Initial downvotes:', initialDownvotes);
     
     if (!isSignedIn) {
-      console.log('User not signed in, showing sign-in prompt');
       setShowSignInPrompt(true);
       return;
     }
 
-    console.log('User is signed in, proceeding with vote...');
     const result = await handleVote(value);
-    console.log('Vote result:', result);
     
     if (result) {
-      console.log('Updating local state with result:', result);
       setUpvotes(result.upvotes);
       setDownvotes(result.downvotes);
       
-      console.log('Calling onVoteUpdate with result:', result);
       onVoteUpdate(result);
     } else {
-      console.log('No result from handleVote');
     }
     
     setFlash(value === 1 ? 'up' : 'down');
     setTimeout(() => setFlash(null), 350);
-    console.log('=== COMMENT VOTE BUTTON CLICK END ===');
   };
 
   return (

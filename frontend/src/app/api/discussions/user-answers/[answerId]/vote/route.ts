@@ -12,7 +12,6 @@ export async function POST(
     const body = await request.json();
     const { value, userId } = body; // 1 for upvote, -1 for downvote
 
-    console.log('User answer vote POST:', { answerId, value, userId });
 
     if (!userId) {
       return NextResponse.json({ error: 'User ID required' }, { status: 400 });
@@ -79,7 +78,6 @@ export async function POST(
       }
     };
 
-    console.log('Final response for answer vote:', response);
     return NextResponse.json(response);
   } catch (error) {
     console.error('Error processing answer vote:', error);

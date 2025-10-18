@@ -45,7 +45,6 @@ const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
 
 // Helper function to get political affiliation for a comment (with Supabase fallback for current user)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-  console.log('getCommentPoliticalAffiliation called with:', {
     commentId: comment.id,
     commentAuthor: comment.author,
     commentUser: comment.user,
@@ -54,7 +53,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
   
   // If comment already has political affiliation, use it
   if (comment.user?.politicalAffiliation) {
-    console.log('Found political affiliation in comment.user:', comment.user.politicalAffiliation);
     return comment.user.politicalAffiliation;
   }
   
@@ -63,7 +61,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
     const parts = comment.author.split('|');
     const politicalAffiliation = parts[1];
     if (politicalAffiliation && politicalAffiliation !== 'none') {
-      console.log('Found political affiliation in author field:', politicalAffiliation);
       return politicalAffiliation;
     }
   }
@@ -75,7 +72,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
                            currentUser.firstName ||
                            (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
     
-    console.log('Checking if comment author matches current user:', {
       commentAuthor: comment.author,
       currentUsername: currentUsername
     });
@@ -83,14 +79,12 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
     // Check if the author matches (either exact match or starts with currentUsername|)
     if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
       const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
-      console.log('Found saved affiliation for current user:', savedAffiliation);
       if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
         return savedAffiliation;
       }
     }
   }
   
-  console.log('No political affiliation found for comment:', comment.id);
   return null;
 };
 
@@ -729,11 +723,9 @@ export function NewsCard({
     }
     
     const response = await handleVote(value)
-    console.log('handleVoteClick response:', response)
     if (response) {
       // Extract only the vote counts for the parent component
       const newCounts = { upvotes: response.upvotes, downvotes: response.downvotes }
-      console.log('Calling onVoteUpdate with:', id, newCounts)
       onVoteUpdate(id || '', newCounts)
       setFlash(value === 1 ? 'up' : 'down')
       setTimeout(() => setFlash(''), 350)

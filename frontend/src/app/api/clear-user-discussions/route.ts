@@ -8,7 +8,6 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('=== CLEARING ALL USER DISCUSSIONS ===');
     
     // Clear user_discussions table
     const { error: discussionsError } = await supabase
@@ -32,7 +31,6 @@ export async function POST(request: NextRequest) {
       .gte('created_at', '1900-01-01'); // Delete all rows
     
     if (repliesError) {
-      console.log('Note: user_discussion_replies table might not exist:', repliesError.message);
     }
     
     // Verify tables are empty
@@ -44,9 +42,6 @@ export async function POST(request: NextRequest) {
       .from('user_discussion_replies')
       .select('id', { count: 'exact', head: true });
     
-    console.log('Successfully cleared all user discussions');
-    console.log('Remaining discussions:', discussionsCount?.length || 0);
-    console.log('Remaining replies:', repliesCount?.length || 0);
     
     return NextResponse.json({ 
       success: true, 

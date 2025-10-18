@@ -8,7 +8,6 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Setting up user_discussion_reply_votes table...');
 
     // First, check if the table already exists
     const { data: existingTable, error: checkError } = await supabase
@@ -17,7 +16,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (!checkError) {
-      console.log('user_discussion_reply_votes table already exists');
       return NextResponse.json({ 
         success: true, 
         message: 'user_discussion_reply_votes table already exists'

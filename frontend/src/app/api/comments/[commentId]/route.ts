@@ -7,7 +7,6 @@ export async function DELETE(
   try {
     const { commentId } = params;
 
-    console.log(`Deleting comment: ${commentId}`);
 
     // In a real application, you would delete from database here.
     // For now, we'll just return a success response.

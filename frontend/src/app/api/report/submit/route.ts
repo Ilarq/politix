@@ -53,7 +53,6 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    console.log(`Received report: ${type} for ${targetId}, reason: ${reason}`);
 
     const { error } = await supabase
       .from('feedback_reports')

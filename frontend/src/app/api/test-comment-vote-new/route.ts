@@ -16,7 +16,6 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { commentId, value, userId: clientUserId } = body;
 
-    console.log('NEW Comment vote POST (v3):', { commentId, value, clientUserId });
 
     if (!supabase) {
       console.error('Supabase not configured - v3');
@@ -32,14 +31,10 @@ export async function POST(request: NextRequest) {
       const authResult = await auth();
       if (authResult?.userId) {
         actualUserId = authResult.userId;
-        console.log('Got Clerk userId:', actualUserId);
       } else if (clientUserId) {
-        console.log('No Clerk userId, using client userId:', actualUserId);
       } else {
-        console.log('No Clerk userId and no client userId provided');
       }
     } catch (authError) {
-      console.log('Clerk auth not available, using client userId:', actualUserId);
     }
 
     if (!actualUserId) {
@@ -53,7 +48,6 @@ export async function POST(request: NextRequest) {
     const commentUuid = commentId.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) 
       ? commentId 
       : generateDeterministicUUID(commentId);
-    console.log('POST: Using commentUuid:', commentUuid, 'for commentId:', commentId);
 
     // Determine vote type
     const voteType = value === 1 ? 1 : -1;
@@ -79,7 +73,6 @@ export async function POST(request: NextRequest) {
         debug: { commentId, commentUuid, actualUserId, voteType }
       }, { status: 500 });
     }
-    console.log('Article upsert successful');
 
     // First, check if user already has a vote for this comment
     const { data: existingVote, error: existingVoteError } = await supabase
@@ -89,7 +82,6 @@ export async function POST(request: NextRequest) {
       .eq('user_id', actualUserId)
       .single();
 
-    console.log('Existing vote check:', { existingVote, existingVoteError });
 
     if (existingVoteError && existingVoteError.code !== 'PGRST116') {
       console.error('Existing vote check error:', existingVoteError);
@@ -101,10 +93,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (existingVote) {
-      console.log('Found existing vote:', existingVote);
       // User already has a vote
       if (existingVote.vote_type === voteType) {
-        console.log('Same vote clicked - removing vote');
         // Same vote clicked again - remove it (toggle off)
         const { error: deleteError } = await supabase
           .from('votes')
@@ -119,9 +109,7 @@ export async function POST(request: NextRequest) {
             success: false 
           }, { status: 500 });
         }
-        console.log('Vote deleted successfully');
       } else {
-        console.log('Different vote - updating vote');
         // Different vote - update the existing vote
         const { error: updateError } = await supabase
           .from('votes')
@@ -136,10 +124,8 @@ export async function POST(request: NextRequest) {
             success: false 
           }, { status: 500 });
         }
-        console.log('Vote updated successfully');
       }
     } else {
-      console.log('No existing vote - creating new vote');
       // No existing vote - create new vote
       const { error: insertError } = await supabase
         .from('votes')
@@ -158,7 +144,6 @@ export async function POST(request: NextRequest) {
           debug: { commentId, commentUuid, actualUserId, voteType, insertData: { article_id: commentUuid, user_id: actualUserId, vote_type: voteType } }
         }, { status: 500 });
       }
-      console.log('Vote inserted successfully');
     }
 
     // Get updated vote counts
@@ -172,9 +157,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch updated votes', details: fetchError }, { status: 500 });
     }
 
-    console.log('Votes fetched successfully:', votes);
-    console.log('Vote count:', votes?.length || 0);
-    console.log('Votes data:', JSON.stringify(votes, null, 2));
 
     // Calculate totals
     let upvotes = 0;
@@ -208,7 +190,6 @@ export async function POST(request: NextRequest) {
       }
     };
 
-    console.log('Final response:', response);
     return NextResponse.json(response);
   } catch (error) {
     console.error('Error processing comment vote:', error);

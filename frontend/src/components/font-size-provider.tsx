@@ -26,7 +26,6 @@ export function FontSizeProvider({ children }: { children: React.ReactNode }) {
       root.className = root.className.replace(/font-\w+/g, '');
       root.classList.add('font-' + savedFontSize);
     } catch (e) {
-      console.log('Font size initialization failed:', e);
     }
   }, [getPreference, isClient]);
 

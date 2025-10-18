@@ -82,11 +82,7 @@ router.post('/post/:postId', requireAuth(), async (req: Request, res: Response) 
       }
     });
 
-    console.log('Looking for discussion with postId:', postId);
-    console.log('Found discussion:', discussion);
 
-    console.log('Comment creation - postId:', postId, 'userId:', userId, 'discussion found:', discussion?.id);
-    console.log('Discussion details:', discussion);
 
     const comment = await prisma.comment.create({
       data: {

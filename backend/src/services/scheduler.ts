@@ -19,18 +19,15 @@ export class SchedulerService {
 
   public start() {
     if (this.isRunning) {
-      console.log('Scheduler is already running');
       return;
     }
 
-    console.log('Starting scheduler...');
     this.isRunning = true;
 
     // Schedule hot topics refresh every Monday at 6 AM EST
     // Cron format: second minute hour day month dayOfWeek
     // 0 0 6 * * 1 = Every Monday at 6:00 AM
     cron.schedule('0 0 6 * * 1', () => {
-      console.log('Refreshing hot topics - Monday 6 AM EST');
       this.refreshHotTopics();
     }, {
       timezone: "America/New_York" // EST timezone
@@ -38,7 +35,6 @@ export class SchedulerService {
 
     // Schedule news cache updates every 7 minutes
     cron.schedule('*/7 * * * *', () => {
-      console.log('Updating news cache (every 7 minutes)');
       this.updateNewsCache();
     }, {
       timezone: "America/New_York"
@@ -46,29 +42,24 @@ export class SchedulerService {
 
     // For testing purposes, also run hot topics refresh every 5 minutes (remove in production)
     cron.schedule('*/5 * * * *', () => {
-      console.log('Testing hot topics refresh (every 5 minutes)');
       this.refreshHotTopics();
     }, {
       timezone: "America/New_York"
     });
 
-    console.log('Scheduler started successfully');
   }
 
   public stop() {
     if (!this.isRunning) {
-      console.log('Scheduler is not running');
       return;
     }
 
     // Note: node-cron doesn't have a destroy method, tasks are automatically cleaned up
     this.isRunning = false;
-    console.log('Scheduler stopped');
   }
 
   private async refreshHotTopics() {
     try {
-      console.log('Refreshing hot topics...');
       
       // This would trigger a refresh of the hot topics
       // In a real implementation, you might want to:
@@ -77,7 +68,6 @@ export class SchedulerService {
       // 3. Send notifications to users
       // 4. Update any related systems
       
-      console.log('Hot topics refreshed successfully');
     } catch (error) {
       console.error('Error refreshing hot topics:', error);
     }
@@ -85,9 +75,7 @@ export class SchedulerService {
 
   private async updateNewsCache() {
     try {
-      console.log('Starting scheduled news cache update...');
       await this.newsCacheService.updateNewsCache();
-      console.log('Scheduled news cache update completed successfully');
     } catch (error) {
       console.error('Error in scheduled news cache update:', error);
     }

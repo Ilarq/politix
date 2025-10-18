@@ -8,10 +8,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { username, oldUsername } = body;
     
-    console.log('Username update request received:', { username, oldUsername, body });
     
     if (!username) {
-      console.log('Username update failed: Username is required');
       return NextResponse.json({ 
         error: 'Username is required' 
       }, { status: 400 });
@@ -83,14 +81,12 @@ export async function POST(request: NextRequest) {
 
     // If oldUsername is provided, update all existing comments with the old username
     if (oldUsername && oldUsername !== username) {
-      console.log(`Updating comments from "${oldUsername}" to "${username}"`);
       
       const { data: commentsToUpdate, error: selectError } = await supabase
         .from('comments')
         .select('id, author')
         .eq('author', oldUsername);
 
-      console.log(`Found ${commentsToUpdate?.length || 0} comments to update:`, commentsToUpdate);
 
       if (selectError) {
         console.error('Error selecting comments to update:', selectError);
@@ -112,10 +108,7 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
 
-      console.log(`Successfully updated ${updatedComments?.length || 0} comments from "${oldUsername}" to "${username}"`);
-      console.log('Updated comments:', updatedComments);
     } else {
-      console.log('No oldUsername provided or username unchanged, skipping comment updates');
     }
 
     // Store the user's preferred username for future comments
@@ -123,7 +116,6 @@ export async function POST(request: NextRequest) {
     const usernameHash = crypto.createHash('md5').update(`username-${username}`).digest('hex');
     const usernameId = `${usernameHash.substring(0, 8)}-${usernameHash.substring(8, 12)}-${usernameHash.substring(12, 16)}-${usernameHash.substring(16, 20)}-${usernameHash.substring(20, 32)}`;
     
-    console.log(`Storing preferred username "${username}" with ID: ${usernameId}`);
     
     const { data: storedUsername, error: usernameStoreError } = await supabase
       .from('articles')
@@ -140,7 +132,6 @@ export async function POST(request: NextRequest) {
     if (usernameStoreError) {
       console.error('Error storing preferred username:', usernameStoreError);
     } else {
-      console.log(`Successfully stored preferred username "${username}" for future comments:`, storedUsername);
     }
 
     return NextResponse.json({ 

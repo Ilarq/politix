@@ -195,7 +195,6 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       }
 
       const data = await response.json()
-      console.log('Vote API response data:', data)
       
       // Update with server response
       setUpvotes(data.upvotes)

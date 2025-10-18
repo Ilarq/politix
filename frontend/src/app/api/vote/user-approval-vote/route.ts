@@ -24,7 +24,6 @@ export async function GET(request: Request) {
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no authenticated user ID, get from URL params (for anonymous users)
@@ -80,15 +79,12 @@ export async function POST(request: Request) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('User approval vote GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Clerk auth not available, using fallback approach:', authError);
     }
     
     // If no authenticated user ID, get from request body (for anonymous users)
     if (!userId) {
       userId = getUserIdFromRequest(body);
-      console.log('Using user ID from request:', userId);
     }
     
     if (vote !== 'approve' && vote !== 'disapprove') {

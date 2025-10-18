@@ -63,7 +63,6 @@ export async function PATCH(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log(`Successfully stored political affiliation "${politicalAffiliation}"`);
 
     return NextResponse.json({ 
       success: true, 

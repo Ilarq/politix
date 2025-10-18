@@ -3,7 +3,6 @@ import { supabase } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('=== UPDATING EXISTING COMMENTS USER_ID ===');
 
     if (!supabase) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
@@ -22,7 +21,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch comments' }, { status: 500 });
     }
 
-    console.log('Found comments with null user_id:', nullComments);
 
     // Update comments by 'buntiy' to have the current user's ID
     const { data: buntiyUpdate, error: buntiyError } = await supabase
@@ -34,7 +32,6 @@ export async function POST(request: NextRequest) {
     if (buntiyError) {
       console.error('Error updating buntiy comments:', buntiyError);
     } else {
-      console.log('Updated buntiy comments:', buntiyUpdate);
     }
 
     // Update comments by 'daniel' to have the current user's ID
@@ -47,7 +44,6 @@ export async function POST(request: NextRequest) {
     if (danielError) {
       console.error('Error updating daniel comments:', danielError);
     } else {
-      console.log('Updated daniel comments:', danielUpdate);
     }
 
     // Update comments with political affiliation suffixes
@@ -60,7 +56,6 @@ export async function POST(request: NextRequest) {
     if (buntiySuffixError) {
       console.error('Error updating buntiy suffix comments:', buntiySuffixError);
     } else {
-      console.log('Updated buntiy suffix comments:', buntiySuffixUpdate);
     }
 
     const { data: danielSuffixUpdate, error: danielSuffixError } = await supabase
@@ -72,7 +67,6 @@ export async function POST(request: NextRequest) {
     if (danielSuffixError) {
       console.error('Error updating daniel suffix comments:', danielSuffixError);
     } else {
-      console.log('Updated daniel suffix comments:', danielSuffixUpdate);
     }
 
     // Update other users with anonymous IDs
@@ -85,7 +79,6 @@ export async function POST(request: NextRequest) {
     if (bidenError) {
       console.error('Error updating biden comments:', bidenError);
     } else {
-      console.log('Updated biden comments:', bidenUpdate);
     }
 
     const { data: testUserUpdate, error: testUserError } = await supabase
@@ -97,7 +90,6 @@ export async function POST(request: NextRequest) {
     if (testUserError) {
       console.error('Error updating test user comments:', testUserError);
     } else {
-      console.log('Updated test user comments:', testUserUpdate);
     }
 
     // Check the results
@@ -111,7 +103,6 @@ export async function POST(request: NextRequest) {
     if (checkError) {
       console.error('Error checking updated comments:', checkError);
     } else {
-      console.log('Updated comments with user_id:', updatedComments);
     }
 
     return NextResponse.json({ 

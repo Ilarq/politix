@@ -59,33 +59,26 @@ export const DebateProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   useEffect(() => {
     if (isSignedIn) {
       // WebSocket disabled for production deployment
-      console.log('WebSocket disabled for production deployment');
       setIsConnected(false);
     }
   }, [isSignedIn]);
 
   const joinDebate = (debateId: string) => {
-    console.log('Debate join disabled - WebSocket not available');
   };
 
   const submitMessage = (content: string) => {
-    console.log('Message submit disabled - WebSocket not available');
   };
 
   const submitHook = (content: string) => {
-    console.log('Hook submit disabled - WebSocket not available');
   };
 
   const voteSubmission = (submissionId: string, voteType: 'upvote' | 'downvote') => {
-    console.log('Vote submission disabled - WebSocket not available');
   };
 
   const voteKeepSwap = (voteType: 'keep' | 'swap') => {
-    console.log('Keep/swap vote disabled - WebSocket not available');
   };
 
   const addReaction = (messageId: string, emoji: string) => {
-    console.log('Reaction disabled - WebSocket not available');
   };
 
   return (

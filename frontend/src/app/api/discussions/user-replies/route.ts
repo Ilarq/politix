@@ -9,12 +9,10 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('=== SIMPLE USER REPLIES API ===');
     
     const body = await request.json();
     const { content, discussionId, parentReplyId, politicalAffiliation, username, userId } = body;
 
-    console.log('Request body:', { content, discussionId, parentReplyId, politicalAffiliation, username, userId });
 
     if (!content || !discussionId) {
       return NextResponse.json({ error: 'Content and discussion ID are required' }, { status: 400 });
@@ -24,8 +22,6 @@ export async function POST(request: NextRequest) {
     const authorName = username || 'Anonymous';
     const finalUserId = userId || `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
-    console.log('Using author name:', authorName);
-    console.log('Using user ID:', finalUserId);
 
     // Use the fetched author name or fallback to Anonymous
     const userPoliticalAffiliation = politicalAffiliation || 'Not Affiliated';
@@ -51,7 +47,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save reply', details: error.message }, { status: 500 });
     }
 
-    console.log('Successfully saved reply:', reply);
 
     // Update the comment count in the parent discussion
     // First get the current count
@@ -127,7 +122,6 @@ export async function GET(request: NextRequest) {
       // Use the author name directly from the database
       const authorName = reply.author || 'Anonymous';
       
-      console.log('Using author name from database for reply:', authorName);
       
       return {
         id: reply.id,

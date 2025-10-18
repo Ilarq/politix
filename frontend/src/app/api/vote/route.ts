@@ -6,10 +6,8 @@ import { getUserIdFromRequest } from '@/lib/user-id-helper';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
-  console.log('Vote API POST endpoint called');
   try {
     const body = await request.json();
-    console.log('Vote API request body:', body);
     
     // Extract article ID and vote type from any possible format
     let articleId = null;
@@ -68,9 +66,7 @@ export async function POST(request: NextRequest) {
       } : undefined;
 
           // Use shared vote storage
-          console.log('Vote API: Calling voteStorage.vote with:', { articleId, userId, normalizedVoteType, articleDetails });
           const updatedVotes = await voteStorage.vote(articleId, userId, normalizedVoteType, articleDetails);
-          console.log('Vote API: voteStorage.vote returned:', updatedVotes);
 
           const response = {
             success: true,
@@ -79,7 +75,6 @@ export async function POST(request: NextRequest) {
             userVote: updatedVotes.userVote,
             totalVotes: updatedVotes.upvotes + updatedVotes.downvotes
           };
-          console.log('Vote API: Returning response:', response);
           return NextResponse.json(response);
     }
     

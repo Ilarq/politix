@@ -24,7 +24,6 @@ export function AriaBlocker() {
         
         if (focusedElement) {
           // This element has aria-hidden="true" but contains a focused element
-          console.log('ARIA BLOCKER: Removing aria-hidden from element with focused child');
           element.removeAttribute('aria-hidden');
           element.setAttribute('aria-hidden', 'false');
           
@@ -47,7 +46,6 @@ export function AriaBlocker() {
               element.removeAttribute('aria-hidden');
               element.setAttribute('aria-hidden', 'false');
               element.setAttribute('data-aria-blocked', 'true');
-              console.log('ARIA BLOCKER: Focus detected, permanently removing aria-hidden');
             };
             
             // Add focus listeners to all focusable elements

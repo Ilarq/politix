@@ -16,22 +16,18 @@ export async function POST(
     const body = await request.json();
     const { value } = body; // 1 for upvote, -1 for downvote
 
-    console.log('User question vote POST:', { questionId, value });
 
     // Get user ID from Clerk authentication or request body
     let userId = null;
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('Got Clerk userId for question vote:', userId);
     } catch (authError) {
-      console.log('Clerk auth not available for question vote');
     }
     
     // If no authenticated user ID, get from request body (for anonymous users)
     if (!userId) {
       userId = getUserIdFromRequest(body);
-      console.log('Using user ID from request:', userId);
     }
 
     if (!userId) {
@@ -62,7 +58,6 @@ export async function POST(
       .eq('user_id', userId)
       .single();
 
-    console.log('Existing vote check for question:', { existingVote, existingVoteError });
 
     if (existingVoteError && existingVoteError.code !== 'PGRST116') {
       console.error('Existing vote check error:', existingVoteError);
@@ -140,7 +135,6 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to fetch updated votes' }, { status: 500 });
     }
 
-    console.log('Votes fetched successfully for question:', votes);
 
     let upvotes = 0;
     let downvotes = 0;
@@ -181,7 +175,6 @@ export async function POST(
       }
     };
 
-    console.log('Final response for question vote:', response);
     return NextResponse.json(response);
   } catch (error) {
     console.error('Error processing question vote:', error);

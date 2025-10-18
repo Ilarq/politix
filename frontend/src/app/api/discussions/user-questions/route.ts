@@ -18,9 +18,7 @@ export async function GET(request: NextRequest) {
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('User questions GET - Clerk auth result:', { userId, hasUserId: !!userId });
     } catch (authError) {
-      console.log('Clerk auth not available for user questions GET:', authError);
     }
 
     // Fetch user questions from the database
@@ -35,7 +33,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch questions' }, { status: 500 });
     }
 
-    console.log('Fetched user questions:', questions?.length || 0);
 
     // Fetch user information for each question to get correct author names
     const questionsWithUserInfo = await Promise.all(
@@ -69,7 +66,6 @@ export async function GET(request: NextRequest) {
             author: question.author || 'Anonymous'
           };
         } catch (error) {
-          console.log(`Could not fetch user info for ${question.user_id}:`, error);
           // If Clerk can't find the user, use Anonymous instead of the database value
           return {
             ...question,
@@ -121,11 +117,9 @@ export async function POST(request: NextRequest) {
     try {
       // First, try to extract user info from Authorization header
       const authHeader = request.headers.get('authorization');
-      console.log('User questions POST - Authorization header:', authHeader ? 'Present' : 'Missing');
       
       if (authHeader && authHeader.startsWith('Bearer ')) {
         const token = authHeader.substring(7);
-        console.log('User questions POST - Token extracted:', token.substring(0, 20) + '...');
         
         try {
           // Try to verify the token and get user info
@@ -136,22 +130,18 @@ export async function POST(request: NextRequest) {
           if (verifiedToken && verifiedToken.sub) {
             userId = verifiedToken.sub;
             isAuthenticated = true;
-            console.log('User questions POST - Token verified, userId:', userId);
             
             // Get user details from Clerk
             try {
               userInfo = await clerkClient.users.getUser(userId);
-              console.log('User questions POST - User info retrieved:', { 
                 username: userInfo.username, 
                 firstName: userInfo.firstName,
                 email: userInfo.emailAddresses?.[0]?.emailAddress 
               });
             } catch (userError) {
-              console.log('User questions POST - Could not get user details:', userError);
             }
           }
         } catch (tokenError) {
-          console.log('User questions POST - Token verification failed:', tokenError);
         }
       }
       
@@ -163,7 +153,6 @@ export async function POST(request: NextRequest) {
           if (authUserId) {
             userId = authUserId;
             isAuthenticated = true;
-            console.log('User questions POST - Clerk getAuth fallback result:', { userId, hasUserId: !!userId, isAuthenticated });
           } else {
             // Fallback to currentUser
             const user = await currentUser();
@@ -171,17 +160,14 @@ export async function POST(request: NextRequest) {
               userId = user.id;
               isAuthenticated = true;
               userInfo = user;
-              console.log('User questions POST - Clerk currentUser fallback result:', { userId, hasUserId: !!userId, isAuthenticated, username: user.username });
             } else {
               // Final fallback to auth()
               const authResult = await auth();
               userId = authResult?.userId;
               isAuthenticated = !!userId;
-              console.log('User questions POST - Clerk auth final fallback result:', { userId, hasUserId: !!userId, isAuthenticated });
             }
           }
         } catch (authError) {
-          console.log('User questions POST - All auth methods failed:', authError);
         }
       }
       
@@ -189,15 +175,12 @@ export async function POST(request: NextRequest) {
       if (!isAuthenticated) {
         userId = `temp-user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
         isAuthenticated = false;
-        console.log('User questions POST - Using temporary user ID:', userId);
       }
       
     } catch (error) {
-      console.log('User questions POST - Authentication error:', error);
       // Generate a temporary user ID for unauthenticated users
       userId = `temp-user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
       isAuthenticated = false;
-      console.log('Using temporary user ID after error:', userId);
     }
 
     if (!userId) {
@@ -217,7 +200,6 @@ export async function POST(request: NextRequest) {
                     userInfo.firstName || 
                     userInfo.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                     'Anonymous';
-        console.log('Using authenticated user name from token verification:', authorName);
       } else if (isAuthenticated && userId) {
         // Try to get user info from Clerk client using the userId we already have
         try {
@@ -226,9 +208,7 @@ export async function POST(request: NextRequest) {
                       clerkUser.firstName || 
                       clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                       'Anonymous';
-          console.log('Using authenticated user name from clerkClient:', authorName);
         } catch (clerkError) {
-          console.log('Could not fetch user from clerkClient:', clerkError);
           // Fallback to currentUser
           try {
             const user = await currentUser();
@@ -237,21 +217,17 @@ export async function POST(request: NextRequest) {
                           user.firstName || 
                           user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                           'Anonymous';
-              console.log('Using authenticated user name from currentUser fallback:', authorName);
             } else {
               authorName = 'Anonymous';
             }
           } catch (currentUserError) {
-            console.log('Could not get user from currentUser:', currentUserError);
             authorName = 'Anonymous';
           }
         }
       } else {
-        console.log('User not authenticated, using Anonymous');
         authorName = 'Anonymous';
       }
     } catch (authError) {
-      console.log('Could not get user info for author name, using default:', authError);
       // Use Anonymous for unauthenticated users
       authorName = 'Anonymous';
     }
@@ -271,7 +247,6 @@ export async function POST(request: NextRequest) {
       top_comment: null
     };
 
-    console.log('Creating user question:', newQuestion);
 
     // Store the question in Supabase
     const { data: savedQuestion, error } = await supabase
@@ -285,7 +260,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to save question' }, { status: 500 });
     }
 
-    console.log('Successfully saved user question:', savedQuestion);
 
     return NextResponse.json({ 
       success: true, 

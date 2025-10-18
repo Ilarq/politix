@@ -8,13 +8,11 @@ const debateStates = new Map<string, any>();
 export const createDebate = async (req: Request, res: Response) => {
   try {
     const { articleId, articleTitle } = req.body;
-    console.log('Creating debate for article:', { articleId, articleTitle });
 
     const debateId = `debate_${Date.now()}`;
     const debateState = createNewDebateState(debateId, articleId, articleTitle);
     debateStates.set(debateId, debateState);
 
-    console.log('Mock debate created successfully:', debateId);
     return res.json({ debate: { ...debateState, id: debateId } });
   } catch (error) {
     // Error creating debate
@@ -45,7 +43,6 @@ export const getActiveDebate = async (_req: Request, res: Response) => {
 export const getDebateState = async (req: Request, res: Response) => {
   try {
     const { debateId } = req.params;
-    console.log('Getting debate state for:', debateId);
 
     let debateState = debateStates.get(debateId);
     
@@ -95,10 +92,6 @@ export const getDebateState = async (req: Request, res: Response) => {
     const userId = req.headers['x-user-id'] as string;
     const userRole = userId ? debateState.userRoles.get(userId) : null;
     
-    console.log('User ID from header:', userId);
-    console.log('User role found:', userRole);
-    console.log('All user roles:', Object.fromEntries(debateState.userRoles));
-    console.log('User roles map size:', debateState.userRoles.size);
     
     // Convert Maps to objects for JSON serialization
     const responseState = {
@@ -110,7 +103,6 @@ export const getDebateState = async (req: Request, res: Response) => {
       userSide: userRole?.side || null
     };
 
-    console.log('Returning debate state:', responseState.id, 'Phase:', responseState.phase);
     return res.json(responseState);
   } catch (error) {
     // Error getting debate state
@@ -164,7 +156,6 @@ export const submitHook = async (req: Request, res: Response) => {
     debateState.submissions.push(submission);
     debateState.userSubmissions.set(`${userId}_${side}`, submission);
 
-    console.log('Hook submitted:', submission.id, 'by', username);
     return res.json({ success: true, submission });
   } catch (error) {
     // Error submitting hook
@@ -198,7 +189,6 @@ export const voteSubmission = async (req: Request, res: Response) => {
     submission.votes += value;
     debateState.userVotes.set(voteKey, { submissionId, userId, value });
 
-    console.log('Vote added:', submissionId, 'by', userId, 'value:', value);
     return res.json({ success: true, votes: submission.votes });
   } catch (error) {
     // Error voting on submission
@@ -246,7 +236,6 @@ export const submitMessage = async (req: Request, res: Response) => {
     // Move to next speaker
     await advanceTurn(debateState);
 
-    console.log('Message submitted:', message.id, 'by', username);
     return res.json({ success: true, message });
   } catch (error) {
     // Error submitting message
@@ -284,7 +273,6 @@ export const voteKeepSwap = async (req: Request, res: Response) => {
 
     debateState.userVotes.set(voteKey, { vote, userId });
 
-    console.log('Keep/swap vote added:', vote, 'by', userId);
     return res.json({ success: true, keepVotes: debateState.keepVotes, swapVotes: debateState.swapVotes });
   } catch (error) {
     // Error voting keep/swap
@@ -312,8 +300,6 @@ export const joinDebate = async (req: Request, res: Response) => {
     debateState.userRoles.set(userId, { role, side, username });
     debateState.activeViewers++;
 
-    console.log('User joined debate:', userId, 'role:', role, 'side:', side);
-    console.log('Current user roles after join:', Object.fromEntries(debateState.userRoles));
     return res.json({ success: true, userId, role, side });
   } catch (error) {
     // Error joining debate
@@ -408,14 +394,12 @@ async function advancePhase(debateState: any) {
       debateState.phase = 'submission_open';
       debateState.phaseDuration = 10000; // 10 seconds for testing
       debateState.phaseStartTime = now;
-      console.log('Phase advanced to: submission_open');
       break;
       
     case 'submission_open':
       debateState.phase = 'voting';
       debateState.phaseDuration = 10000; // 10 seconds for testing
       debateState.phaseStartTime = now;
-      console.log('Phase advanced to: voting');
       break;
       
     case 'voting':
@@ -430,7 +414,6 @@ async function advancePhase(debateState: any) {
         debateState.phaseStartTime = now;
         debateState.keepVotes = 0;
         debateState.swapVotes = 0;
-        console.log('Phase advanced to: keep_swap_voting');
       } else {
         await advanceToNextRound(debateState);
       }
@@ -445,7 +428,6 @@ async function advancePhase(debateState: any) {
       break;
       
     default:
-      console.log('Unknown phase:', debateState.phase);
   }
 }
 
@@ -502,7 +484,6 @@ async function selectDebaters(debateState: any) {
   debateState.phaseDuration = 10000; // 10 seconds for testing
   debateState.phaseStartTime = Date.now();
 
-  console.log('Debaters selected:', debateState.spotlightDebaters.map((d: any) => d.username));
 }
 
 // Helper function to handle turn timing
@@ -538,7 +519,6 @@ async function advanceTurn(debateState: any) {
   debateState.turnDuration = 10000;
   debateState.roundData.currentTurn++;
 
-  console.log('Turn advanced to:', debateState.currentSpeaker);
 }
 
 // Helper function to advance to next round
@@ -547,7 +527,6 @@ async function advanceToNextRound(debateState: any) {
   if (debateState.currentRound >= debateState.maxRounds) {
     debateState.phase = 'ended';
     debateState.isActive = false;
-    console.log('Debate ended after', debateState.maxRounds, 'rounds');
     return;
   }
 
@@ -561,7 +540,6 @@ async function advanceToNextRound(debateState: any) {
   debateState.phaseDuration = 10000; // 10 seconds for testing
   debateState.phaseStartTime = Date.now();
 
-  console.log('Advanced to round:', debateState.currentRound);
 }
 
 // Helper function to rotate debaters
@@ -574,7 +552,6 @@ async function rotateDebaters(debateState: any) {
   debateState.currentTurnOrder = newOrder;
   debateState.currentSpeaker = newOrder[0];
   
-  console.log('Debaters rotated');
 }
 
 // TESTING: Reset debate to beginning
@@ -586,7 +563,6 @@ export const resetDebate = async (req: Request, res: Response) => {
     const newDebateState = createNewDebateState(debateId, 'mock_article_123', 'Trump: Close to deal, maybe even peace in Gaza');
     debateStates.set(debateId, newDebateState);
     
-    console.log('Debate reset for testing:', debateId);
     return res.json({ success: true, message: 'Debate reset to beginning' });
   } catch (error) {
     // Error resetting debate

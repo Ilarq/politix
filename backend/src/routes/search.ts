@@ -18,7 +18,6 @@ router.get('/', async (req, res) => {
       return res.status(400).json({ error: 'Query must be at least 2 characters long' });
     }
 
-    console.log('Searching for:', searchQuery);
 
     // First, let's try a simple search without includes to debug
     const articles = await prisma.post.findMany({
@@ -45,7 +44,6 @@ router.get('/', async (req, res) => {
       take: 20 // Limit results for debugging
     });
 
-    console.log('Found articles:', articles.length);
 
     // Process results to include comment counts and vote counts
     const results = await Promise.all(articles.map(async (article) => {
@@ -75,7 +73,6 @@ router.get('/', async (req, res) => {
       };
     }));
 
-    console.log('Processed results:', results.length);
     return res.json({ results });
   } catch (error) {
     console.error('Search error:', error);

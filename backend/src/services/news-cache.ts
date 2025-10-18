@@ -81,12 +81,10 @@ export class NewsCacheService {
    */
   public async updateNewsCache(): Promise<void> {
     if (this.isUpdating) {
-      console.log('News cache update already in progress, skipping...');
       return;
     }
 
     this.isUpdating = true;
-    console.log('Starting news cache update...');
 
     try {
       const allArticles: NewsArticle[] = [];
@@ -95,7 +93,6 @@ export class NewsCacheService {
       try {
         const newsApiArticles = await this.fetchFromNewsAPI();
         allArticles.push(...newsApiArticles);
-        console.log(`Fetched ${newsApiArticles.length} articles from NewsAPI`);
       } catch (error) {
         console.error('Error fetching from NewsAPI:', error);
       }
@@ -104,7 +101,6 @@ export class NewsCacheService {
       try {
         const gNewsArticles = await this.fetchFromGNews();
         allArticles.push(...gNewsArticles);
-        console.log(`Fetched ${gNewsArticles.length} articles from GNews`);
       } catch (error) {
         console.error('Error fetching from GNews:', error);
       }
@@ -113,7 +109,6 @@ export class NewsCacheService {
       try {
         const rssArticles = await this.fetchFromRSSFeeds();
         allArticles.push(...rssArticles);
-        console.log(`Fetched ${rssArticles.length} articles from RSS feeds`);
       } catch (error) {
         console.error('Error fetching from RSS feeds:', error);
       }
@@ -125,12 +120,10 @@ export class NewsCacheService {
 
       // Remove duplicates and save to cache
       const uniqueArticles = this.removeDuplicates(allArticles);
-      console.log(`Processing ${uniqueArticles.length} unique articles`);
 
       await this.saveToCache(uniqueArticles);
       await this.cleanupOldArticles();
 
-      console.log(`News cache updated successfully with ${uniqueArticles.length} articles`);
     } catch (error) {
       console.error('Error updating news cache:', error);
     } finally {
@@ -212,7 +205,6 @@ export class NewsCacheService {
 
     for (const feed of this.rssFeeds) {
       try {
-        console.log(`Fetching RSS feed: ${feed.source}`);
         const feedData = await parser.parseURL(feed.url);
         
         const articles = feedData.items
@@ -228,7 +220,6 @@ export class NewsCacheService {
           }));
 
         allRssArticles.push(...articles);
-        console.log(`Fetched ${articles.length} articles from ${feed.source} RSS`);
       } catch (error) {
         console.error(`Error fetching RSS feed ${feed.source}:`, error);
       }
@@ -334,7 +325,6 @@ export class NewsCacheService {
       }
     }
 
-    console.log(`Cache update complete: ${savedCount} new articles, ${updatedCount} updated articles`);
   }
 
   /**
@@ -364,7 +354,6 @@ export class NewsCacheService {
           }
         });
 
-        console.log(`Cleaned up ${deleteResult.count} old articles from cache`);
       }
     } catch (error) {
       console.error('Error cleaning up old articles:', error);
@@ -483,7 +472,6 @@ export class NewsCacheService {
   public async clearCache(): Promise<void> {
     try {
       const result = await prisma.newsCache.deleteMany({});
-      console.log(`Cleared ${result.count} articles from cache`);
     } catch (error) {
       console.error('Error clearing cache:', error);
       throw new Error('Failed to clear cache');

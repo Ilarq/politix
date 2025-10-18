@@ -32,7 +32,6 @@ export function ClerkModalFix() {
           const handleFocusIn = () => {
             element.removeAttribute('aria-hidden');
             element.setAttribute('aria-hidden', 'false');
-            console.log('Fixed ARIA: Removed aria-hidden from', element.className);
           };
           
           const handleFocusOut = (e: Event) => {
@@ -45,9 +44,7 @@ export function ClerkModalFix() {
                 const focusedElement = element.querySelector(':focus');
                 if (!focusedElement) {
                   element.setAttribute('aria-hidden', 'true');
-                  console.log('Restored ARIA: Set aria-hidden on', element.className);
                 } else {
-                  console.log('ARIA Fix: Focus still within element, keeping aria-hidden=false');
                 }
               }, 200);
             }

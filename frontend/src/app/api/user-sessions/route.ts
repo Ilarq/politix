@@ -14,7 +14,6 @@ export async function GET(request: NextRequest) {
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      console.log('Clerk auth not available');
     }
 
     // If no user ID, try to get session ID from headers

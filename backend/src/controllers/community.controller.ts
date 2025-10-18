@@ -16,8 +16,6 @@ export class CommunityController {
       // Get real-time active discussions count
       const activeDiscussions = realtimeTracker.getActiveDiscussionsCount();
       
-      console.log(`Live metrics requested - Users online: ${usersOnline}, Active discussions: ${activeDiscussions}`);
-      console.log('Active users:', activeUsers.map(u => ({ username: u.username, lastSeen: u.lastSeen })));
 
 
       // Get top commenter of the week
@@ -63,7 +61,6 @@ export class CommunityController {
           }
         }
       } catch (error) {
-        console.log('Top commenter query failed, using mock data');
         // Use mock top commenter data
         const mockCommenters = [
           { username: "Mike Johnson", initials: "MJ", commentCount: 127 },

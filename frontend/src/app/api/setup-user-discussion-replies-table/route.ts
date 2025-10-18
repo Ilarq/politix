@@ -11,7 +11,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Creating user_discussion_replies table...');
 
     // Try to create the table using a different approach
     // Since we can't use exec_sql, let's try to insert a test record to see if the table exists
@@ -35,7 +34,6 @@ export async function GET(request: NextRequest) {
     
     if (testError && testError.code === '42P01') {
       // Table doesn't exist, we need to create it manually
-      console.log('Table does not exist, need to create it manually');
       return NextResponse.json({ 
         error: 'Table does not exist. Please create the user_discussion_replies table manually in your Supabase dashboard.',
         details: 'Run the SQL from create-user-discussion-replies-table.sql in your Supabase SQL editor'
@@ -61,7 +59,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully created user_discussion_replies table');
 
     // Create indexes
     const createIndexesSQL = `
@@ -82,7 +79,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully created indexes');
 
     // Enable Row Level Security
     const enableRLSSQL = `
@@ -100,7 +96,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully enabled RLS');
 
     // Create policy
     const createPolicySQL = `
@@ -122,7 +117,6 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    console.log('Successfully created policy');
 
     return NextResponse.json({ 
       success: true, 

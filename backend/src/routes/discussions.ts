@@ -149,9 +149,6 @@ router.get('/user', requireAuth(), async (req, res) => {
       topComment: discussion.topComment
     }));
 
-    console.log('User discussions fetched:', transformedDiscussions);
-    console.log('Raw discussions from database:', discussionsWithCounts);
-    console.log('Comment counts for each discussion:', discussionsWithCounts.map(d => ({ id: d.id, title: d.title, commentCount: d.commentCount })));
     return res.json(transformedDiscussions);
   } catch (error) {
     console.error('Error fetching user discussions:', error);
@@ -220,7 +217,6 @@ router.post('/', requireAuth(), async (req, res) => {
       commentCount: discussion._count.comments
     };
     
-    console.log('Discussion created:', response);
     return res.status(201).json(response);
   } catch (error) {
     console.error('Error creating discussion:', error);

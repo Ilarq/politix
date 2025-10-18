@@ -51,7 +51,6 @@ export class RealtimeTracker {
       lastSeen: new Date(),
       sessionId
     });
-    console.log(`User activity tracked: ${username} (${userId}) - Total active users: ${this.activeUsers.size}`);
   }
 
   // Track discussion activity
@@ -119,7 +118,6 @@ export class RealtimeTracker {
     
     for (const [userId, user] of Array.from(this.activeUsers.entries())) {
       if (user.lastSeen < tenMinutesAgo) {
-        console.log(`Removing inactive user: ${user.username} (last seen: ${user.lastSeen})`);
         this.activeUsers.delete(userId);
       }
     }

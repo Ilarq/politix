@@ -23,7 +23,6 @@ export const requireAuth = () => {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       // Log incoming headers for debugging
-      console.log('Incoming headers:', req.headers);
 
       // First run the Clerk auth middleware
       await new Promise<void>((resolve, reject) => {

@@ -11,7 +11,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Starting comprehensive user_discussions table fix...');
 
     // First, let's see what's in the table
     const { data: existingDiscussions, error: fetchError } = await supabase
@@ -23,14 +22,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch existing discussions' }, { status: 500 });
     }
 
-    console.log(`Found ${existingDiscussions?.length || 0} existing discussions`);
 
     // If there are existing discussions without user_id, update them
     if (existingDiscussions && existingDiscussions.length > 0) {
       const discussionsWithoutUserId = existingDiscussions.filter(d => !d.user_id);
       
       if (discussionsWithoutUserId.length > 0) {
-        console.log(`Found ${discussionsWithoutUserId.length} discussions without user_id, updating them...`);
         
         // Update all discussions without user_id to have a placeholder
         const { error: updateError } = await supabase
@@ -43,7 +40,6 @@ export async function GET(request: NextRequest) {
           return NextResponse.json({ error: 'Failed to update existing discussions' }, { status: 500 });
         }
 
-        console.log('Successfully updated existing discussions with user_id');
       }
     }
 
@@ -63,7 +59,6 @@ export async function GET(request: NextRequest) {
       top_comment: null
     };
 
-    console.log('Attempting to create test discussion...');
     const { data: savedDiscussion, error: insertError } = await supabase
       .from('user_discussions')
       .insert([testDiscussion])
@@ -79,7 +74,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully created test discussion:', savedDiscussion);
 
     // Clean up the test discussion
     const { error: deleteError } = await supabase

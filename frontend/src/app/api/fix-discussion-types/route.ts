@@ -11,7 +11,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Starting discussion types migration...');
 
     // First, check current types
     const { data: beforeCounts, error: beforeError } = await supabase
@@ -29,7 +28,6 @@ export async function POST(request: NextRequest) {
       return acc;
     }, {} as Record<string, number>) || {};
 
-    console.log('Before migration - discussion types:', beforeTypes);
 
     // Update discussions that have article_id to be type 'user' (article discussions)
     const { error: updateUserError } = await supabase
@@ -81,7 +79,6 @@ export async function POST(request: NextRequest) {
       return acc;
     }, {} as Record<string, number>) || {};
 
-    console.log('After migration - discussion types:', afterTypes);
 
     return NextResponse.json({
       success: true,

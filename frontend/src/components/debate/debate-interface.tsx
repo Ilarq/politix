@@ -142,9 +142,6 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
       const token = await getToken();
       const userId = user?.id;
       
-      console.log('Fetching debate state with user ID:', userId);
-      console.log('Current user ID:', currentUserId);
-      console.log('User ID from user object:', user?.id);
       
       const response = await fetch(`/api/debate/${debateId}/state`, {
         headers: {
@@ -156,10 +153,6 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
       if (response.ok) {
         const data = await response.json();
         
-        console.log('Received debate state:', data);
-        console.log('User role from server:', data.userRole);
-        console.log('User side from server:', data.userSide);
-        console.log('User ID:', userId);
         
         // The backend now returns userRole and userSide directly
         // No need to extract from userRoles map
@@ -170,25 +163,19 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
           data.userRole = propUserSide === 'watch' ? 'watch' : 'debate';
         }
         
-        console.log('Final user role:', data.userRole);
-        console.log('Final user side:', data.userSide);
         
         // TESTING: Always show side selection when phase is submission_drafting (reset state)
         // TODO: Remove this for production - this is only for testing purposes
         if (data.phase === 'submission_drafting' && (!data.userRole || !data.userSide)) {
-          console.log('Phase is submission_drafting and user has no role, showing side selection for testing');
           setSideSelectionPhase(true);
           setSideSelectionTimer(10); // Reset timer for testing
           setShowDebaterSelection(false); // Reset popup states
           setDebaterPopupDismissed(false);
         } else if (data.userRole && data.userSide) {
-          console.log('User already has role, skipping side selection');
           setSideSelectionPhase(false);
         } else if (userId) {
-          console.log('User has no role, showing side selection');
           setSideSelectionPhase(true);
         } else {
-          console.log('User ID not available, not showing side selection yet');
           setSideSelectionPhase(false);
         }
         
@@ -206,14 +193,12 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
   // Set current user ID from user object
   useEffect(() => {
     if (user?.id) {
-      console.log('Setting current user ID:', user.id);
       setCurrentUserId(user.id);
     }
   }, [user]);
 
   useEffect(() => {
     if (debateId && user?.id) {
-      console.log('User loaded, fetching debate state');
       fetchDebateState();
       fetchUserProfile();
       // Poll for updates every 1 second
@@ -285,15 +270,10 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
       
       // Check if user already has a role
       if (debateState?.userRole && debateState?.userSide) {
-        console.log('User already has role, skipping join');
         setSideSelectionPhase(false);
         return;
       }
       
-      console.log('Joining debate with:', { role, side, userId, username: userProfile?.username || user?.username || user?.firstName || 'Anonymous' });
-      console.log('Current user ID:', currentUserId);
-      console.log('User ID from user object:', user?.id);
-      console.log('About to make API call to join debate...');
       
       const response = await fetch(`/api/debate/${debateId}/join`, {
         method: 'POST',
@@ -312,7 +292,6 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
       
       if (response.ok) {
         const data = await response.json();
-        console.log('Join debate response:', data);
         setCurrentUserId(data.userId);
         toast.success(`Joined as ${role}${side ? ` (${side} side)` : ''}!`);
         

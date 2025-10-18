@@ -8,7 +8,6 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Creating user_discussion_reply_votes table...');
 
     // First, check if the table already exists
     const { data: existingTable, error: checkError } = await supabase
@@ -17,7 +16,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (!checkError) {
-      console.log('user_discussion_reply_votes table already exists');
       return NextResponse.json({ 
         success: true, 
         message: 'user_discussion_reply_votes table already exists'
@@ -26,7 +24,6 @@ export async function POST(request: NextRequest) {
 
     // Try to create the table using a simple insert approach
     // This will fail if the table doesn't exist, which is what we want to detect
-    console.log('Table does not exist, attempting to create it...');
     
     // Since we can't create tables directly via Supabase client, 
     // we'll return instructions for manual creation

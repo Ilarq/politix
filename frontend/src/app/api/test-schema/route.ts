@@ -8,7 +8,6 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { testId, userId } = body;
     
-    console.log('Schema test:', { testId, userId });
     
     if (!supabaseAdmin) {
       return NextResponse.json({ 

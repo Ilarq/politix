@@ -270,7 +270,6 @@ export default function Home() {
     try {
       // Wait for authentication to be fully loaded
       if (!isLoaded) {
-        console.log('Auth not loaded yet, skipping vote fetch');
         return;
       }
 
@@ -280,7 +279,6 @@ export default function Home() {
       let userId = null;
       if (isSignedIn && clerkUserId) {
         // For signed-in users, use the actual Clerk user ID
-        console.log('User is signed in, using Clerk userId:', clerkUserId);
         userId = clerkUserId;
       } else if (typeof window !== 'undefined') {
         // For anonymous users, generate a consistent ID
@@ -292,7 +290,6 @@ export default function Home() {
         userId = anonymousId;
       }
       
-      console.log('Fetching user approval vote for userId:', userId, 'isSignedIn:', isSignedIn);
       
       // Always pass userId in URL for consistency
       const url = userId ? `/api/vote/user-approval-vote?userId=${encodeURIComponent(userId)}` : '/api/vote/user-approval-vote';
@@ -306,7 +303,6 @@ export default function Home() {
       if (response.ok) {
         const data = await response.json();
         const vote = data.data?.vote;
-        console.log('Received vote data:', data.data);
         // Convert integer vote to numeric value for button highlighting
         if (vote === 1) {
           setUserApprovalVote(1);
@@ -404,7 +400,6 @@ export default function Home() {
 
   // Vote for an article in top 3 selection
   const voteForArticle = async (articleId: string) => {
-    console.log('Vote attempt:', { articleId, isSignedIn, userVotedFor });
     
     if (!isSignedIn) {
       toast.error('Please sign in to vote');
@@ -419,7 +414,6 @@ export default function Home() {
 
     try {
       const token = await session?.getToken();
-      console.log('Submitting vote with token:', token ? 'present' : 'missing');
       
       const response = await fetch('/api/vote/top3-vote', {
         method: 'POST',
@@ -432,11 +426,9 @@ export default function Home() {
 
       if (!response.ok) {
         const errorData = await response.json();
-        console.log('Vote failed:', errorData);
         throw new Error(errorData.error || 'Failed to vote');
       }
 
-      console.log('Vote successful!');
       // Mark this article as voted for
       setUserVotedFor(articleId);
       toast.success('Vote recorded!');
@@ -466,7 +458,6 @@ export default function Home() {
   // Create debate in the database
   const createDebate = async (winner: any) => {
     try {
-      console.log('Creating debate for winner:', winner);
       
       const token = await session?.getToken();
       const response = await fetch('/api/debate/create', {
@@ -483,7 +474,6 @@ export default function Home() {
 
       if (response.ok) {
         const data = await response.json();
-        console.log('Debate created successfully:', data);
         
         // Transition to debate phase with the winning article
         setSelectedArticle({
@@ -558,7 +548,6 @@ export default function Home() {
         // Make a simple request to keep user active
         await fetch('/api/community/live-metrics');
       } catch (error) {
-        console.log('Heartbeat request failed:', error);
       }
     };
 
@@ -616,13 +605,10 @@ export default function Home() {
       const now = Date.now();
       const timeUntilRefresh = nextRefresh.getTime() - now;
       
-      console.log(`Timer tick: now=${now}, nextRefresh=${nextRefresh.getTime()}, timeUntilRefresh=${timeUntilRefresh}`);
       
       if (timeUntilRefresh <= 0) {
         // Timer reached 0, trigger refresh
-        console.log('Timer reached 0, triggering refresh...');
         getTop3Articles().then(() => {
-          console.log('Refresh completed, timer will restart automatically');
         }).catch((error) => {
           console.error('Refresh failed:', error);
         });
@@ -663,16 +649,13 @@ export default function Home() {
   // Find the article with the most votes (new hot topic logic)
   const findHotTopic = async () => {
     try {
-      console.log('Fetching hot topic from API...');
       const response = await fetch('/api/vote/hot-topic');
           if (response.ok) {
         const data = await response.json();
         if (data.hotTopic) {
-          console.log('Hot topic selected:', data.hotTopic.title, 'with', data.hotTopic.totalVotes, 'total votes');
           setHotTopic(data.hotTopic);
           return data.hotTopic;
         } else {
-          console.log('No hot topic found in response');
         }
       } else {
         console.error('Failed to fetch hot topic:', response.status, response.statusText);
@@ -696,7 +679,6 @@ export default function Home() {
       let userId = null;
       if (isSignedIn && clerkUserId) {
         // For signed-in users, use the actual Clerk user ID
-        console.log('User is signed in, using Clerk userId:', clerkUserId);
         userId = clerkUserId;
       } else if (typeof window !== 'undefined') {
         // For anonymous users, generate a consistent ID
@@ -1193,7 +1175,6 @@ export default function Home() {
                   onClick={async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    console.log('Join debate clicked');
                     setShowDebatePopup(false);
                     
                     try {
@@ -1220,7 +1201,6 @@ export default function Home() {
                   onClick={async (e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    console.log('Maybe later clicked');
                     setShowDebatePopup(false);
                     
                     try {

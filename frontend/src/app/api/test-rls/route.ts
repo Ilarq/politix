@@ -5,7 +5,6 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    console.log('Checking RLS policies...');
     
     if (!supabase) {
       return NextResponse.json({ 

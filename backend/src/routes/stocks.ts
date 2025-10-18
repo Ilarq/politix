@@ -78,7 +78,6 @@ router.get('/', async (_, res) => {
 
           const quote = response.data['Global Quote'];
           if (!quote || !quote['05. price']) {
-            console.log(`No data available for ${symbol}, using mock data`);
             // Generate mock data for stocks that don't have real data
             const mockPrice = 100 + Math.random() * 200;
             const mockChange = (Math.random() - 0.5) * 20;
@@ -164,7 +163,6 @@ router.get('/:symbol/news', async (req, res) => {
     
     // Check if we have cached news data
     if (newsCache[cacheKey] && (now - newsCache[cacheKey].timestamp) < NEWS_CACHE_DURATION) {
-      console.log(`Returning cached news for ${symbol}`);
       return res.json(newsCache[cacheKey].data);
     }
 
@@ -178,14 +176,12 @@ router.get('/:symbol/news', async (req, res) => {
     if (!checkRateLimit()) {
       // Return cached data even if expired if rate limit exceeded
       if (newsCache[cacheKey]) {
-        console.log(`Rate limit exceeded, returning expired cache for ${symbol}`);
         return res.json(newsCache[cacheKey].data);
       }
       return res.status(429).json({ error: 'Rate limit exceeded' });
     }
 
     try {
-      console.log(`Fetching fresh news for ${symbol}`);
       const response = await axios.get(
         `https://www.alphavantage.co/query?function=NEWS_SENTIMENT&tickers=${symbol}&apikey=${apiKey}&limit=10`
       );
@@ -193,7 +189,6 @@ router.get('/:symbol/news', async (req, res) => {
       const newsData = response.data;
       
       if (!newsData.feed || !Array.isArray(newsData.feed) || newsData.feed.length === 0) {
-        console.log(`No news data available for ${symbol}, generating mock news`);
         // Generate mock news instead of throwing error
         const changeValue = (change !== undefined && !isNaN(parseFloat(change as string))) 
           ? Math.abs(parseFloat(changePercent as string)) 

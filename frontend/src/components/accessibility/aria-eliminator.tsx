@@ -26,7 +26,6 @@ export function AriaEliminator() {
         
         if (focusableElements.length > 0) {
           // This element has aria-hidden="true" but contains focusable elements
-          console.log('ARIA ELIMINATOR: Removing aria-hidden from element with focusable children');
           
           // Completely remove the aria-hidden attribute
           element.removeAttribute('aria-hidden');
@@ -41,7 +40,6 @@ export function AriaEliminator() {
             const originalSetAttribute = element.setAttribute;
             element.setAttribute = function(name: string, value: string) {
               if (name === 'aria-hidden' && value === 'true') {
-                console.log('ARIA ELIMINATOR: Blocked attempt to set aria-hidden="true"');
                 return; // Block the setting
               }
               return originalSetAttribute.call(this, name, value);

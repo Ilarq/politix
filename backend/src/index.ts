@@ -14,7 +14,6 @@ if (!process.env.CLERK_SECRET_KEY) {
   process.exit(1);
 }
 
-console.log('CLERK_SECRET_KEY loaded:', !!process.env.CLERK_SECRET_KEY);
 
 // Create HTTP server
 const server = createServer(app);
@@ -35,10 +34,6 @@ newsCache.updateNewsCache().catch(error => {
 // Start server
 const PORT = process.env.PORT || 3001;
 server.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
-  console.log('Environment:', process.env.NODE_ENV);
-  console.log('CORS enabled for: [ \'http://localhost:3000\', \'http://localhost:3001\' ]');
-  console.log('Scheduler started - Hot topics will refresh every Monday at 6 AM EST');
 });
 
 export { debateWebSocket };

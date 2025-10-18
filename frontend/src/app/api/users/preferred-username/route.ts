@@ -33,9 +33,6 @@ export async function GET(request: NextRequest) {
     const preferredUsername = usernameEntries?.[0]?.content || null;
     const lastUpdated = usernameEntries?.[0]?.published_at || null;
     
-    console.log('Fetched preferred username:', preferredUsername);
-    console.log('Last updated:', lastUpdated);
-    console.log('All username entries:', usernameEntries);
     
     return NextResponse.json({ 
       success: true, 

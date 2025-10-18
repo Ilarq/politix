@@ -11,7 +11,6 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Checking comment_votes table structure...');
 
     // First, check if the table exists and get its structure
     const { data: tableInfo, error: tableError } = await supabase
@@ -28,7 +27,6 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Current table structure:', tableInfo);
 
     // Check if vote_type is TEXT or SMALLINT
     const voteTypeColumn = tableInfo?.find(col => col.column_name === 'vote_type');
@@ -40,7 +38,6 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('vote_type column:', voteTypeColumn);
 
     // Test the current voting system
     const testCommentId = 'test-comment-schema-' + Date.now();
@@ -60,7 +57,6 @@ export async function POST(request: NextRequest) {
         });
 
       if (commentError) {
-        console.log('Comment upsert error:', commentError);
       }
 
       // Test inserting a vote
@@ -91,7 +87,6 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
 
-      console.log('Vote insert test successful:', voteData);
 
       // Test unique constraint by inserting the same vote again
       const { data: duplicateVoteData, error: duplicateError } = await supabase
@@ -105,12 +100,10 @@ export async function POST(request: NextRequest) {
 
       if (duplicateError) {
         if (duplicateError.code === '23505') {
-          console.log('Unique constraint working correctly:', duplicateError.message);
         } else {
           console.error('Unexpected duplicate error:', duplicateError);
         }
       } else {
-        console.log('WARNING: Unique constraint not working - duplicate vote inserted!');
       }
 
       // Clean up test data

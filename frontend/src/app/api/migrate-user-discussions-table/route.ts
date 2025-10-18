@@ -11,7 +11,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Starting user_discussions table migration...');
 
     // First, add the user_id column if it doesn't exist
     const { error: alterError } = await supabase.rpc('exec_sql', {
@@ -44,7 +43,6 @@ export async function POST(request: NextRequest) {
           throw deleteError;
         }
 
-        console.log('Cleared existing global discussions');
       } catch (clearError) {
         console.error('Error clearing existing discussions:', clearError);
         return NextResponse.json({ 
@@ -53,7 +51,6 @@ export async function POST(request: NextRequest) {
         }, { status: 500 });
       }
     } else {
-      console.log('Successfully added user_id column');
     }
 
     // Add index for user_id
@@ -65,9 +62,7 @@ export async function POST(request: NextRequest) {
     });
 
     if (indexError) {
-      console.log('Index creation failed (may already exist):', indexError.message);
     } else {
-      console.log('Successfully created user_id index');
     }
 
     return NextResponse.json({ 

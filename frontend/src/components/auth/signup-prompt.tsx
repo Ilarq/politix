@@ -11,7 +11,6 @@ interface SignupPromptProps {
 
 export function SignupPrompt({ action, onClose }: SignupPromptProps) {
   const handleSignUp = () => {
-    console.log('Sign up button clicked in prompt, redirecting to sign-up page...');
     // Direct redirect to sign-up page instead of modal
     window.location.href = '/sign-up';
     if (onClose) onClose();

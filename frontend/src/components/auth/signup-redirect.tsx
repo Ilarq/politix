@@ -48,7 +48,6 @@ export function SignupRedirect() {
   // No need for waves effect anymore - using video background
 
   const handleSignUp = () => {
-    console.log('Sign up button clicked, redirecting to sign-up page...');
     // Direct redirect to sign-up page instead of modal
     router.push('/sign-up');
   };

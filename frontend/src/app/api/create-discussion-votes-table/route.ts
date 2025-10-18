@@ -7,7 +7,6 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('Creating discussion_votes table...');
     
     // Allow unauthenticated access for table creation
 
@@ -18,7 +17,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (!checkError) {
-      console.log('discussion_votes table already exists');
       return NextResponse.json({ 
         success: true, 
         message: 'discussion_votes table already exists',
@@ -89,7 +87,6 @@ CREATE POLICY "Allow users to delete their own discussion votes" ON discussion_v
       .delete()
       .eq('id', testInsert.id);
 
-    console.log('Successfully created discussion_votes table');
 
     // Test the table by inserting a test vote
     const { data: testVote, error: testVoteError } = await supabase

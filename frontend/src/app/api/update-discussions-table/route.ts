@@ -11,7 +11,6 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    console.log('Adding user_id and article_id columns to discussions table...');
 
     // First, check if the columns already exist by trying to select them
     const { data: testData, error: testError } = await supabase
@@ -21,7 +20,6 @@ export async function GET(request: NextRequest) {
 
     if (testError && testError.code === '42703') {
       // Column doesn't exist, need to add it
-      console.log('user_id and article_id columns do not exist, adding them...');
       
       // Add user_id column
       const { error: userError } = await supabase.rpc('exec_sql', { 
@@ -51,7 +49,6 @@ export async function GET(request: NextRequest) {
         }, { status: 500 });
       }
 
-      console.log('Successfully added user_id and article_id columns');
     } else if (testError) {
       console.error('Error checking columns:', testError);
       return NextResponse.json({ 
@@ -60,7 +57,6 @@ export async function GET(request: NextRequest) {
         code: testError.code
       }, { status: 500 });
     } else {
-      console.log('user_id and article_id columns already exist');
     }
 
     // Test the table by inserting a test record
@@ -92,7 +88,6 @@ export async function GET(request: NextRequest) {
       }, { status: 500 });
     }
 
-    console.log('Successfully inserted test discussion:', insertedData);
 
     // Clean up the test record
     const { error: deleteError } = await supabase

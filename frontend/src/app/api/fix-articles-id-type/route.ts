@@ -9,7 +9,6 @@ export async function POST() {
       }, { status: 500 });
     }
 
-    console.log('Starting articles table ID type fix...');
 
     // First, check current table structure
     const { data: tableInfo, error: tableError } = await supabase
@@ -22,7 +21,6 @@ export async function POST() {
       });
 
     if (tableError) {
-      console.log('Could not check table structure via RPC, trying alternative approach...');
       
       // Try to insert a test article with string ID to see the error
       const { error: testError } = await supabase
@@ -36,10 +34,8 @@ export async function POST() {
         });
 
       if (testError && testError.message.includes('invalid input syntax for type uuid')) {
-        console.log('Confirmed: articles.id is still UUID type');
         
         // Try to fix this by dropping and recreating the table
-        console.log('Attempting to fix articles table schema...');
         
         // First, backup existing data
         const { data: existingArticles, error: backupError } = await supabase
@@ -47,9 +43,7 @@ export async function POST() {
           .select('*');
 
         if (backupError) {
-          console.log('Could not backup existing articles:', backupError);
         } else {
-          console.log(`Found ${existingArticles?.length || 0} existing articles to backup`);
         }
 
         // Try to alter the column type
@@ -79,10 +73,8 @@ export async function POST() {
           });
 
         if (alterError) {
-          console.log('Could not alter table via RPC:', alterError);
           
           // Try a different approach - create a new table with correct schema
-          console.log('Attempting to create new articles table with correct schema...');
           
           const { error: createError } = await supabase
             .rpc('exec_sql', { 
@@ -123,7 +115,6 @@ export async function POST() {
             });
 
           if (createError) {
-            console.log('Could not create new table via RPC:', createError);
             return NextResponse.json({ 
               error: 'Could not fix articles table schema',
               details: createError,
@@ -147,7 +138,6 @@ export async function POST() {
       });
 
     if (testInsertError) {
-      console.log('Still having issues with string IDs:', testInsertError);
       return NextResponse.json({ 
         error: 'Articles table still does not support string IDs',
         details: testInsertError,
@@ -155,7 +145,6 @@ export async function POST() {
       }, { status: 500 });
     }
 
-    console.log('Successfully inserted test article with string ID');
 
     // Clean up test article
     await supabase

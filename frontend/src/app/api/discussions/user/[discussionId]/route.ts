@@ -14,7 +14,6 @@ export async function GET(
   try {
     const { discussionId } = params;
     
-    console.log('Fetching user discussion with ID:', discussionId);
 
     // Fetch the specific user discussion
     const { data: discussion, error } = await supabase
@@ -32,20 +31,17 @@ export async function GET(
     }
 
     if (!discussion) {
-      console.log('Discussion not found with ID:', discussionId);
       return NextResponse.json(
         { error: 'Discussion not found' },
         { status: 404 }
       );
     }
 
-    console.log('Found discussion:', discussion);
 
     // Use the author name directly from the database (set by our simple system)
     let authorName = discussion.author || 'Anonymous';
     let formattedDate = 'Unknown date';
     
-    console.log('Using author name from database:', authorName);
 
     // Format the date properly
     if (discussion.created_at) {
@@ -59,7 +55,6 @@ export async function GET(
           minute: '2-digit'
         });
       } catch (dateError) {
-        console.log('Error formatting date:', dateError);
         formattedDate = 'Unknown date';
       }
     }
@@ -72,7 +67,6 @@ export async function GET(
       formattedDate: formattedDate
     };
 
-    console.log('Returning discussion with updated info:', { 
       id: updatedDiscussion.id, 
       title: updatedDiscussion.title, 
       author: updatedDiscussion.author,
