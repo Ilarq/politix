@@ -215,11 +215,6 @@ export async function DELETE(request: NextRequest) {
         canDelete = allPossibleNames.some(name => 
           question.author && name && question.author.toLowerCase() === name.toLowerCase()
         );
-        
-          questionAuthor: question.author,
-          allPossibleNames,
-          match: canDelete
-        });
       } catch (clerkError) {
       }
     }
