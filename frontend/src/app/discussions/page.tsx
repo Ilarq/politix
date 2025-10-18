@@ -6,6 +6,7 @@ import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
+import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -13,9 +14,6 @@ const cleanAuthorName = (author: string | undefined) => {
   // Remove anything after the first | (political affiliation)
   return author.split('|')[0];
 };
-
-// Import the new clean political affiliation badge component
-import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 
 // Helper function to get political affiliation for a comment (prioritizing current user's settings)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
