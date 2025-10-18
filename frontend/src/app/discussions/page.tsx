@@ -6,14 +6,6 @@ import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
-import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
-import { useCommentVote } from '@/hooks/use-comment-vote';
-import { useVote } from '@/hooks/use-vote';
-import toast from 'react-hot-toast';
-import { motion } from 'framer-motion';
-import { SignInPrompt } from '@/components/ui/signin-prompt';
-import { ConfirmationModal } from '@/components/ui/confirmation-modal';
-import { BackButton } from '@/components/ui/back-button';
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -21,6 +13,9 @@ const cleanAuthorName = (author: string | undefined) => {
   // Remove anything after the first | (political affiliation)
   return author.split('|')[0];
 };
+
+// Import the new clean political affiliation badge component
+import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 
 // Helper function to get political affiliation for a comment (prioritizing current user's settings)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
@@ -56,6 +51,13 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
   
   return null;
 };
+import { useCommentVote } from '@/hooks/use-comment-vote';
+import { useVote } from '@/hooks/use-vote';
+import toast from 'react-hot-toast';
+import { motion } from 'framer-motion';
+import { SignInPrompt } from '@/components/ui/signin-prompt';
+import { ConfirmationModal } from '@/components/ui/confirmation-modal';
+import { BackButton } from '@/components/ui/back-button';
 
 interface Comment {
   id: string;
@@ -149,10 +151,8 @@ function DiscussionReplyComponent({
           <span className="text-xs text-gray-500 mr-2">
             {formatTimeAgo(reply.createdAt ? new Date(reply.createdAt) : new Date())}
           </span>
-          {(() => {
-            // Debug delete button logic
-            
-            // Check if user can delete this reply
+            {(() => {
+              // Check if user can delete this reply
             let canDelete = false;
             
             if (isSignedIn && reply.userId === user?.id) {
@@ -321,7 +321,7 @@ export default function DiscussionsPage() {
   
   // Debug Clerk authentication
   useEffect(() => {
-    // Debug authentication state
+    // Authentication state monitoring
   }, [isSignedIn, user]);
   
   // Add a loading state to wait for Clerk to finish loading
@@ -459,7 +459,6 @@ export default function DiscussionsPage() {
 
   // Add discussion to user's list when they join
   const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
-    
     if (!articleTitle || !articleId) {
       return;
     }
@@ -488,7 +487,6 @@ export default function DiscussionsPage() {
       };
       
       // Save to backend first
-      
       try {
         const response = await fetch('/api/discussions/user', {
           method: 'POST',
@@ -502,7 +500,6 @@ export default function DiscussionsPage() {
             type: 'user'  // Use 'user' type for article discussions
           }),
         });
-        
         
         if (response.ok) {
           const result = await response.json();
@@ -524,7 +521,6 @@ export default function DiscussionsPage() {
           setTimeout(() => {
             fetchArticleDiscussions();
           }, 1000);
-        } else {
         }
       } catch (error) {
         console.error('Error saving discussion to backend:', error);
@@ -560,7 +556,6 @@ export default function DiscussionsPage() {
 
   // Filter and sort discussions based on articleId and filter settings
   useEffect(() => {
-    
     let filtered = articleDiscussions;
     
     // Filter by articleId if provided
@@ -589,7 +584,6 @@ export default function DiscussionsPage() {
 
   // Filter and sort comments based on filter settings
   useEffect(() => {
-    
     let filtered = comments;
     
     // Filter by search term if provided
@@ -775,7 +769,6 @@ export default function DiscussionsPage() {
   };
 
   const fetchArticleDiscussions = async () => {
-    
     try {
       setLoading(true);
       const token = await getToken();
@@ -787,10 +780,9 @@ export default function DiscussionsPage() {
       
       const res = await fetch(`/api/discussions/user?t=${Date.now()}`, {
         headers,
-      });
-      
-      
-      if (res.ok) {
+        });
+        
+        if (res.ok) {
         const response = await res.json();
         const data = response.discussions || response || [];
         
@@ -805,7 +797,6 @@ export default function DiscussionsPage() {
           commentCount: discussion.comment_count || discussion.commentCount,
           topComment: discussion.top_comment || discussion.topComment
         }));
-        
         
         // Fetch vote counts for top comments
         const discussionsWithVotes = await Promise.all(
@@ -837,7 +828,6 @@ export default function DiscussionsPage() {
           })
         );
         
-        
         // DIRECT SERVER DATA - NO LOCAL STATE
         setArticleDiscussions(discussionsWithVotes);
       } else {
@@ -849,9 +839,9 @@ export default function DiscussionsPage() {
       console.error('=== FETCH ARTICLE DISCUSSIONS EXCEPTION ===');
       console.error('Failed to fetch article discussions:', err);
       console.error('Error stack:', err.stack);
-    } finally {
-      setLoading(false);
-    }
+      } finally {
+        setLoading(false);
+      }
   };
 
   const handleDeleteDiscussion = (discussionId: string) => {
@@ -867,7 +857,6 @@ export default function DiscussionsPage() {
   const confirmDeleteDiscussion = async () => {
     if (!confirmationModal.id) return;
     
-    
     setIsDeleting(true);
     try {
       const token = await getToken();
@@ -881,24 +870,22 @@ export default function DiscussionsPage() {
         body: JSON.stringify({
           discussionId: confirmationModal.id
         }),
-      });
-      
-      
-      if (!res.ok) {
+        });
+        
+        if (!res.ok) {
         const errorData = await res.json();
         console.error('DELETE error response:', errorData);
         throw new Error(errorData.error || 'Failed to leave discussion');
       }
       
-      const responseData = await res.json();
-      
-      
-      // Refresh from server to get updated list
-      setTimeout(() => {
-        fetchArticleDiscussions();
-      }, 500);
-      
-      toast.success('Left discussion successfully');
+        const responseData = await res.json();
+        
+        // Refresh from server to get updated list
+        setTimeout(() => {
+          fetchArticleDiscussions();
+        }, 500);
+        
+        toast.success('Left discussion successfully');
     } catch (err: any) {
       console.error('=== LEAVE DISCUSSION ERROR ===');
       console.error('Error leaving discussion:', err);
@@ -1686,8 +1673,7 @@ export default function DiscussionsPage() {
                       )}
                     </div>
                   </div>
-                  
-                  <p className="text-sm text-gray-500 mb-2">
+                    <p className="text-sm text-gray-500 mb-2">
                       {formatTimeAgo(discussion.createdAt ? new Date(discussion.createdAt) : new Date())} • {discussion.commentCount} comments
                     </p>
                     {discussion.type === 'user' ? (
@@ -1761,9 +1747,9 @@ export default function DiscussionsPage() {
         
         <ConfirmationModal
           isOpen={confirmationModal.isOpen}
-          onClose={() => {
-            setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
-          }}
+            onClose={() => {
+              setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
+            }}
           onConfirm={() => {
             if (confirmationModal.type === 'discussion') {
               confirmDeleteDiscussion();
@@ -1806,8 +1792,6 @@ export default function DiscussionsPage() {
           <div className="mb-2">
             <h1 className="text-3xl font-bold">Discussions</h1>
           </div>
-        </div>
-        
         {loading && (postId || articleId) && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="animate-pulse">
@@ -1821,7 +1805,6 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
-        
         {error && (postId || articleId) && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
             <div className="flex items-center">
@@ -1830,7 +1813,6 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
-        
         {post && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="space-y-4">
@@ -1850,7 +1832,6 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
-        
         {article && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="space-y-4">
@@ -1884,7 +1865,6 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
-        
         {articleId && !article && !loading && error && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="space-y-4">
@@ -1972,18 +1952,6 @@ export default function DiscussionsPage() {
                   {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
                 {(() => {
-                  // Debug delete button logic for main comments
-                    commentId: comment.id,
-                    commentUserId: comment.userId,
-                    currentUserId: user?.id,
-                    isSignedIn,
-                    commentAuthor: comment.author,
-                    userUsername: user?.username,
-                    userFirstName: user?.firstName,
-                    userEmail: user?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
-                    canDelete: isSignedIn && comment.userId === user?.id
-                  });
-                  
                   // Check if user can delete this comment
                   let canDelete = false;
                   
@@ -2175,9 +2143,9 @@ export default function DiscussionsPage() {
       
       <ConfirmationModal
         isOpen={confirmationModal.isOpen}
-        onClose={() => {
-          setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
-        }}
+          onClose={() => {
+            setConfirmationModal({ isOpen: false, type: null, id: null, title: '', message: '' });
+          }}
         onConfirm={() => {
           if (confirmationModal.type === 'discussion') {
             confirmDeleteDiscussion();
@@ -2401,7 +2369,6 @@ function UserDiscussionsTab({
       // Get username from Clerk user object
       const username = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Anonymous';
       
-
       const response = await fetch('/api/discussions/user-questions-simple', {
         method: 'POST',
         headers: {
@@ -2919,10 +2886,9 @@ function UserQuestionCard({
         <div className="flex items-center gap-2">
           {/* Report button - visible to all signed-in users */}
           {userIsSignedIn && (
-            <button
-              onClick={() => {
-                
-                // Redirect to report page with query parameters
+              <button
+                onClick={() => {
+                  // Redirect to report page with query parameters
                 const params = new URLSearchParams({
                   questionId: question.id,
                   username: question.author,
@@ -2957,14 +2923,6 @@ function UserQuestionCard({
                 question.author && name && question.author.toLowerCase() === name.toLowerCase()
               )
             );
-            
-              isSignedIn,
-              questionUserId: question.user_id,
-              currentUserId: user?.id,
-              questionAuthor: question.author,
-              possibleAuthorNames,
-              canDelete
-            });
             
             return canDelete;
           })() && (
@@ -3021,7 +2979,6 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
   }, [initialUpvotes, initialDownvotes]);
 
   const handleVoteClick = async (value: 1 | -1) => {
-    
     if (!isSignedIn) {
       setShowSignInPrompt(true);
       return;
@@ -3034,7 +2991,6 @@ function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVot
       setDownvotes(result.downvotes);
       
       onVoteUpdate(result);
-    } else {
     }
     
     setFlash(value === 1 ? 'up' : 'down');
