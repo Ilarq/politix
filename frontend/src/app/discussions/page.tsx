@@ -1805,6 +1805,8 @@ export default function DiscussionsPage() {
           <div className="mb-2">
             <h1 className="text-3xl font-bold">Discussions</h1>
           </div>
+        </div>
+        
         {loading && (postId || articleId) && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="animate-pulse">
