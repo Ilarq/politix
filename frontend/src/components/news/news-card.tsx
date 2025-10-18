@@ -126,7 +126,6 @@ function NewsReplyComponent({
   user: any;
   getPreference: (key: string, defaultValue?: string) => string;
   handleDeleteComment: (id: string) => void;
-  handleReportComment: (commentId: string, username: string, content: string) => void;
 }) {
   return (
     <div className="p-3 border-l-2 border-gray-300">
@@ -170,7 +169,17 @@ function NewsReplyComponent({
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => handleReportComment(reply.id, safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'), safeRender(reply.content))}
+            onClick={() => {
+              // Redirect to report page with query parameters
+              const params = new URLSearchParams({
+                questionId: reply.id,
+                username: safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'),
+                content: safeRender(reply.content),
+                type: 'reply'
+              });
+              
+              window.location.href = `/report?${params.toString()}`;
+            }}
             className="p-1 hover:bg-red-50 rounded transition-colors group"
             aria-label="Report reply"
           >
@@ -248,7 +257,6 @@ function NewsReplyComponent({
               user={user}
               getPreference={getPreference}
               handleDeleteComment={handleDeleteComment}
-              handleReportComment={handleReportComment}
             />
           ))}
         </div>
@@ -312,15 +320,6 @@ export function NewsCard({
   const [replyingTo, setReplyingTo] = useState<string | null>(null)
   const [replyContent, setReplyContent] = useState('')
   const [isSubmittingReply, setIsSubmittingReply] = useState(false)
-  const [showReportModal, setShowReportModal] = useState(false)
-  const [reportData, setReportData] = useState<{
-    commentId?: string;
-    username?: string;
-    content?: string;
-    type?: 'comment' | 'vote' | 'interact';
-  } | null>(null)
-  const [reportForm, setReportForm] = useState<{ email: string; message: string }>({ email: '', message: '' })
-  const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [newComment, setNewComment] = useState('')
   const { isSignedIn, getToken } = useAuthSafe()
   const { user } = useUserSafe()
@@ -753,45 +752,6 @@ export function NewsCard({
     });
   };
 
-  const handleReportComment = (commentId: string, username: string, content: string) => {
-    setReportData({ commentId, username, content, type: 'comment' });
-    setShowReportModal(true);
-  };
-
-  const handleSubmitReport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reportData || !reportForm.email || !reportForm.message) return;
-
-    setIsSubmittingReport(true);
-    try {
-      // Create form data for Formspree
-      const formData = new FormData();
-      formData.append('email', reportForm.email);
-      
-      const reportMessage = `Report for comment by ${reportData.username}:\n\nComment ID: ${reportData.commentId}\nComment Content: "${reportData.content}"\n\nReport Message: ${reportForm.message}`;
-      
-      formData.append('message', reportMessage);
-
-      const response = await fetch('https://formspree.io/f/xrbypzqd', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (response.ok) {
-        toast.success('Report submitted successfully');
-        setShowReportModal(false);
-        setReportData(null);
-        setReportForm({ email: '', message: '' });
-      } else {
-        toast.error('Failed to submit report');
-      }
-    } catch (error) {
-      console.error('Error submitting report:', error);
-      toast.error('Failed to submit report');
-    } finally {
-      setIsSubmittingReport(false);
-    }
-  };
 
   const confirmDeleteComment = async () => {
     if (!confirmationModal.commentId) return;
@@ -1064,7 +1024,17 @@ export function NewsCard({
                                 </div>
                                 <div className="flex items-center gap-2">
                                   <button
-                                    onClick={() => handleReportComment(comment.id, cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous', comment.content)}
+                                    onClick={() => {
+                                      // Redirect to report page with query parameters
+                                      const params = new URLSearchParams({
+                                        questionId: comment.id,
+                                        username: cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous',
+                                        content: comment.content,
+                                        type: 'comment'
+                                      });
+                                      
+                                      window.location.href = `/report?${params.toString()}`;
+                                    }}
                                     className="p-1 hover:bg-red-50 rounded transition-colors group"
                                     aria-label="Report comment"
                                   >
@@ -1101,7 +1071,6 @@ export function NewsCard({
                                       user={user}
                                       getPreference={getPreference}
                                       handleDeleteComment={handleDeleteComment}
-                                      handleReportComment={handleReportComment}
                                     />
                                   ))}
                                 </div>
@@ -1207,76 +1176,6 @@ export function NewsCard({
         loading={isDeleting}
       />
 
-      {/* Report Modal */}
-      {showReportModal && reportData && (
-            <div className="fixed bg-black bg-opacity-50 flex items-center justify-center z-50" style={{ top: -50, left: -10, right: -10, bottom: -10, width: 'calc(100vw + 20px)', height: 'calc(100vh + 60px)' }}>
-          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-            <h3 className="text-lg font-semibold mb-4">Report Comment</h3>
-            <p className="text-sm text-gray-600 mb-4">
-              Reporting comment by <strong>{reportData.username}</strong>
-            </p>
-            <p className="text-xs text-gray-500 mb-4 p-2 bg-gray-50 rounded">
-              "{reportData.content}"
-            </p>
-            <form onSubmit={handleSubmitReport} className="space-y-4">
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-                  Your Email
-                </label>
-                <input
-                  type="email"
-                  id="email"
-                  required
-                  value={reportForm.email}
-                  onChange={(e) => setReportForm(prev => ({ ...prev, email: e.target.value }))}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="your@email.com"
-                />
-              </div>
-              <div>
-                <label htmlFor="message" className="block text-sm font-medium text-gray-700 mb-1">
-                  Report Reason
-                </label>
-                <textarea
-                  id="message"
-                  required
-                  value={reportForm.message}
-                  onChange={(e) => setReportForm(prev => ({ ...prev, message: e.target.value }))}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSubmitReport(e);
-                    }
-                  }}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  rows={3}
-                  placeholder="Please explain why you're reporting this comment..."
-                />
-              </div>
-              <div className="flex gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowReportModal(false);
-                    setReportData(null);
-                    setReportForm({ email: '', message: '' });
-                  }}
-                  className="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingReport || !reportForm.email || !reportForm.message}
-                  className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:bg-gray-400 rounded-md transition-colors"
-                >
-                  {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </>
   )
 }
