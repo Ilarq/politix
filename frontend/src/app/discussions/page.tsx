@@ -2575,6 +2575,7 @@ function UserDiscussionsTab({
               onDeleteAnswer={onDeleteAnswer}
               getPreference={getPreference}
               onReportQuestion={onReportQuestion}
+              isSignedIn={isSignedIn}
             />
           ))
         ) : userQuestions.length > 0 ? (
@@ -2605,13 +2606,15 @@ function UserQuestionCard({
   onDeleteQuestion, 
   onDeleteAnswer,
   getPreference,
-  onReportQuestion
+  onReportQuestion,
+  isSignedIn
 }: { 
   question: any;
   onDeleteQuestion: (questionId: string) => void;
   onDeleteAnswer: (answerId: string) => void;
   getPreference: (key: string, defaultValue?: string) => string;
   onReportQuestion: (questionId: string, author: string, title: string, content: string) => void;
+  isSignedIn: boolean;
 }) {
   const [answers, setAnswers] = useState<any[]>([]);
   const [showAnswers, setShowAnswers] = useState(false);
@@ -2950,6 +2953,7 @@ function UserQuestionCard({
             <button
               onClick={() => {
                 console.log('Report button clicked:', { questionId: question.id, author: question.author, title: question.title, content: question.content });
+                console.log('isSignedIn:', isSignedIn);
                 onReportQuestion(question.id, question.author, question.title, question.content);
               }}
               className="p-1 hover:bg-gray-100 rounded transition-colors group"
