@@ -321,10 +321,7 @@ export default function DiscussionsPage() {
   
   // Debug Clerk authentication
   useEffect(() => {
-      isSignedIn,
-      user: user ? { id: user.id, username: user.username, emailAddresses: user.emailAddresses } : null,
-      timestamp: new Date().toISOString()
-    });
+    // Debug authentication state
   }, [isSignedIn, user]);
   
   // Add a loading state to wait for Clerk to finish loading
