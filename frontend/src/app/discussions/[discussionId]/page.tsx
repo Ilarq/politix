@@ -204,10 +204,10 @@ export default function UserDiscussionPage() {
         userId = user.id;
       } else if (typeof window !== 'undefined') {
         // For anonymous users, generate a consistent ID
-        let anonymousId = getPreference('anonymousId', '');
+        let anonymousId = localStorage.getItem('anonymousId') || '';
         if (!anonymousId) {
           anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          setPreference('anonymousId', anonymousId);
+          localStorage.setItem('anonymousId', anonymousId);
         }
         userId = anonymousId;
       }
@@ -353,7 +353,7 @@ export default function UserDiscussionPage() {
                   if (isSignedIn && user?.id) {
                     currentUserId = user.id;
                   } else if (typeof window !== 'undefined') {
-                    currentUserId = getPreference('anonymousId', '');
+                    currentUserId = localStorage.getItem('anonymousId') || '';
                   }
                   
                   // Show delete button if user IDs match
@@ -599,7 +599,7 @@ export default function UserDiscussionPage() {
                           if (isSignedIn && user?.id) {
                             currentUserId = user.id;
                           } else if (typeof window !== 'undefined') {
-                            currentUserId = getPreference('anonymousId', '');
+                            currentUserId = localStorage.getItem('anonymousId') || '';
                           }
                           
                           // Show delete button if user IDs match
