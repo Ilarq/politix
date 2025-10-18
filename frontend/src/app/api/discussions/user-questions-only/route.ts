@@ -157,6 +157,14 @@ export async function DELETE(request: NextRequest) {
                          clerkUser.firstName || 
                          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0];
         
+          username: clerkUser.username,
+          firstName: clerkUser.firstName,
+          email: clerkUser.emailAddresses?.[0]?.emailAddress,
+          derivedAuthorName: authorName,
+          allEmails: clerkUser.emailAddresses?.map(e => e.emailAddress),
+          fullUserObject: JSON.stringify(clerkUser, null, 2)
+        });
+        
         // Check multiple possible author name matches
         const possibleAuthorNames = [
           clerkUser.username,
@@ -168,6 +176,16 @@ export async function DELETE(request: NextRequest) {
         canDelete = possibleAuthorNames.some(name => 
           question.author && name && question.author.toLowerCase() === name.toLowerCase()
         );
+        
+          questionAuthor: question.author, 
+          possibleAuthorNames,
+          match: canDelete,
+          detailedComparison: possibleAuthorNames.map(name => ({
+            name,
+            questionAuthor: question.author,
+            match: question.author && name && question.author.toLowerCase() === name.toLowerCase()
+          }))
+        });
       } catch (clerkError) {
         // If we can't get Clerk user info, we can't verify ownership
         canDelete = false;
@@ -190,6 +208,12 @@ export async function DELETE(request: NextRequest) {
         canDelete = possibleAuthorNames.some(name => 
           question.author && name && question.author.toLowerCase() === name.toLowerCase()
         );
+        
+          questionAuthor: question.author, 
+          possibleAuthorNames,
+          questionUserId: question.user_id,
+          match: canDelete 
+        });
       } catch (clerkError) {
       }
     }
@@ -215,6 +239,11 @@ export async function DELETE(request: NextRequest) {
         canDelete = allPossibleNames.some(name => 
           question.author && name && question.author.toLowerCase() === name.toLowerCase()
         );
+        
+          questionAuthor: question.author,
+          allPossibleNames,
+          match: canDelete
+        });
       } catch (clerkError) {
       }
     }
