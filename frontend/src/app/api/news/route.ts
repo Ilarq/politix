@@ -23,12 +23,6 @@ export async function GET(request: Request) {
   try {
     const gnewsApiKey = process.env.GNEWS_API_KEY;
     
-      hasKey: !!gnewsApiKey,
-      keyLength: gnewsApiKey?.length || 0,
-      keyPrefix: gnewsApiKey?.substring(0, 8) || 'none',
-      environment: process.env.NODE_ENV
-    });
-    
     if (!gnewsApiKey) {
       console.error('GNews API key not configured');
       return NextResponse.json({ 

@@ -147,10 +147,6 @@ export async function DELETE(request: NextRequest) {
     if (userId) {
       // Check if user_id matches (for new posts with Clerk IDs)
       canDelete = question.user_id === userId;
-        questionUserId: question.user_id, 
-        currentUserId: userId, 
-        match: canDelete 
-      });
     }
     
     if (!canDelete && userId) {

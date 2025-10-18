@@ -210,12 +210,7 @@ export async function GET(request: Request) {
     
     // Log details about the articles for debugging
     processedArticles.forEach((article, index) => {
-        id: article.id,
-        title: article.title,
-        upvotes: article.upvotes,
-        downvotes: article.downvotes,
-        source: article.source?.name
-      });
+      // Process each article
     });
 
     // Cache the processed Top 3 articles
