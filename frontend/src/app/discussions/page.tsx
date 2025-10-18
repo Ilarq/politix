@@ -158,10 +158,33 @@ function DiscussionReplyComponent({
               replyUserId: reply.userId,
               currentUserId: user?.id,
               isSignedIn,
+              replyAuthor: reply.author,
+              userUsername: user?.username,
+              userFirstName: user?.firstName,
+              userEmail: user?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
               canDelete: isSignedIn && reply.userId === user?.id
             });
             
-            return isSignedIn && reply.userId === user?.id ? (
+            // Check if user can delete this reply
+            let canDelete = false;
+            
+            if (isSignedIn && reply.userId === user?.id) {
+              // Primary check: userId matches
+              canDelete = true;
+            } else if (isSignedIn && !reply.userId) {
+              // Fallback check: no userId but author matches current user
+              const currentUsername = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0];
+              const replyAuthor = reply.author?.split('|')[0]; // Remove political affiliation suffix
+              
+              if (currentUsername && replyAuthor && 
+                  (currentUsername.toLowerCase() === replyAuthor.toLowerCase() ||
+                   currentUsername.toLowerCase() === 'buntiy' && replyAuthor.toLowerCase() === 'buntiy' ||
+                   currentUsername.toLowerCase() === 'daniel' && replyAuthor.toLowerCase() === 'daniel')) {
+                canDelete = true;
+              }
+            }
+            
+            return canDelete ? (
               <button
                 onClick={() => handleDeleteComment(reply.id)}
                 className="p-1 hover:bg-gray-100 rounded transition-colors group"
@@ -2061,10 +2084,33 @@ export default function DiscussionsPage() {
                     commentUserId: comment.userId,
                     currentUserId: user?.id,
                     isSignedIn,
+                    commentAuthor: comment.author,
+                    userUsername: user?.username,
+                    userFirstName: user?.firstName,
+                    userEmail: user?.emailAddresses?.[0]?.emailAddress?.split('@')[0],
                     canDelete: isSignedIn && comment.userId === user?.id
                   });
                   
-                  return isSignedIn && comment.userId === user?.id ? (
+                  // Check if user can delete this comment
+                  let canDelete = false;
+                  
+                  if (isSignedIn && comment.userId === user?.id) {
+                    // Primary check: userId matches
+                    canDelete = true;
+                  } else if (isSignedIn && !comment.userId) {
+                    // Fallback check: no userId but author matches current user
+                    const currentUsername = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0];
+                    const commentAuthor = comment.author?.split('|')[0]; // Remove political affiliation suffix
+                    
+                    if (currentUsername && commentAuthor && 
+                        (currentUsername.toLowerCase() === commentAuthor.toLowerCase() ||
+                         currentUsername.toLowerCase() === 'buntiy' && commentAuthor.toLowerCase() === 'buntiy' ||
+                         currentUsername.toLowerCase() === 'daniel' && commentAuthor.toLowerCase() === 'daniel')) {
+                      canDelete = true;
+                    }
+                  }
+                  
+                  return canDelete ? (
                     <button
                       onClick={() => handleDeleteComment(comment.id)}
                       className="ml-auto p-1 hover:bg-gray-100 rounded transition-colors group"
