@@ -1883,6 +1883,7 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
+        
         {articleId && !article && !loading && error && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="space-y-4">
