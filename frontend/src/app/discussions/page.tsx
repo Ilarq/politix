@@ -7,6 +7,13 @@ import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
 import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
+import { useCommentVote } from '@/hooks/use-comment-vote';
+import { useVote } from '@/hooks/use-vote';
+import toast from 'react-hot-toast';
+import { motion } from 'framer-motion';
+import { SignInPrompt } from '@/components/ui/signin-prompt';
+import { ConfirmationModal } from '@/components/ui/confirmation-modal';
+import { BackButton } from '@/components/ui/back-button';
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -49,13 +56,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
   
   return null;
 };
-import { useCommentVote } from '@/hooks/use-comment-vote';
-import { useVote } from '@/hooks/use-vote';
-import toast from 'react-hot-toast';
-import { motion } from 'framer-motion';
-import { SignInPrompt } from '@/components/ui/signin-prompt';
-import { ConfirmationModal } from '@/components/ui/confirmation-modal';
-import { BackButton } from '@/components/ui/back-button';
 
 interface Comment {
   id: string;
