@@ -109,8 +109,7 @@ function NewsReplyComponent({
   isSignedIn,
   user,
   getPreference,
-  handleDeleteComment,
-  handleReportComment
+  handleDeleteComment
 }: {
   reply: any;
   replyingTo: string | null;
