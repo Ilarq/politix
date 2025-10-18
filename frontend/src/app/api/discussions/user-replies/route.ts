@@ -156,3 +156,67 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const replyId = searchParams.get('replyId');
+    const userId = searchParams.get('userId');
+
+    if (!replyId) {
+      return NextResponse.json({ error: 'Reply ID is required' }, { status: 400 });
+    }
+
+    if (!userId) {
+      return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+    }
+
+    // First, check if the reply exists and belongs to the user
+    const { data: reply, error: fetchError } = await supabase
+      .from('user_discussion_replies')
+      .select('*')
+      .eq('id', replyId)
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchError || !reply) {
+      return NextResponse.json({ error: 'Reply not found or not authorized' }, { status: 404 });
+    }
+
+    // Delete the reply (this will also cascade delete any nested replies due to the foreign key constraint)
+    const { error: deleteError } = await supabase
+      .from('user_discussion_replies')
+      .delete()
+      .eq('id', replyId);
+
+    if (deleteError) {
+      console.error('Error deleting reply:', deleteError);
+      return NextResponse.json({ error: 'Failed to delete reply' }, { status: 500 });
+    }
+
+    // Update the comment count in the parent discussion
+    const { data: discussion, error: fetchDiscussionError } = await supabase
+      .from('user_discussions')
+      .select('comment_count')
+      .eq('id', reply.discussion_id)
+      .single();
+
+    if (!fetchDiscussionError && discussion) {
+      const newCount = Math.max((discussion.comment_count || 0) - 1, 0);
+      const { error: updateError } = await supabase
+        .from('user_discussions')
+        .update({ comment_count: newCount })
+        .eq('id', reply.discussion_id);
+
+      if (updateError) {
+        console.error('Error updating comment count:', updateError);
+      }
+    }
+
+    return NextResponse.json({ success: true });
+
+  } catch (error) {
+    console.error('Error in user-replies DELETE:', error);
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  }
+}

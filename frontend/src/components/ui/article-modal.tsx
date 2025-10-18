@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { X, ExternalLink, MessageCircle, Clock, ThumbsUp, ThumbsDown } from 'lucide-react';
+import { X, ExternalLink, MessageCircle, Clock, ThumbsUp, ThumbsDown, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -81,6 +81,7 @@ interface Comment {
   content: string;
   createdAt: string;
   author?: string;
+  userId?: string;
   user?: {
     username: string;
     politicalAffiliation?: string;
@@ -111,7 +112,8 @@ function ReplyComponent({
   commentVote, 
   commentVoting,
   user,
-  getPreference
+  getPreference,
+  handleDeleteReply
 }: {
   reply: Comment;
   replyingTo: string | null;
@@ -125,6 +127,7 @@ function ReplyComponent({
   commentVoting: boolean;
   user: any;
   getPreference: (key: string, defaultValue?: string) => string;
+  handleDeleteReply: (replyId: string) => void;
 }) {
   return (
     <div className="p-2 bg-muted/50 rounded">
@@ -163,6 +166,18 @@ function ReplyComponent({
           >
             <ThumbsDown className="w-3 h-3" />
           </Button>
+          {/* Delete button - only show for the author */}
+          {user && reply.userId === user.id && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => handleDeleteReply(reply.id)}
+              className="p-1 hover:bg-red-50 hover:text-red-600"
+              title="Delete reply"
+            >
+              <Trash2 className="w-3 h-3" />
+            </Button>
+          )}
         </div>
       </div>
       <p className="text-sm text-foreground">{reply.content}</p>
@@ -233,6 +248,7 @@ function ReplyComponent({
               commentVoting={commentVoting}
               user={user}
               getPreference={getPreference}
+              handleDeleteReply={handleDeleteReply}
             />
           ))}
         </div>
@@ -457,6 +473,37 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       setError('Failed to post reply');
     } finally {
       setIsSubmittingReply(false);
+    }
+  };
+
+  const handleDeleteReply = async (replyId: string) => {
+    if (!isSignedIn) {
+      toast.error('Please sign in to delete replies');
+      return;
+    }
+
+    if (!confirm('Are you sure you want to delete this reply?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/comments/${replyId}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        toast.success('Reply deleted successfully');
+        fetchComments(); // Refresh comments
+      } else {
+        const errorData = await response.json();
+        toast.error(errorData.error || 'Failed to delete reply');
+      }
+    } catch (err) {
+      console.error('Error deleting reply:', err);
+      toast.error('Failed to delete reply');
     }
   };
 
@@ -706,6 +753,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                                 commentVoting={commentVoting}
                                 user={user}
                                 getPreference={getPreference}
+                                handleDeleteReply={handleDeleteReply}
                               />
                             ))}
                           </div>

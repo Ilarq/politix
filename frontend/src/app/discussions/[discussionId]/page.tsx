@@ -261,6 +261,37 @@ export default function UserDiscussionPage() {
     setReplyTextboxes(prev => ({ ...prev, [commentId]: '' }));
   };
 
+  const handleDeleteReply = async (replyId: string) => {
+    if (!isSignedIn) {
+      setError('Please sign in to delete replies');
+      return;
+    }
+
+    if (!confirm('Are you sure you want to delete this reply?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/discussions/user-replies?replyId=${replyId}&userId=${user?.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        // Reload replies to show the updated list
+        loadReplies();
+      } else {
+        const errorData = await response.json();
+        setError(errorData.error || 'Failed to delete reply');
+      }
+    } catch (err) {
+      console.error('Error deleting reply:', err);
+      setError('Failed to delete reply');
+    }
+  };
+
   // Recursive function to render nested replies
   const renderNestedReplies = (replies: any[], parentComment: any, depth: number = 1) => {
     if (!replies || replies.length === 0) return null;
@@ -298,6 +329,16 @@ export default function UserDiscussionPage() {
                   >
                     <Reply className="w-3 h-3 mr-1" />
                     Reply
+                  </button>
+                )}
+                {/* Delete button - only show for the author */}
+                {isSignedIn && nestedReply.userId === user?.id && (
+                  <button
+                    onClick={() => handleDeleteReply(nestedReply.id)}
+                    className="p-1 hover:bg-red-50 rounded transition-colors group"
+                    aria-label="Delete reply"
+                  >
+                    <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
                   </button>
                 )}
                 {isSignedIn && (
@@ -521,6 +562,16 @@ export default function UserDiscussionPage() {
                           >
                             <Reply className="w-3 h-3 mr-1" />
                             Reply
+                          </button>
+                        )}
+                        {/* Delete button - only show for the author */}
+                        {isSignedIn && comment.userId === user?.id && (
+                          <button
+                            onClick={() => handleDeleteReply(comment.id)}
+                            className="p-1 hover:bg-red-50 rounded transition-colors group"
+                            aria-label="Delete comment"
+                          >
+                            <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
                           </button>
                         )}
                         {isSignedIn && (
