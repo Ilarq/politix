@@ -168,16 +168,6 @@ export async function DELETE(request: NextRequest) {
         canDelete = possibleAuthorNames.some(name => 
           question.author && name && question.author.toLowerCase() === name.toLowerCase()
         );
-        
-          questionAuthor: question.author, 
-          possibleAuthorNames,
-          match: canDelete,
-          detailedComparison: possibleAuthorNames.map(name => ({
-            name,
-            questionAuthor: question.author,
-            match: question.author && name && question.author.toLowerCase() === name.toLowerCase()
-          }))
-        });
       } catch (clerkError) {
         // If we can't get Clerk user info, we can't verify ownership
         canDelete = false;
