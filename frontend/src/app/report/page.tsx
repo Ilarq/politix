@@ -28,6 +28,7 @@ export default function ReportPage() {
   });
   
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   useEffect(() => {
     // Get report data from URL parameters
@@ -83,6 +84,9 @@ export default function ReportPage() {
       // Formspree will handle the submission and redirect
       toast.success('Report submitted successfully!');
       
+      // Show redirecting state
+      setIsRedirecting(true);
+      
       // Redirect back to discussions page after a short delay
       setTimeout(() => {
         router.push('/discussions');
@@ -112,6 +116,24 @@ export default function ReportPage() {
           >
             Go Back to Discussions
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Show redirecting state
+  if (isRedirecting) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">Report Submitted Successfully!</h1>
+          <p className="text-gray-600 mb-4">Redirecting you back to discussions...</p>
+          <div className="flex items-center justify-center space-x-2 text-sm text-gray-500">
+            <div className="animate-pulse">•</div>
+            <div className="animate-pulse" style={{ animationDelay: '0.2s' }}>•</div>
+            <div className="animate-pulse" style={{ animationDelay: '0.4s' }}>•</div>
+          </div>
         </div>
       </div>
     );
@@ -197,9 +219,16 @@ export default function ReportPage() {
             <button
               type="submit"
               disabled={isSubmittingReport || !reportForm.email || !reportForm.message}
-              className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:bg-gray-400 rounded-md transition-colors"
+              className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:bg-gray-400 rounded-md transition-colors flex items-center justify-center"
             >
-              {isSubmittingReport ? 'Submitting Report...' : 'Submit Report'}
+              {isSubmittingReport ? (
+                <>
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                  Submitting Report...
+                </>
+              ) : (
+                'Submit Report'
+              )}
             </button>
           </div>
         </form>
