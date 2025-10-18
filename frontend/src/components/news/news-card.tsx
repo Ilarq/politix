@@ -67,10 +67,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
                            currentUser.firstName ||
                            (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
     
-      commentAuthor: comment.author,
-      currentUsername: currentUsername
-    });
-    
     // Check if the author matches (either exact match or starts with currentUsername|)
     if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
       const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');

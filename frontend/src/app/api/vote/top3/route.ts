@@ -207,12 +207,6 @@ export async function GET(request: Request) {
       .sort((a: any, b: any) => b.upvotes - a.upvotes)
       .slice(0, 3); // Get top 3 articles
 
-    
-    // Log details about the articles for debugging
-    processedArticles.forEach((article, index) => {
-      // Process each article
-    });
-
     // Cache the processed Top 3 articles
     const cacheId = crypto.createHash('md5').update('top3-cache').digest('hex');
     const cacheData = {
