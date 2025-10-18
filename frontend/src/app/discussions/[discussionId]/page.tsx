@@ -198,6 +198,20 @@ export default function UserDiscussionPage() {
 
     setIsSubmittingReply(true);
     try {
+      // Generate a consistent user ID
+      let userId = null;
+      if (isSignedIn && user?.id) {
+        userId = user.id;
+      } else if (typeof window !== 'undefined') {
+        // For anonymous users, generate a consistent ID
+        let anonymousId = getPreference('anonymousId', '');
+        if (!anonymousId) {
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          setPreference('anonymousId', anonymousId);
+        }
+        userId = anonymousId;
+      }
+
       const response = await fetch('/api/discussions/user-replies', {
         method: 'POST',
         headers: {
@@ -208,7 +222,8 @@ export default function UserDiscussionPage() {
           discussionId: discussionId,
           parentReplyId: parentReplyId || replyingTo,
           username: user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Anonymous',
-          politicalAffiliation: getPreference('politicalAffiliation', 'Not Affiliated')
+          politicalAffiliation: getPreference('politicalAffiliation', 'Not Affiliated'),
+          userId: userId
         }),
       });
 
@@ -332,15 +347,28 @@ export default function UserDiscussionPage() {
                   </button>
                 )}
                 {/* Delete button - only show for the author */}
-                {isSignedIn && nestedReply.userId === user?.id && (
-                  <button
-                    onClick={() => handleDeleteReply(nestedReply.id)}
-                    className="p-1 hover:bg-red-50 rounded transition-colors group"
-                    aria-label="Delete reply"
-                  >
-                    <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                  </button>
-                )}
+                {(() => {
+                  // Get current user ID for comparison
+                  let currentUserId = null;
+                  if (isSignedIn && user?.id) {
+                    currentUserId = user.id;
+                  } else if (typeof window !== 'undefined') {
+                    currentUserId = getPreference('anonymousId', '');
+                  }
+                  
+                  // Show delete button if user IDs match
+                  const canDelete = currentUserId && nestedReply.userId === currentUserId;
+                  
+                  return canDelete ? (
+                    <button
+                      onClick={() => handleDeleteReply(nestedReply.id)}
+                      className="p-1 hover:bg-red-50 rounded transition-colors group"
+                      aria-label="Delete reply"
+                    >
+                      <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                    </button>
+                  ) : null;
+                })()}
                 {isSignedIn && (
                   <button
                     onClick={() => {
@@ -565,15 +593,28 @@ export default function UserDiscussionPage() {
                           </button>
                         )}
                         {/* Delete button - only show for the author */}
-                        {isSignedIn && comment.userId === user?.id && (
-                          <button
-                            onClick={() => handleDeleteReply(comment.id)}
-                            className="p-1 hover:bg-red-50 rounded transition-colors group"
-                            aria-label="Delete comment"
-                          >
-                            <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                          </button>
-                        )}
+                        {(() => {
+                          // Get current user ID for comparison
+                          let currentUserId = null;
+                          if (isSignedIn && user?.id) {
+                            currentUserId = user.id;
+                          } else if (typeof window !== 'undefined') {
+                            currentUserId = getPreference('anonymousId', '');
+                          }
+                          
+                          // Show delete button if user IDs match
+                          const canDelete = currentUserId && comment.userId === currentUserId;
+                          
+                          return canDelete ? (
+                            <button
+                              onClick={() => handleDeleteReply(comment.id)}
+                              className="p-1 hover:bg-red-50 rounded transition-colors group"
+                              aria-label="Delete comment"
+                            >
+                              <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                            </button>
+                          ) : null;
+                        })()}
                         {isSignedIn && (
                           <button
                             onClick={() => {

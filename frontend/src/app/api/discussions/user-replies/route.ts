@@ -12,20 +12,20 @@ export async function POST(request: NextRequest) {
     console.log('=== SIMPLE USER REPLIES API ===');
     
     const body = await request.json();
-    const { content, discussionId, parentReplyId, politicalAffiliation, username } = body;
+    const { content, discussionId, parentReplyId, politicalAffiliation, username, userId } = body;
 
-    console.log('Request body:', { content, discussionId, parentReplyId, politicalAffiliation, username });
+    console.log('Request body:', { content, discussionId, parentReplyId, politicalAffiliation, username, userId });
 
     if (!content || !discussionId) {
       return NextResponse.json({ error: 'Content and discussion ID are required' }, { status: 400 });
     }
 
-    // Simple approach: Use the username provided by the frontend
+    // Use the userId provided by the frontend, or generate one if not provided
     const authorName = username || 'Anonymous';
-    const userId = username ? `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}` : `temp-user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    const finalUserId = userId || `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
     console.log('Using author name:', authorName);
-    console.log('Using user ID:', userId);
+    console.log('Using user ID:', finalUserId);
 
     // Use the fetched author name or fallback to Anonymous
     const userPoliticalAffiliation = politicalAffiliation || 'Not Affiliated';
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
       .from('user_discussion_replies')
       .insert({
         discussion_id: discussionId,
-        user_id: userId,
+        user_id: finalUserId,
         content: content,
         author: authorName,
         political_affiliation: userPoliticalAffiliation,
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
       id: reply.id,
       content: reply.content,
       author: reply.author,
-      userId: reply.user_id,
+      userId: finalUserId, // Use the finalUserId for consistency
       discussion_id: reply.discussion_id,
       parent_reply_id: reply.parent_reply_id,
       created_at: reply.created_at,

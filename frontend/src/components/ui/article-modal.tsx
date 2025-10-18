@@ -167,17 +167,36 @@ function ReplyComponent({
             <ThumbsDown className="w-3 h-3" />
           </Button>
           {/* Delete button - only show for the author */}
-          {user && reply.userId === user.id && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => handleDeleteReply(reply.id)}
-              className="p-1 hover:bg-red-50 hover:text-red-600"
-              title="Delete reply"
-            >
-              <Trash2 className="w-3 h-3" />
-            </Button>
-          )}
+          {(() => {
+            // Get current user ID for comparison
+            let currentUserId = null;
+            if (user?.id) {
+              currentUserId = user.id;
+            } else if (typeof window !== 'undefined') {
+              // For anonymous users, try to get from localStorage or generate one
+              let anonymousId = localStorage.getItem('anonymousId') || '';
+              if (!anonymousId) {
+                anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+                localStorage.setItem('anonymousId', anonymousId);
+              }
+              currentUserId = anonymousId;
+            }
+            
+            // Show delete button if user IDs match
+            const canDelete = currentUserId && reply.userId === currentUserId;
+            
+            return canDelete ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => handleDeleteReply(reply.id)}
+                className="p-1 hover:bg-red-50 hover:text-red-600"
+                title="Delete reply"
+              >
+                <Trash2 className="w-3 h-3" />
+              </Button>
+            ) : null;
+          })()}
         </div>
       </div>
       <p className="text-sm text-foreground">{reply.content}</p>
@@ -451,6 +470,20 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
       
     // Get user's political affiliation from Supabase preferences
     const politicalAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
+    
+    // Generate a consistent user ID
+    let userId = null;
+    if (user?.id) {
+      userId = user.id;
+    } else if (typeof window !== 'undefined') {
+      // For anonymous users, try to get from localStorage or generate one
+      let anonymousId = localStorage.getItem('anonymousId') || '';
+      if (!anonymousId) {
+        anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+        localStorage.setItem('anonymousId', anonymousId);
+      }
+      userId = anonymousId;
+    }
       
       const response = await fetch(`/api/comments/reply/${replyingTo}`, {
         method: 'POST',
@@ -460,7 +493,8 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         body: JSON.stringify({
           content: replyContent,
           author: username,
-          politicalAffiliation: politicalAffiliation
+          politicalAffiliation: politicalAffiliation,
+          userId: userId
         }),
       });
 

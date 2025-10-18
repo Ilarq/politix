@@ -12,6 +12,7 @@ export async function POST(
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
     const politicalAffiliation = body.politicalAffiliation || null;
+    const userId = body.userId || `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
     if (!content) {
       return NextResponse.json({ 
@@ -53,7 +54,8 @@ export async function POST(
         content: content,
         author: `${author}|${politicalAffiliation || 'none'}`, // Store political affiliation with author
         upvotes: 0,
-        downvotes: 0
+        downvotes: 0,
+        user_id: userId // Add user_id for delete functionality
       })
       .select()
       .single();
@@ -72,6 +74,7 @@ export async function POST(
         content: newReply.content,
         replyingTo: replyingTo,
         author: newReply.author,
+        userId: userId, // Include userId in response
         upvotes: newReply.upvotes,
         downvotes: newReply.downvotes,
         created_at: newReply.created_at,
