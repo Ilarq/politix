@@ -91,6 +91,17 @@ export default function UserDiscussionPage() {
   const [replyTextboxes, setReplyTextboxes] = useState<{ [commentId: string]: string }>({});
   const [replyVotes, setReplyVotes] = useState<{ [replyId: string]: { upvotes: number; downvotes: number } }>({});
   const [discussionVotes, setDiscussionVotes] = useState<{ upvotes: number; downvotes: number }>({ upvotes: 0, downvotes: 0 });
+  
+  // Report functionality
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportData, setReportData] = useState<{
+    commentId?: string;
+    username?: string;
+    content?: string;
+    type?: 'comment' | 'reply';
+  } | null>(null);
+  const [reportForm, setReportForm] = useState<{ email: string; message: string }>({ email: '', message: '' });
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
 
   // Load discussion details and replies
   useEffect(() => {
@@ -261,6 +272,63 @@ export default function UserDiscussionPage() {
     setReplyTextboxes(prev => ({ ...prev, [commentId]: '' }));
   };
 
+  // Report functionality handlers
+  const handleReportComment = (commentId: string, username: string, content: string) => {
+    setReportData({
+      commentId,
+      username,
+      content,
+      type: 'comment'
+    });
+    setShowReportModal(true);
+  };
+
+  const handleReportReply = (replyId: string, username: string, content: string) => {
+    setReportData({
+      commentId: replyId,
+      username,
+      content,
+      type: 'reply'
+    });
+    setShowReportModal(true);
+  };
+
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportData || !reportForm.email || !reportForm.message) return;
+
+    setIsSubmittingReport(true);
+    try {
+      const response = await fetch('/api/report/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          commentId: reportData.commentId,
+          username: reportData.username,
+          content: reportData.content,
+          email: reportForm.email,
+          message: reportForm.message,
+          type: reportData.type
+        }),
+      });
+
+      if (response.ok) {
+        setShowReportModal(false);
+        setReportData(null);
+        setReportForm({ email: '', message: '' });
+        // You could add a success message here
+      } else {
+        console.error('Failed to submit report');
+      }
+    } catch (error) {
+      console.error('Error submitting report:', error);
+    } finally {
+      setIsSubmittingReport(false);
+    }
+  };
+
   // Recursive function to render nested replies
   const renderNestedReplies = (replies: any[], parentComment: any, depth: number = 1) => {
     if (!replies || replies.length === 0) return null;
@@ -290,15 +358,26 @@ export default function UserDiscussionPage() {
                   {formatTimeAgo(new Date(nestedReply.createdAt))}
                 </span>
               </div>
-              {isSignedIn && (
-                <button
-                  onClick={() => handleReplyClick(nestedReply.id)}
-                  className="text-blue-600 hover:text-blue-800 text-sm flex items-center"
-                >
-                  <Reply className="w-3 h-3 mr-1" />
-                  Reply
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {isSignedIn && (
+                  <button
+                    onClick={() => handleReplyClick(nestedReply.id)}
+                    className="text-blue-600 hover:text-blue-800 text-sm flex items-center"
+                  >
+                    <Reply className="w-3 h-3 mr-1" />
+                    Reply
+                  </button>
+                )}
+                {isSignedIn && (
+                  <button
+                    onClick={() => handleReportReply(nestedReply.id, nestedReply.user?.username || nestedReply.author || 'Anonymous', nestedReply.content)}
+                    className="p-1 hover:bg-red-50 rounded transition-colors group"
+                    aria-label="Report reply"
+                  >
+                    <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                  </button>
+                )}
+              </div>
             </div>
             <p className="text-gray-700 mb-3">{nestedReply.content}</p>
             
@@ -492,15 +571,26 @@ export default function UserDiscussionPage() {
                           {formatTimeAgo(new Date(comment.createdAt))}
                         </span>
                       </div>
-                      {isSignedIn && (
-                        <button
-                          onClick={() => handleReplyClick(comment.id)}
-                          className="text-blue-600 hover:text-blue-800 text-sm flex items-center"
-                        >
-                          <Reply className="w-3 h-3 mr-1" />
-                          Reply
-                        </button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {isSignedIn && (
+                          <button
+                            onClick={() => handleReplyClick(comment.id)}
+                            className="text-blue-600 hover:text-blue-800 text-sm flex items-center"
+                          >
+                            <Reply className="w-3 h-3 mr-1" />
+                            Reply
+                          </button>
+                        )}
+                        {isSignedIn && (
+                          <button
+                            onClick={() => handleReportComment(comment.id, comment.user?.username || comment.author || 'Anonymous', comment.content)}
+                            className="p-1 hover:bg-red-50 rounded transition-colors group"
+                            aria-label="Report comment"
+                          >
+                            <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <p className="text-gray-700 mb-3">{comment.content}</p>
                     
@@ -567,6 +657,77 @@ export default function UserDiscussionPage() {
           )}
         </div>
       </div>
+
+      {/* Report Modal */}
+      {showReportModal && reportData && (
+        <div className="fixed bg-black bg-opacity-50 flex items-center justify-center z-50" style={{ top: -50, left: -10, right: -10, bottom: -10, width: 'calc(100vw + 20px)', height: 'calc(100vh + 60px)' }}>
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <h3 className="text-lg font-semibold mb-4">Report {reportData.type === 'comment' ? 'Comment' : 'Reply'}</h3>
+            <p className="text-sm text-gray-600 mb-4">
+              Reporting {reportData.type === 'comment' ? 'comment' : 'reply'} by <strong>{reportData.username}</strong>
+            </p>
+            <p className="text-xs text-gray-500 mb-4 p-2 bg-gray-50 rounded">
+              "{reportData.content}"
+            </p>
+            <form onSubmit={handleSubmitReport} className="space-y-4">
+              <div>
+                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
+                  Your Email
+                </label>
+                <input
+                  type="email"
+                  id="email"
+                  required
+                  value={reportForm.email}
+                  onChange={(e) => setReportForm(prev => ({ ...prev, email: e.target.value }))}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="your@email.com"
+                />
+              </div>
+              <div>
+                <label htmlFor="message" className="block text-sm font-medium text-gray-700 mb-1">
+                  Report Reason
+                </label>
+                <textarea
+                  id="message"
+                  required
+                  value={reportForm.message}
+                  onChange={(e) => setReportForm(prev => ({ ...prev, message: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSubmitReport(e);
+                    }
+                  }}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  rows={3}
+                  placeholder="Please explain why you're reporting this content..."
+                />
+              </div>
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowReportModal(false);
+                    setReportData(null);
+                    setReportForm({ email: '', message: '' });
+                  }}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-md transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReport || !reportForm.email || !reportForm.message}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:bg-gray-400 rounded-md transition-colors"
+                >
+                  {isSubmittingReport ? 'Submitting...' : 'Submit Report'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
