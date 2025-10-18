@@ -2575,7 +2575,7 @@ function UserDiscussionsTab({
               onDeleteAnswer={onDeleteAnswer}
               getPreference={getPreference}
               onReportQuestion={onReportQuestion}
-              isSignedIn={isSignedIn}
+              isSignedIn={isSignedIn || false}
             />
           ))
         ) : userQuestions.length > 0 ? (
