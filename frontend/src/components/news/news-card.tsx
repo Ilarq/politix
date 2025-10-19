@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useVote } from '@/hooks/use-vote'
 import { useAuthSafe, useClerkSafe, useUserSafe } from '@/hooks/use-auth-safe'
 import { useUserPreferences } from '@/hooks/use-user-preferences'
+import { generateApiUserId } from '@/lib/user-id-manager'
 import toast from 'react-hot-toast'
 import { useState, useEffect } from 'react'
 import { Send, Pencil, Trash2, X, Check, Flag, Reply } from 'lucide-react'
@@ -530,15 +531,28 @@ export function NewsCard({
 
   const handleJoinDiscussion = async () => {
     try {
+      console.log('=== JOIN DISCUSSION DEBUG ===');
+      console.log('isSignedIn:', isSignedIn);
+      console.log('user:', user);
+      
       const token = await getToken()
+      console.log('Token obtained:', !!token);
+      
       if (!token) {
+        console.log('No token available, showing sign-in prompt');
         setSignInAction('interact')
         setShowSignInPrompt(true)
         return
       }
 
+      console.log('Creating discussion for article:', title, 'with ID:', id);
+      
+      // Use centralized user ID manager for consistent user identification
+      const persistentUserId = generateApiUserId(user?.id, isSignedIn);
+      console.log('Using consistent user ID:', persistentUserId);
+      
       // First, try to create a discussion for this article
-      const discussionResponse = await fetch(`/api/discussions/`, {
+      const discussionResponse = await fetch(`/api/discussions/user`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -546,22 +560,29 @@ export function NewsCard({
         },
         body: JSON.stringify({
           title: title,
-          description: `Discussion about: ${title}`,
-          type: 'user',  // Use 'user' type for article discussions
-          articleId: id
+          content: `Discussion about: ${title}`,
+          type: 'ARTICLE',  // Use 'user' type for article discussions
+          articleId: id,
+          persistentUserId: persistentUserId  // Send the consistent user ID
         }),
       })
+
+      console.log('Discussion response status:', discussionResponse.status);
+      console.log('Discussion response ok:', discussionResponse.ok);
 
       let discussionId = null;
 
       if (discussionResponse.ok) {
         const discussionData = await discussionResponse.json();
         discussionId = discussionData.discussion?.id || discussionData.id;
+        console.log('Discussion created successfully:', discussionId);
       } else {
-        console.error('Failed to create discussion:', discussionResponse.status, await discussionResponse.text());
+        const errorText = await discussionResponse.text();
+        console.error('Failed to create discussion:', discussionResponse.status, errorText);
       }
 
       // Navigate to discussions page
+      console.log('Navigating to discussions page');
       window.location.href = `/discussions?id=${id}&article=${encodeURIComponent(title)}`
     } catch (error) {
       console.error('Error handling discussion:', error)

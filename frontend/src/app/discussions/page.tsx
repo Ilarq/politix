@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams, usePathname } from 'next/navigation';
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
+import { generateApiUserId } from '@/lib/user-id-manager';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
 
@@ -558,21 +559,15 @@ export default function DiscussionsPage() {
   useEffect(() => {
     let filtered = articleDiscussions;
     
-    // Filter by articleId if provided
-    if (articleId) {
-      console.log('=== FILTERING DISCUSSIONS ===');
-      console.log('articleId from URL:', articleId);
-      console.log('Total discussions:', articleDiscussions.length);
-      console.log('All discussions:', articleDiscussions.map(d => ({ id: d.id, articleId: d.articleId, article_id: d.article_id, title: d.title })));
-      
-      filtered = articleDiscussions.filter(discussion => {
-        const matches = discussion.articleId === articleId || discussion.article_id === articleId;
-        console.log(`Discussion ${discussion.id}: articleId=${discussion.articleId}, article_id=${discussion.article_id}, matches=${matches}`);
-        return matches;
-      });
-      
-      console.log('Filtered discussions:', filtered.length);
+    // Only filter by articleId if we're in the articles tab AND articleId is provided
+    // This allows users to see all their joined discussions when no specific article is selected
+    if (articleId && activeTab === 'articles') {
+      filtered = articleDiscussions.filter(discussion => 
+        discussion.articleId === articleId || discussion.article_id === articleId
+      );
     }
+    // If no articleId, show all discussions in the articles tab
+    
     
     // Sort based on filter setting
     const sorted = [...filtered].sort((a, b) => {
@@ -589,7 +584,7 @@ export default function DiscussionsPage() {
     });
     
     setSortedArticles(sorted);
-  }, [articleDiscussions, articleId, articleFilter]);
+  }, [articleDiscussions, articleId, articleFilter, activeTab]);
 
   // Filter and sort comments based on filter settings
   useEffect(() => {
@@ -870,6 +865,13 @@ export default function DiscussionsPage() {
     try {
       const token = await getToken();
       
+      // Use centralized user ID manager for consistent user identification
+      const persistentUserId = generateApiUserId(user?.id, isSignedIn);
+      
+      console.log('=== LEAVE DISCUSSION DEBUG ===');
+      console.log('Discussion ID:', confirmationModal.id);
+      console.log('Consistent User ID:', persistentUserId);
+      
       const res = await fetch(`/api/discussions/user`, {
         method: 'DELETE',
         headers: {
@@ -877,7 +879,8 @@ export default function DiscussionsPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          discussionId: confirmationModal.id
+          discussionId: confirmationModal.id,
+          persistentUserId: persistentUserId
         }),
         });
         
