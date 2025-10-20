@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion'
 import { formatTimeAgo, safeRender } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { useVote } from '@/hooks/use-vote'
+import { useGlobalVote } from '@/hooks/use-global-vote'
 import { useAuthSafe, useClerkSafe, useUserSafe } from '@/hooks/use-auth-safe'
 import { useUserPreferences } from '@/hooks/use-user-preferences'
 import { generateApiUserId } from '@/lib/user-id-manager'
@@ -310,10 +310,11 @@ export function NewsCard({
   const { user } = useUserSafe()
   const { session } = useClerkSafe()
   const { preferences, setPreference, getPreference } = useUserPreferences()
-  const { upvotes, downvotes, handleVote, loading } = useVote({
+  const { upvotes, downvotes, isUpvoted, isDownvoted, handleVote, loading } = useGlobalVote({
+    entityId: id || '',
+    entityType: 'article',
     initialUpvotes,
     initialDownvotes,
-    postId: id || '',
   })
 
   // NO LOCAL STATE - Server-side only
@@ -545,25 +546,26 @@ export function NewsCard({
         return
       }
 
-      console.log('Creating discussion for article:', title, 'with ID:', id);
+      console.log('Joining discussion for article:', title, 'with ID:', id);
       
       // Use centralized user ID manager for consistent user identification
       const persistentUserId = generateApiUserId(user?.id, isSignedIn);
       console.log('Using consistent user ID:', persistentUserId);
       
-      // First, try to create a discussion for this article
+      // First, try to create or get the global discussion for this article
       const discussionResponse = await fetch(`/api/discussions/user`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
+          'x-persistent-user-id': persistentUserId
         },
         body: JSON.stringify({
           title: title,
           content: `Discussion about: ${title}`,
-          type: 'ARTICLE',  // Use 'user' type for article discussions
+          type: 'ARTICLE',
           articleId: id,
-          persistentUserId: persistentUserId  // Send the consistent user ID
+          persistentUserId: persistentUserId
         }),
       })
 
@@ -575,15 +577,39 @@ export function NewsCard({
       if (discussionResponse.ok) {
         const discussionData = await discussionResponse.json();
         discussionId = discussionData.discussion?.id || discussionData.id;
-        console.log('Discussion created successfully:', discussionId);
+        console.log('Discussion ID:', discussionId);
+        
+        // Now join the discussion as a participant
+        const joinResponse = await fetch(`/api/discussions/participants`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+            'x-persistent-user-id': persistentUserId
+          },
+          body: JSON.stringify({
+            discussionId: discussionId
+          }),
+        });
+        
+        if (joinResponse.ok) {
+          console.log('Successfully joined discussion');
+        } else {
+          console.error('Failed to join discussion:', await joinResponse.text());
+        }
       } else {
         const errorText = await discussionResponse.text();
-        console.error('Failed to create discussion:', discussionResponse.status, errorText);
+        console.error('Failed to create/get discussion:', discussionResponse.status, errorText);
       }
 
-      // Navigate to discussions page
-      console.log('Navigating to discussions page');
-      window.location.href = `/discussions?id=${id}&article=${encodeURIComponent(title)}`
+      // Navigate to the specific discussion page
+      console.log('Navigating to discussion page');
+      if (discussionId) {
+        window.location.href = `/discussions/${discussionId}`
+      } else {
+        // Fallback: navigate to discussions page with article filter
+        window.location.href = `/discussions?id=${id}&article=${encodeURIComponent(title)}`
+      }
     } catch (error) {
       console.error('Error handling discussion:', error)
       // Fallback: just navigate
@@ -731,19 +757,19 @@ export function NewsCard({
       })[0]
     : null
 
-  const handleVoteClick = async (value: number) => {
+  const handleVoteClick = async (voteType: 'upvote' | 'downvote') => {
     if (!isSignedIn) {
       setSignInAction('vote')
       setShowSignInPrompt(true)
       return
     }
     
-    const response = await handleVote(value)
-    if (response) {
+    const success = await handleVote(voteType)
+    if (success) {
       // Extract only the vote counts for the parent component
-      const newCounts = { upvotes: response.upvotes, downvotes: response.downvotes }
+      const newCounts = { upvotes, downvotes }
       onVoteUpdate(id || '', newCounts)
-      setFlash(value === 1 ? 'up' : 'down')
+      setFlash(voteType === 'upvote' ? 'up' : 'down')
       setTimeout(() => setFlash(''), 350)
     }
   }
@@ -815,7 +841,7 @@ export function NewsCard({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => handleVoteClick(1)}
+            onClick={() => handleVoteClick('upvote')}
             disabled={loading}
             className="hover:bg-gray-100 dark:hover:bg-gray-150 transition-colors"
           >
@@ -844,7 +870,7 @@ export function NewsCard({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => handleVoteClick(-1)}
+            onClick={() => handleVoteClick('downvote')}
             disabled={loading}
             className="hover:bg-gray-100 dark:hover:bg-gray-150 transition-colors"
           >
