@@ -569,6 +569,52 @@ export default function Home() {
     return () => clearInterval(interval);
   }, []);
 
+  // Refresh vote counts when user returns to the page
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden && isSignedIn) {
+        // Page became visible, refresh vote data to get updated counts
+        fetchLivePollData();
+        getTop3Articles();
+        checkUserVote();
+        fetchApprovalRating();
+        fetchUserApprovalVote();
+      }
+    };
+
+    const handleFocus = () => {
+      if (isSignedIn) {
+        // Window gained focus, refresh vote data to get updated counts
+        fetchLivePollData();
+        getTop3Articles();
+        checkUserVote();
+        fetchApprovalRating();
+        fetchUserApprovalVote();
+      }
+    };
+
+    const handleVoteUpdate = () => {
+      // Custom event fired when votes are updated elsewhere
+      if (isSignedIn) {
+        fetchLivePollData();
+        getTop3Articles();
+        checkUserVote();
+        fetchApprovalRating();
+        fetchUserApprovalVote();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('voteUpdated', handleVoteUpdate);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('voteUpdated', handleVoteUpdate);
+    };
+  }, [isSignedIn]);
+
   // Refresh top 3 articles every 10 minutes
   useEffect(() => {
     // Initial fetch

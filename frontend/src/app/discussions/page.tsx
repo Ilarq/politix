@@ -6,7 +6,8 @@ import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { generateApiUserId } from '@/lib/user-id-manager';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
-import { Send, Trash2, X, Flag, Pin, Search } from 'lucide-react';
+import { Send, Trash2, X, Flag, Pin, Search, CheckCircle } from 'lucide-react';
+import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -187,8 +188,8 @@ function DiscussionReplyComponent({
       <div className="flex items-center gap-2">
         <div className="text-sm text-gray-700 flex-1">{reply.content}</div>
         <div className="flex items-center gap-2">
-          <CommentVoteButtons
-            commentId={reply.id}
+          <UserReplyVoteButtons
+            replyId={reply.id}
             initialUpvotes={commentVotes[reply.id]?.upvotes || 0}
             initialDownvotes={commentVotes[reply.id]?.downvotes || 0}
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
@@ -440,8 +441,7 @@ export default function DiscussionsPage() {
       fetchArticleDetails();
       fetchArticleComments();
     }
-    // Always fetch article discussions
-    fetchArticleDiscussions();
+    // Don't fetch discussions here to prevent race conditions
   }, [postId, articleId]);
 
   // Listen for report question events from UserQuestionCard
@@ -535,12 +535,44 @@ export default function DiscussionsPage() {
 
   // NO MORE LOCAL DISCUSSION MANAGEMENT - Server-side only
 
-  // Always fetch discussions on page load
+  // Fetch discussions on page load and when authentication state changes
   useEffect(() => {
-    if (isSignedIn) {
-      fetchArticleDiscussions();
-    }
-  }, [isSignedIn]); // Only depend on isSignedIn to prevent multiple calls
+    fetchArticleDiscussions();
+  }, [isSignedIn]); // Fetch when auth state changes, but also on initial mount
+
+  // Refresh vote counts when user returns to the page
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden && isSignedIn) {
+        // Page became visible, refresh discussions to get updated vote counts
+        fetchArticleDiscussions();
+      }
+    };
+
+    const handleFocus = () => {
+      if (isSignedIn) {
+        // Window gained focus, refresh discussions to get updated vote counts
+        fetchArticleDiscussions();
+      }
+    };
+
+    const handleVoteUpdate = () => {
+      // Custom event fired when votes are updated elsewhere
+      if (isSignedIn) {
+        fetchArticleDiscussions();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('voteUpdated', handleVoteUpdate);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('voteUpdated', handleVoteUpdate);
+    };
+  }, [isSignedIn]);
 
   // Retry adding discussions when Clerk finishes loading
   useEffect(() => {
@@ -550,10 +582,7 @@ export default function DiscussionsPage() {
     // }
   }, [clerkLoaded, isSignedIn, articleId, articleTitle]);
 
-  // Also fetch discussions when component mounts
-  useEffect(() => {
-    fetchArticleDiscussions();
-  }, []);
+  // Discussions are fetched when authentication state changes (line 540)
 
   // Filter and sort discussions based on articleId and filter settings
   useEffect(() => {
@@ -774,6 +803,7 @@ export default function DiscussionsPage() {
 
   const fetchArticleDiscussions = async () => {
     try {
+      console.log('=== FETCHING ARTICLE DISCUSSIONS ===');
       setLoading(true);
       const token = await getToken();
       
@@ -782,9 +812,16 @@ export default function DiscussionsPage() {
         headers.Authorization = `Bearer ${token}`;
       }
       
+      // Add persistent user ID to headers for anonymous users
+      const persistentUserId = generateApiUserId(user?.id, isSignedIn);
+      headers['x-persistent-user-id'] = persistentUserId;
+      
+      console.log('Fetching with persistent user ID:', persistentUserId);
+      
+      // Fetch all global discussions with cache-busting timestamp
       const res = await fetch(`/api/discussions/user?t=${Date.now()}`, {
         headers,
-        });
+      });
         
         if (res.ok) {
         const response = await res.json();
@@ -802,9 +839,33 @@ export default function DiscussionsPage() {
           topComment: discussion.top_comment || discussion.topComment
         }));
         
-        // Fetch vote counts for top comments
-        const discussionsWithVotes = await Promise.all(
+        // Fetch vote counts for top comments and check participation status
+        const discussionsWithVotesAndParticipation = await Promise.all(
           normalizedDiscussions.map(async (discussion: any) => {
+            let updatedDiscussion = { ...discussion };
+            
+            // Check participation status
+            if (persistentUserId) {
+              try {
+                const participationRes = await fetch(`/api/discussions/participants?discussionId=${discussion.id}`, {
+                  headers: {
+                    'x-persistent-user-id': persistentUserId
+                  }
+                });
+                if (participationRes.ok) {
+                  const participation = await participationRes.json();
+                  updatedDiscussion.hasJoined = participation.hasJoined;
+                  updatedDiscussion.joinedAt = participation.joinedAt;
+                }
+              } catch (error) {
+                console.error('Error checking participation:', error);
+                updatedDiscussion.hasJoined = false;
+              }
+            } else {
+              updatedDiscussion.hasJoined = false;
+            }
+            
+            // Fetch vote counts for top comments
             if (discussion.topComment && discussion.topComment.id) {
               try {
                 const voteRes = await fetch(`/api/comments/${discussion.topComment.id}/votes`);
@@ -815,25 +876,24 @@ export default function DiscussionsPage() {
                     ...prev,
                     [discussion.topComment.id]: votes
                   }));
-                  return {
-                    ...discussion,
-                    topComment: {
-                      ...discussion.topComment,
-                      upvotes: votes.upvotes,
-                      downvotes: votes.downvotes
-                    }
+                  updatedDiscussion.topComment = {
+                    ...discussion.topComment,
+                    upvotes: votes.upvotes,
+                    downvotes: votes.downvotes
                   };
                 }
               } catch (error) {
                 console.error('Error fetching votes for top comment:', error);
               }
             }
-            return discussion;
+            
+            return updatedDiscussion;
           })
         );
         
         // DIRECT SERVER DATA - NO LOCAL STATE
-        setArticleDiscussions(discussionsWithVotes);
+        console.log('Setting article discussions:', discussionsWithVotesAndParticipation.length, 'discussions');
+        setArticleDiscussions(discussionsWithVotesAndParticipation);
       } else {
         const errorText = await res.text();
         console.error('=== FETCH ARTICLE DISCUSSIONS ERROR ===');
@@ -970,17 +1030,24 @@ export default function DiscussionsPage() {
   };
 
   const loadUserDiscussionReplies = async (discussionId: string) => {
+    console.log('=== LOADING USER DISCUSSION REPLIES ===');
+    console.log('Discussion ID:', discussionId);
+    console.log('Current user:', user?.id);
+    console.log('Is signed in:', isSignedIn);
     setLoading(true);
     setError('');
     try {
-      const response = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}`);
+      const response = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}&t=${Date.now()}`);
       
       if (response.ok) {
         const data = await response.json();
+        console.log('Raw API response:', data);
+        console.log('Number of replies:', data.replies?.length || 0);
+        console.log('All replies:', data.replies);
         
         if (data.replies) {
           // Convert user discussion replies to the same format as comments
-          const formattedReplies = data.replies.map((reply: any) => ({
+          const allReplies = data.replies.map((reply: any) => ({
             id: reply.id,
             content: reply.content,
             author: reply.author,
@@ -990,15 +1057,58 @@ export default function DiscussionsPage() {
             timestamp: reply.created_at,
             upvotes: reply.upvotes,
             downvotes: reply.downvotes,
-            replies: reply.replies || [],
+            parent_reply_id: reply.parent_reply_id,
+            replies: [],
             user: reply.user || { 
               username: reply.author,
-              politicalAffiliation: 'Not Affiliated' 
+              politicalAffiliation: reply.political_affiliation || 'Not Affiliated' 
             }
           }));
+
+          // Build hierarchical structure (same as individual discussion page)
+          const buildReplyTree = (replies: any[]): any[] => {
+            const replyMap = new Map();
+            const rootReplies: any[] = [];
+
+            // First pass: create map of all replies
+            replies.forEach(reply => {
+              replyMap.set(reply.id, reply);
+            });
+
+            // Second pass: build the tree (handle multiple levels of nesting)
+            replies.forEach(reply => {
+              if (reply.parent_reply_id) {
+                // This is a nested reply - find its parent
+                const parent = replyMap.get(reply.parent_reply_id);
+                if (parent) {
+                  parent.replies.push(reply);
+                }
+              } else {
+                // This is a top-level reply
+                rootReplies.push(reply);
+              }
+            });
+
+            return rootReplies;
+          };
+
+          const hierarchicalReplies = buildReplyTree(allReplies);
           
-          setComments(formattedReplies);
+          // Update commentVotes state with vote counts from replies
+          const votesObj = allReplies.reduce((acc: Record<string, { upvotes: number; downvotes: number }>, reply: any) => {
+            acc[reply.id] = {
+              upvotes: reply.upvotes || 0,
+              downvotes: reply.downvotes || 0
+            };
+            return acc;
+          }, {} as Record<string, { upvotes: number; downvotes: number }>);
+          
+          console.log('Formatted replies:', hierarchicalReplies);
+          console.log('Setting vote counts:', votesObj);
+          setComments(hierarchicalReplies);
+          setCommentVotes(votesObj);
         } else {
+          console.log('No replies found');
           setComments([]);
         }
       } else {
@@ -1017,6 +1127,11 @@ export default function DiscussionsPage() {
   };
 
   const handleSelectDiscussion = (discussion: any) => {
+    console.log('=== SELECTING DISCUSSION ===');
+    console.log('Discussion object:', discussion);
+    console.log('Discussion type:', discussion.type);
+    console.log('Discussion ID:', discussion.id);
+    
     setSelectedDiscussion(discussion);
     
     // Clear any existing comments first
@@ -1025,8 +1140,10 @@ export default function DiscussionsPage() {
     
     // If it's a user discussion, load its replies
     if (discussion.type === 'user') {
+      console.log('Loading user discussion replies');
       loadUserDiscussionReplies(discussion.id);
     } else {
+      console.log('Loading regular discussion comments');
       // For regular discussions, load comments based on the discussion's article_id
       if (discussion.article_id) {
         // Generate UUID for the article_id (same as we do for articles)
@@ -1034,6 +1151,7 @@ export default function DiscussionsPage() {
         const hash = crypto.createHash('md5').update(discussion.article_id).digest('hex');
         const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
         
+        console.log('Generated UUID for article:', uuidArticleId);
         // Load comments for this article
         fetchCommentsForArticle(uuidArticleId);
       }
@@ -1299,6 +1417,8 @@ export default function DiscussionsPage() {
       
       let response;
       if (isUserDiscussion) {
+        // Get persistent user ID for consistent user identification
+        const persistentUserId = generateApiUserId(user?.id, isSignedIn);
         
         // Use the new user discussion reply API
         response = await fetch('/api/discussions/user-replies', {
@@ -1311,6 +1431,7 @@ export default function DiscussionsPage() {
             discussionId: selectedDiscussion.id,
             parentReplyId: replyingTo,
             username: username,
+            userId: persistentUserId,
             politicalAffiliation: politicalAffiliation
           }),
         });
@@ -1332,8 +1453,12 @@ export default function DiscussionsPage() {
       if (response.ok) {
         const newReply = await response.json();
         
-        // Add the new reply optimistically to the comments state
-        if (newReply.reply) {
+        // For user discussions, skip optimistic updates and always refresh from server
+        if (isUserDiscussion && selectedDiscussion) {
+          console.log('User discussion - refreshing from server');
+          await loadUserDiscussionReplies(selectedDiscussion.id);
+        } else if (newReply.reply) {
+          // Only use optimistic updates for non-user discussions
           setComments(prev => {
             // Helper function to recursively find and update the parent comment
             const updateCommentReplies = (comments: Comment[]): Comment[] => {
@@ -1363,17 +1488,6 @@ export default function DiscussionsPage() {
             
             return updateCommentReplies(prev);
           });
-        }
-        
-        // For user discussions, refresh the replies to ensure we have the latest data and count
-        if (isUserDiscussion && selectedDiscussion) {
-          await loadUserDiscussionReplies(selectedDiscussion.id);
-        } else if (selectedDiscussion && selectedDiscussion.article_id) {
-          // For article discussions, refresh the comments to show new replies
-          const crypto = require('crypto');
-          const hash = crypto.createHash('md5').update(selectedDiscussion.article_id).digest('hex');
-          const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
-          await fetchCommentsForArticle(uuidArticleId);
         }
         
         setReplyContent('');
@@ -1664,6 +1778,12 @@ export default function DiscussionsPage() {
                   <div className="flex justify-between items-start mb-2">
                     <h3 className="text-lg font-semibold text-gray-900">{discussion.title}</h3>
            <div className="flex items-center gap-2">
+             {discussion.hasJoined && (
+               <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full flex items-center gap-1">
+                 <CheckCircle size={12} />
+                 Joined
+               </span>
+             )}
              {discussion.pinned && (
                <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full flex items-center gap-1">
                  <Pin size={12} />
@@ -2348,6 +2468,13 @@ function UserDiscussionsTab({
       const response = await fetch(`/api/discussions/user-questions-simple?t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
+        console.log('=== FETCHED USER QUESTIONS DEBUG ===');
+        console.log('Raw API response:', data);
+        console.log('Questions array:', data.questions);
+        if (data.questions && data.questions.length > 0) {
+          console.log('First question author:', data.questions[0].author);
+          console.log('First question data:', data.questions[0]);
+        }
         setUserQuestions(data.questions || []);
       }
     } catch (error) {
@@ -2381,11 +2508,18 @@ function UserDiscussionsTab({
       // Get username from Clerk user object
       const username = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Anonymous';
       
+      const token = await getToken();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const response = await fetch('/api/discussions/user-questions-simple', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify({
           title: newQuestionTitle.trim(),
           content: newQuestion.trim(),
@@ -2713,26 +2847,8 @@ function UserQuestionCard({
 
   const handleVoteQuestion = async (questionId: string, value: number) => {
     try {
-      // Generate a consistent user ID
-      let userId = null;
-      if (isSignedIn) {
-        // For signed-in users, let the API route handle getting the Clerk userId
-        userId = 'signed-in-user'; // Placeholder - API will get real userId
-      } else {
-        // For anonymous users, generate a consistent ID
-        let anonymousId = '';
-        if (typeof window !== 'undefined') {
-          anonymousId = localStorage.getItem('anonymousId') || '';
-        }
-        if (!anonymousId) {
-          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          // Store in localStorage for persistence
-          if (typeof window !== 'undefined') {
-            localStorage.setItem('anonymousId', anonymousId);
-          }
-        }
-        userId = anonymousId;
-      }
+      // Use centralized user ID generation
+      const userId = generateApiUserId(user?.id, isSignedIn);
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -2883,6 +2999,14 @@ function UserQuestionCard({
   };
 
 
+
+  // Debug logging for question data
+  console.log('=== USER QUESTION CARD DEBUG ===');
+  console.log('Question data:', question);
+  console.log('Question author:', question.author);
+  console.log('Question user:', question.user);
+  console.log('Clean author name:', cleanAuthorName(question.author));
+  console.log('Final display name:', safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous'));
 
   return (
     <div className="bg-white rounded-lg p-6 border border-gray-200">
