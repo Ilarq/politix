@@ -764,10 +764,10 @@ export function NewsCard({
       return
     }
     
-    const success = await handleVote(voteType)
-    if (success) {
-      // Extract only the vote counts for the parent component
-      const newCounts = { upvotes, downvotes }
+    const result = await handleVote(voteType === 'upvote' ? 1 : -1)
+    if (result) {
+      // Use the server response data for accurate counts
+      const newCounts = { upvotes: result.upvotes, downvotes: result.downvotes }
       onVoteUpdate(id || '', newCounts)
       setFlash(voteType === 'upvote' ? 'up' : 'down')
       setTimeout(() => setFlash(''), 350)
