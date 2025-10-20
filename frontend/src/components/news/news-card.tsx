@@ -764,15 +764,18 @@ export function NewsCard({
       return
     }
     
-    const result = await handleVote(voteType === 'upvote' ? 1 : -1)
-    if (result) {
-      // Use the server response data for accurate counts
-      const newCounts = { upvotes: result.upvotes, downvotes: result.downvotes }
-      onVoteUpdate(id || '', newCounts)
-      setFlash(voteType === 'upvote' ? 'up' : 'down')
-      setTimeout(() => setFlash(''), 350)
-    }
+    setFlash(voteType === 'upvote' ? 'up' : 'down')
+    setTimeout(() => setFlash(''), 350)
+    
+    await handleVote(voteType)
   }
+
+  // Update parent component when vote counts change
+  useEffect(() => {
+    if (id) {
+      onVoteUpdate(id, { upvotes, downvotes })
+    }
+  }, [upvotes, downvotes, id, onVoteUpdate])
 
   const handleDeleteComment = (commentId: string) => {
     setConfirmationModal({
