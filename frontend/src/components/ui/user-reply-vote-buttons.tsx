@@ -57,7 +57,7 @@ export function UserReplyVoteButtons({
             scale: flash === 'up' ? 1.1 : 1
           }}
           transition={{ color: { duration: 0.2 }, scale: { duration: 0.15 } }}
-          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${loading || isProcessing ? 'opacity-50 cursor-not-allowed' : ''} ${userVote === 'upvote' ? 'font-bold' : ''}`}
+          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${loading || isProcessing ? 'opacity-50 cursor-not-allowed' : ''}`}
           style={{ background: 'none' }}
         >
           ↑ {upvotes}
@@ -71,7 +71,7 @@ export function UserReplyVoteButtons({
             scale: flash === 'down' ? 1.1 : 1
           }}
           transition={{ color: { duration: 0.2 }, scale: { duration: 0.15 } }}
-          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${loading || isProcessing ? 'opacity-50 cursor-not-allowed' : ''} ${userVote === 'downvote' ? 'font-bold' : ''}`}
+          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${loading || isProcessing ? 'opacity-50 cursor-not-allowed' : ''}`}
           style={{ background: 'none' }}
         >
           ↓ {downvotes}
