@@ -43,6 +43,13 @@ export default authMiddleware({
     '/api/discussions(.*)',
     '/offline-test(.*)'
   ],
+  ignoredRoutes: [
+    '/stocks(.*)',
+    '/discussions(.*)',
+    '/presidents(.*)',
+    '/settings(.*)',
+    '/debate(.*)'
+  ],
   afterAuth(auth, req) {
     // Special case: redirect root path to welcome if not authenticated
     if (!auth.userId && req.nextUrl.pathname === '/') {
