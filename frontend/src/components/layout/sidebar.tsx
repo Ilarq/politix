@@ -279,7 +279,7 @@ export function Sidebar() {
           <CustomProfileDropdown collapsed={collapsed} />
         ) : (
           <Link
-            href="/"
+            href="/sign-up"
             className={cn(
               "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
               collapsed && 'justify-center px-2 text-base'

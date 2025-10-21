@@ -56,6 +56,7 @@ export default authMiddleware({
         !req.nextUrl.pathname.startsWith('/presidents') &&
         !req.nextUrl.pathname.startsWith('/debate') &&
         !req.nextUrl.pathname.startsWith('/offline-test') &&
+        req.nextUrl.pathname !== '/settings' &&
         req.nextUrl.pathname !== '/') {
       return Response.redirect(new URL('/welcome', req.url));
     }
