@@ -221,20 +221,17 @@ export function Sidebar() {
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
-              <Link
+              <button
                 key={link.href}
-                href={link.href}
-                onClick={(e) => {
+                onClick={() => {
                   console.log('Sidebar link clicked:', link.href);
-                  
                   // Close mobile sidebar when link is clicked
                   setOpen(false);
-                  
-                  // Let the Link component handle navigation naturally
-                  // Don't prevent default - let Next.js Link work as intended
+                  // Use window.location for direct navigation
+                  window.location.href = link.href;
                 }}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer",
+                  "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer w-full text-left",
                   collapsed && 'justify-center px-2 text-base',
                   isActive && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
                 )}
@@ -254,22 +251,24 @@ export function Sidebar() {
                 {isActive && !collapsed && (
                   <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full shadow-sm" />
                 )}
-              </Link>
+              </button>
             );
           })}
           {/* Settings link above Profile */}
-          <Link
-            href="/settings"
-            onClick={(e) => {
+          <button
+            onClick={() => {
               console.log('Settings link clicked');
               // Close mobile sidebar when link is clicked
               setOpen(false);
+              // Use window.location for direct navigation
+              window.location.href = '/settings';
             }}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative cursor-pointer",
+              "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative cursor-pointer w-full text-left",
               collapsed && 'justify-center px-2 text-base',
               pathname === '/settings' && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
             )}
+            style={{ pointerEvents: 'auto', zIndex: 9999 }}
           >
             <span className={cn(
               "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
@@ -287,7 +286,7 @@ export function Sidebar() {
             {pathname === '/settings' && !collapsed && (
               <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full shadow-sm" />
             )}
-          </Link>
+          </button>
         </nav>
         {/* Custom Profile Dropdown or Sign Up/In */}
         {isSignedIn ? (
