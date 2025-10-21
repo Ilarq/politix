@@ -697,11 +697,8 @@ export default function Home() {
     );
   }
 
-  // Show sign-up redirect for unauthenticated users only on the home page
-  // This will be handled client-side to prevent hydration mismatch
-  if (isLoaded && !isSignedIn) {
-    return <SignupRedirect />;
-  }
+  // Allow unauthenticated users to see the home page with sidebar navigation
+  // They can explore the platform before signing up
 
   // Find the article with the most votes (new hot topic logic)
   const findHotTopic = async () => {
