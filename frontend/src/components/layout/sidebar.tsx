@@ -227,12 +227,8 @@ export function Sidebar() {
                   console.log('Sidebar link clicked:', link.href);
                   // Close mobile sidebar when link is clicked
                   setOpen(false);
-                  // Use Next.js router for fast client-side navigation
-                  router.push(link.href);
-                }}
-                onMouseEnter={() => {
-                  // Prefetch the route on hover for faster navigation
-                  router.prefetch(link.href);
+                  // Use window.location for direct navigation
+                  window.location.href = link.href;
                 }}
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer w-full text-left",
@@ -262,14 +258,16 @@ export function Sidebar() {
           <button
             onClick={() => {
               console.log('Settings link clicked');
+              console.log('Attempting to navigate to /settings');
               // Close mobile sidebar when link is clicked
               setOpen(false);
-              // Use Next.js router for fast client-side navigation
-              router.push('/settings');
-            }}
-            onMouseEnter={() => {
-              // Prefetch the route on hover for faster navigation
-              router.prefetch('/settings');
+              // Use window.location for direct navigation
+              try {
+                window.location.href = '/settings';
+                console.log('Navigation command executed');
+              } catch (error) {
+                console.error('Navigation error:', error);
+              }
             }}
             className={cn(
               "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative cursor-pointer w-full text-left",

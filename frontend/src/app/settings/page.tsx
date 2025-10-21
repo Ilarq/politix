@@ -69,10 +69,8 @@ export default function SettingsPage() {
   const [statsLoading, setStatsLoading] = useState(true);
 
   useEffect(() => {
-    if (!isSignedIn) {
-      router.push('/welcome');
-      return;
-    }
+    // Allow unauthenticated users to access settings page
+    // They can still view basic settings and be prompted to sign in for advanced features
 
     // Fetch platform stats with timeout and error handling
     const fetchStats = async () => {
@@ -125,7 +123,7 @@ export default function SettingsPage() {
       setSuccess(null);
       setShowAllSavedMessage(false);
     };
-  }, [isSignedIn, router]);
+  }, [router]);
 
   // Load preferences when they're available
   useEffect(() => {
