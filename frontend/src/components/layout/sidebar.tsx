@@ -218,17 +218,6 @@ export function Sidebar() {
           </button>
         </div>
         <nav className="flex flex-col gap-2 flex-1">
-          {/* Test button to check if click events work at all */}
-          <button
-            onClick={() => {
-              console.log('Test button clicked!');
-              alert('Test button works!');
-            }}
-            className="mb-4 p-2 bg-red-500 text-white rounded"
-          >
-            Test Click
-          </button>
-          
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
@@ -237,24 +226,12 @@ export function Sidebar() {
                 href={link.href}
                 onClick={(e) => {
                   console.log('Sidebar link clicked:', link.href);
-                  console.log('Event details:', e);
-                  console.log('Event target:', e.target);
-                  console.log('Event currentTarget:', e.currentTarget);
-                  
-                  // Test if the click is actually being registered
-                  e.preventDefault();
-                  
-                  // Try programmatic navigation
-                  router.push(link.href);
                   
                   // Close mobile sidebar when link is clicked
                   setOpen(false);
-                }}
-                onMouseDown={(e) => {
-                  console.log('Mouse down on link:', link.href);
-                }}
-                onMouseUp={(e) => {
-                  console.log('Mouse up on link:', link.href);
+                  
+                  // Let the Link component handle navigation naturally
+                  // Don't prevent default - let Next.js Link work as intended
                 }}
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer",
