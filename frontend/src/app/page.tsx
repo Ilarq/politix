@@ -701,10 +701,11 @@ export default function Home() {
 
   // Redirect unauthenticated users to welcome page
   if (!isSignedIn) {
-    // Use window.location for immediate redirect to avoid React rendering issues
-    if (typeof window !== 'undefined') {
-      window.location.href = '/welcome';
-    }
+    // Use router.push for client-side redirect to avoid page freezing
+    useEffect(() => {
+      router.push('/welcome');
+    }, [router]);
+    
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
