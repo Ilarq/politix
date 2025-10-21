@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, MessageSquare, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -13,9 +13,16 @@ interface DiscussionPromptProps {
 }
 
 export function DiscussionPrompt({ isOpen, onClose, onJoinDiscussion, onDontShowAgain, articleTitle }: DiscussionPromptProps) {
-  if (!isOpen) return null;
+  const [mounted, setMounted] = useState(false);
 
-  return (
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!isOpen || !mounted) return null;
+
+  // Create portal to render at document body level
+  const modalContent = (
     <div
       style={{
         position: 'fixed',
@@ -95,4 +102,12 @@ export function DiscussionPrompt({ isOpen, onClose, onJoinDiscussion, onDontShow
       </div>
     </div>
   );
+
+  // Use createPortal to render at document body level
+  if (typeof window !== 'undefined') {
+    const { createPortal } = require('react-dom');
+    return createPortal(modalContent, document.body);
+  }
+
+  return null;
 }
