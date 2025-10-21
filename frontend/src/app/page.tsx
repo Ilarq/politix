@@ -699,14 +699,7 @@ export default function Home() {
     );
   }
 
-  // Redirect unauthenticated users to welcome page
-  useEffect(() => {
-    if (isLoaded && !isSignedIn) {
-      router.push('/welcome');
-    }
-  }, [isLoaded, isSignedIn, router]);
-
-  // If not signed in, don't render anything (will redirect)
+  // If not signed in, show loading (middleware will handle redirect)
   if (!isSignedIn) {
     return (
       <div className="min-h-screen flex items-center justify-center">
