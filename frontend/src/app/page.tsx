@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { NewsUpdateTimer } from '@/components/news/news-update-timer';
 import { safeRender } from '@/lib/utils';
 import { AnimatedSection } from '@/components/ui/animated-section';
+import { useRouter } from 'next/navigation';
 
 interface DebateMessage {
   id: string;
@@ -92,6 +93,7 @@ export default function Home() {
   const { isSignedIn, isLoaded, getToken, userId: clerkUserId } = useAuthSafe();
   const { session } = useClerkSafe();
   const { preferences, setPreference, getPreference } = useUserPreferences();
+  const router = useRouter();
 
   // Ref to track the timer interval
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -697,8 +699,17 @@ export default function Home() {
     );
   }
 
-  // Allow unauthenticated users to see the home page with sidebar navigation
-  // They can explore the platform before signing up
+  // Redirect unauthenticated users to welcome page
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) {
+      router.push('/welcome');
+    }
+  }, [isLoaded, isSignedIn, router]);
+
+  // If not signed in, don't render anything (will redirect)
+  if (!isSignedIn) {
+    return null;
+  }
 
   // Find the article with the most votes (new hot topic logic)
   const findHotTopic = async () => {

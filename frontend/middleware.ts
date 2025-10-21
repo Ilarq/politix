@@ -55,7 +55,13 @@ export default authMiddleware({
         !req.nextUrl.pathname.startsWith('/discussions') &&
         !req.nextUrl.pathname.startsWith('/presidents') &&
         !req.nextUrl.pathname.startsWith('/debate') &&
-        !req.nextUrl.pathname.startsWith('/offline-test')) {
+        !req.nextUrl.pathname.startsWith('/offline-test') &&
+        req.nextUrl.pathname !== '/') {
+      return Response.redirect(new URL('/welcome', req.url));
+    }
+    
+    // Special case: redirect root path to welcome if not authenticated
+    if (!auth.userId && req.nextUrl.pathname === '/') {
       return Response.redirect(new URL('/welcome', req.url));
     }
   }
