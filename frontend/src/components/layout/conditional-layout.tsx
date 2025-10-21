@@ -12,6 +12,7 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
   
   // Pages that should not show the sidebar
   const hideSidebarPages = [
+    '/welcome',
     '/sign-up',
     '/sign-in',
     '/sso-callback',

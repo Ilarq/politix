@@ -57,12 +57,12 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
     try {
       setIsOpen(false);
       await signOut();
-      // Redirect to sign-up page after sign out
-      router.push('/sign-up');
+      // Redirect to welcome page after sign out
+      router.push('/welcome');
     } catch (error) {
       console.error('Error signing out:', error);
-      // Fallback: redirect to sign-up page
-      router.push('/sign-up');
+      // Fallback: redirect to welcome page
+      router.push('/welcome');
     }
   };
 

@@ -70,7 +70,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!isSignedIn) {
-      router.push('/sign-in');
+      router.push('/welcome');
       return;
     }
 

@@ -2,7 +2,7 @@ import { authMiddleware } from '@clerk/nextjs';
 
 export default authMiddleware({
   publicRoutes: [
-    '/',
+    '/welcome',
     '/sign-in(.*)',
     '/sign-up(.*)',
     '/sso-callback(.*)',
@@ -41,7 +41,24 @@ export default authMiddleware({
     '/api/debug-discussion-votes-table(.*)',
     '/api/discussions(.*)',
     '/offline-test(.*)'
-  ]
+  ],
+  afterAuth(auth, req) {
+    // If user is not signed in and trying to access protected routes, redirect to welcome
+    if (!auth.userId && !req.nextUrl.pathname.startsWith('/welcome') && 
+        !req.nextUrl.pathname.startsWith('/sign-in') && 
+        !req.nextUrl.pathname.startsWith('/sign-up') &&
+        !req.nextUrl.pathname.startsWith('/api/') &&
+        !req.nextUrl.pathname.startsWith('/sso-callback') &&
+        !req.nextUrl.pathname.startsWith('/user-profile') &&
+        !req.nextUrl.pathname.startsWith('/account-settings') &&
+        !req.nextUrl.pathname.startsWith('/stocks') &&
+        !req.nextUrl.pathname.startsWith('/discussions') &&
+        !req.nextUrl.pathname.startsWith('/presidents') &&
+        !req.nextUrl.pathname.startsWith('/debate') &&
+        !req.nextUrl.pathname.startsWith('/offline-test')) {
+      return Response.redirect(new URL('/welcome', req.url));
+    }
+  }
 });
 
 export const config = {
