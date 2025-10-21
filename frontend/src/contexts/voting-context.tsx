@@ -225,10 +225,12 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const data = await response.json();
         
         // Update global state with the response and ensure it persists
+        // Use the actual userVote from server response, not the request voteType
+        const actualVoteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
         setVoteStateInternal(prev => ({
           ...prev,
           [entityId]: {
-            voteType,
+            voteType: actualVoteType,
             upvotes: data.upvotes || 0,
             downvotes: data.downvotes || 0,
             lastUpdated: Date.now()
