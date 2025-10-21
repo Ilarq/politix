@@ -227,15 +227,33 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         // Update global state with the response and ensure it persists
         // Use the actual userVote from server response, not the request voteType
         const actualVoteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
-        setVoteStateInternal(prev => ({
-          ...prev,
-          [entityId]: {
-            voteType: actualVoteType,
-            upvotes: data.upvotes || 0,
-            downvotes: data.downvotes || 0,
-            lastUpdated: Date.now()
+        
+        // Only update if the server response differs from current optimistic state
+        // This preserves immediate optimistic updates while ensuring server consistency
+        setVoteStateInternal(prev => {
+          const currentState = prev[entityId];
+          const serverUpvotes = data.upvotes || 0;
+          const serverDownvotes = data.downvotes || 0;
+          
+          // If optimistic state matches server state, keep optimistic state for immediate feedback
+          if (currentState && 
+              currentState.voteType === actualVoteType &&
+              Math.abs(currentState.upvotes - serverUpvotes) <= 1 &&
+              Math.abs(currentState.downvotes - serverDownvotes) <= 1) {
+            return prev; // Keep optimistic state
           }
-        }));
+          
+          // Otherwise, use server state
+          return {
+            ...prev,
+            [entityId]: {
+              voteType: actualVoteType,
+              upvotes: serverUpvotes,
+              downvotes: serverDownvotes,
+              lastUpdated: Date.now()
+            }
+          };
+        });
         
         return true;
       } else {
