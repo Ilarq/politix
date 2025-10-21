@@ -1127,7 +1127,7 @@ export default function Home() {
                               {safeRender(platformStats.topCommenter?.username)}
                             </div>
                             <div className="text-xs text-yellow-600 font-medium">
-                              {safeRender(platformStats.topCommenter?.commentCount)} comments
+                              {safeRender(String(platformStats.topCommenter?.commentCount || 0))} comments
                             </div>
                           </div>
                         </div>
@@ -1157,7 +1157,7 @@ export default function Home() {
                                   {safeRender(platformStats.topUsers[0]?.username) || 'Unknown User'}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
-                                  {safeRender(platformStats.topUsers[0]?.totalActivity) || '0'} activities
+                                  {safeRender(String(platformStats.topUsers[0]?.totalActivity || 0))} activities
                                 </div>
                               </div>
                             </div>
@@ -1235,7 +1235,7 @@ export default function Home() {
                 <h3 className="font-semibold text-lg mb-2">Winning Article</h3>
                 <p className="text-sm text-gray-700 mb-2 line-clamp-3">{safeRender(winningArticle?.title)}</p>
                 <p className="text-xs text-gray-500">
-                  Won with {safeRender(winningArticle?.votes)} vote{safeRender(winningArticle?.votes) !== '1' ? 's' : ''}
+                  Won with {safeRender(String(winningArticle?.votes || 0))} vote{String(winningArticle?.votes || 0) !== '1' ? 's' : ''}
                 </p>
               </div>
               
