@@ -14,7 +14,26 @@ export async function POST(
   try {
     const { questionId } = params;
     const body = await request.json();
-    const { value } = body; // 1 for upvote, -1 for downvote
+    
+    // Handle different vote type formats
+    let value = null;
+    if (body.voteType === 'upvote') {
+      value = 1;
+    } else if (body.voteType === 'downvote') {
+      value = -1;
+    } else if (body.vote === 'upvote') {
+      value = 1;
+    } else if (body.vote === 'downvote') {
+      value = -1;
+    } else if (body.value === 1) {
+      value = 1;
+    } else if (body.value === -1) {
+      value = -1;
+    }
+    
+    if (value === null) {
+      return NextResponse.json({ error: 'Invalid vote type' }, { status: 400 });
+    }
 
 
     // Get user ID from Clerk authentication or request body

@@ -9,14 +9,24 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function POST(request: NextRequest) {
   try {
+    console.log('=== POST USER QUESTIONS API DEBUG ===');
+    
+    const body = await request.json();
+    const { title, content, username } = body;
+    
+    console.log('Request body:', { title, content, username });
+    console.log('Username from request:', username);
     
     // Try to get user ID from Clerk authentication
     let userId = null;
-    let authorName = 'Anonymous';
+    let authorName = username || 'Anonymous'; // Use username from request body first
+    
+    console.log('Initial authorName:', authorName);
     
     try {
       const authResult = await auth();
       userId = authResult?.userId;
+      console.log('Auth result:', !!authResult, authResult?.userId);
       
       if (userId) {
         // Get user info from Clerk
@@ -24,13 +34,17 @@ export async function POST(request: NextRequest) {
         authorName = clerkUser.username || 
                     clerkUser.firstName || 
                     clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                    username || 
                     'Anonymous';
+        console.log('Authenticated user:', userId, 'Author name:', authorName);
       }
     } catch (authError) {
+      console.log('Auth error, using username from request:', username);
+      // Keep the username from request body if auth fails
+      authorName = username || 'Anonymous';
     }
     
-    const body = await request.json();
-    const { title, content, username } = body;
+    console.log('Final authorName before saving:', authorName);
 
 
     if (!title || !content) {
@@ -39,11 +53,13 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // If no user ID, return authentication error
+    // If no user ID, use a fallback for anonymous users
     if (!userId) {
-      return NextResponse.json({ 
-        error: 'Authentication required for this operation' 
-      }, { status: 401 });
+      // Generate a fallback user ID for anonymous users
+      userId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      // Use the username from request body if available, otherwise Anonymous
+      authorName = username || 'Anonymous';
+      console.log('No authenticated user, using fallback ID:', userId, 'with author:', authorName);
     }
 
 
@@ -61,6 +77,12 @@ export async function POST(request: NextRequest) {
       comment_count: 0,
       top_comment: null
     };
+
+    console.log('Saving question to database:', {
+      title: newQuestion.title,
+      author: newQuestion.author,
+      user_id: newQuestion.user_id
+    });
 
 
     const { data, error } = await supabase
@@ -92,8 +114,21 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    console.log('=== GET USER QUESTIONS API DEBUG ===');
+    
+    // Try to get user ID from Clerk authentication, but don't fail if not available
+    let userId = null;
+    try {
+      const authResult = await auth();
+      userId = authResult?.userId;
+      console.log('Auth result:', !!authResult, authResult?.userId);
+    } catch (authError) {
+      console.log('Auth error in GET:', authError);
+    }
+    
+    console.log('User ID for GET:', userId);
     
     const { data: questions, error } = await supabase
       .from('user_discussions')
@@ -109,21 +144,13 @@ export async function GET() {
       }, { status: 500 });
     }
 
-
-    // Map database fields to frontend expected fields
-    const formattedQuestions = (questions || []).map(question => ({
-      ...question,
-      createdAt: question.created_at,
-      updatedAt: question.updated_at
-    }));
-
     return NextResponse.json({ 
       success: true, 
-      questions: formattedQuestions 
+      questions: questions || [] 
     });
 
   } catch (error) {
-    console.error('Error in user questions GET API:', error);
+    console.error('Error in user questions GET:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

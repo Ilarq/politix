@@ -16,7 +16,22 @@ export async function POST(
   try {
     const { commentId } = params;
     const body = await request.json();
-    const voteType = body.voteType || body.vote || (body.value === 1 ? 'upvote' : body.value === -1 ? 'downvote' : null);
+    
+    // Handle different vote type formats
+    let voteType = null;
+    if (body.voteType === 'upvote') {
+      voteType = 'upvote';
+    } else if (body.voteType === 'downvote') {
+      voteType = 'downvote';
+    } else if (body.vote === 'upvote') {
+      voteType = 'upvote';
+    } else if (body.vote === 'downvote') {
+      voteType = 'downvote';
+    } else if (body.value === 1) {
+      voteType = 'upvote';
+    } else if (body.value === -1) {
+      voteType = 'downvote';
+    }
     
     if (!voteType) {
       return NextResponse.json({ error: 'Invalid vote type' }, { status: 400 });

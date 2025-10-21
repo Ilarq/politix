@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
           // Try to verify the token and get user info
           const verifiedToken = await verifyToken(token, { 
             secretKey: process.env.CLERK_SECRET_KEY,
-            issuer: process.env.NEXT_PUBLIC_CLERK_DOMAIN || 'https://clerk.debatepolitix.com'
+            issuer: `https://${process.env.NEXT_PUBLIC_CLERK_DOMAIN}` || 'https://clerk.debatepolitix.com'
           });
           if (verifiedToken && verifiedToken.sub) {
             userId = verifiedToken.sub;

@@ -42,6 +42,7 @@ export function getUserIdFromRequest(body: any): string {
     return body.userId;
   }
 
-  // Fallback to temporary ID
-  return 'temp-anonymous-' + Date.now();
+  // Fallback to a consistent anonymous ID (not timestamp-based)
+  // This ensures the same anonymous user gets the same ID across requests
+  return 'anonymous-user-default';
 }

@@ -36,41 +36,94 @@ export async function POST(
       return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
     }
 
-    // Implement a proper voting system with individual user vote tracking
-    // We'll use a simple approach: implement a toggle system that prevents double counting
-    
+    // Check if user has already voted on this discussion
+    const { data: existingVote, error: voteCheckError } = await supabase
+      .from('discussion_votes')
+      .select('*')
+      .eq('discussion_id', discussionId)
+      .eq('user_id', userId)
+      .single();
+
+    if (voteCheckError && voteCheckError.code !== 'PGRST116') {
+      return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
+    }
+
     let newUpvotes = discussion.upvotes;
     let newDownvotes = discussion.downvotes;
     let message = '';
     let userVote = voteType;
 
-    // Implement a proper voting system that prevents double counting
-    // We'll use a simple approach: implement a toggle system that prevents double counting
-    
-    // Simple heuristic: if there are existing votes and user votes the opposite type,
-    // assume they are changing their vote
-    if (voteType === 'upvote') {
-      if (discussion.downvotes > 0) {
-        // User is likely changing from downvote to upvote
-        newDownvotes = Math.max(0, discussion.downvotes - 1);
-        newUpvotes = discussion.upvotes + 1;
-        message = 'Vote changed to upvote successfully.';
+    // Convert vote type to vote value
+    const voteValue = voteType === 'upvote' ? 1 : -1;
+
+    if (existingVote) {
+      // User has voted before
+      if (existingVote.vote_value === voteValue) {
+        // Same vote, so remove it (toggle off)
+        const { error: deleteError } = await supabase
+          .from('discussion_votes')
+          .delete()
+          .eq('discussion_id', discussionId)
+          .eq('user_id', userId);
+
+        if (deleteError) {
+          return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
+        }
+
+        // Adjust vote counts
+        if (voteType === 'upvote') {
+          newUpvotes = Math.max(0, discussion.upvotes - 1);
+        } else {
+          newDownvotes = Math.max(0, discussion.downvotes - 1);
+        }
+        message = 'Vote removed successfully.';
+        userVote = null;
       } else {
-        // New upvote
-        newUpvotes = discussion.upvotes + 1;
-        message = 'Upvote recorded successfully.';
+        // Different vote, so update it
+        const { error: updateError } = await supabase
+          .from('discussion_votes')
+          .update({ vote_value: voteValue })
+          .eq('discussion_id', discussionId)
+          .eq('user_id', userId);
+
+        if (updateError) {
+          return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
+        }
+
+        // Adjust vote counts
+        if (voteType === 'upvote') {
+          newUpvotes = discussion.upvotes + 1;
+          newDownvotes = Math.max(0, discussion.downvotes - 1);
+        } else {
+          newDownvotes = discussion.downvotes + 1;
+          newUpvotes = Math.max(0, discussion.upvotes - 1);
+        }
+        message = 'Vote updated successfully.';
       }
     } else {
-      if (discussion.upvotes > 0) {
-        // User is likely changing from upvote to downvote
-        newUpvotes = Math.max(0, discussion.upvotes - 1);
-        newDownvotes = discussion.downvotes + 1;
-        message = 'Vote changed to downvote successfully.';
-      } else {
-        // New downvote
-        newDownvotes = discussion.downvotes + 1;
-        message = 'Downvote recorded successfully.';
+      // No existing vote, insert new one
+      const { error: insertError } = await supabase
+        .from('discussion_votes')
+        .insert({ 
+          discussion_id: discussionId, 
+          user_id: userId, 
+          vote_value: voteValue
+        });
+      
+      if (insertError) {
+        return NextResponse.json({ 
+          error: 'Failed to record vote', 
+          details: insertError 
+        }, { status: 500 });
       }
+
+      // Adjust vote counts
+      if (voteType === 'upvote') {
+        newUpvotes = discussion.upvotes + 1;
+      } else {
+        newDownvotes = discussion.downvotes + 1;
+      }
+      message = 'Vote recorded successfully.';
     }
 
     // Update the discussion with new vote counts
@@ -125,9 +178,25 @@ export async function GET(
       return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
     }
 
-    // For now, we can't track individual user votes without the votes column
-    // Return null for userVote until we implement proper vote tracking
+    // Check if user has voted on this discussion
     let userVote = null;
+    if (userId) {
+      const { data: userVoteData, error: voteError } = await supabase
+        .from('discussion_votes')
+        .select('vote_value')
+        .eq('discussion_id', discussionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (!voteError && userVoteData) {
+        // Convert vote_value to vote type
+        if (userVoteData.vote_value === 1) {
+          userVote = 'upvote';
+        } else if (userVoteData.vote_value === -1) {
+          userVote = 'downvote';
+        }
+      }
+    }
 
     return NextResponse.json({
       success: true,

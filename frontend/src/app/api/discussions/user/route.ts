@@ -17,14 +17,20 @@ export async function GET(request: NextRequest) {
     } catch (authError) {
     }
     
-    // Only show discussions for authenticated users
-
+    // Also check for persistent user ID from frontend (for anonymous users)
+    const persistentUserId = request.headers.get('x-persistent-user-id');
+    
+    // Use persistent user ID if no Clerk user ID is available
+    if (!userId && persistentUserId) {
+      userId = persistentUserId;
+    }
+    
     if (!supabase) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Fetch ONLY article discussions (discussions about specific articles)
-    // These are discussions with article_id and type 'user' (not 'user_question')
+    // Fetch discussions that the user has joined
+    // First get all discussions, then filter by participation
     let query = supabase
       .from('user_discussions')
       .select('*')
@@ -32,90 +38,40 @@ export async function GET(request: NextRequest) {
       .eq('type', 'user')   // Only get 'user' type discussions (article discussions)
       .order('created_at', { ascending: false });
 
-    // Filter by user_id to show only discussions created by the current user
-    if (userId) {
-      query = query.eq('user_id', userId);
-    } else {
-      // If no user ID, return empty array to avoid showing all discussions
+    // Only show discussions if user is authenticated
+    if (!userId) {
       return NextResponse.json({
         success: true,
         discussions: []
       });
     }
     
-    const { data: discussions, error } = await query;
+    const { data: allDiscussions, error } = await query;
 
     if (error) {
       console.error('GET API - Error fetching user discussions:', error);
       return NextResponse.json({ error: 'Failed to fetch discussions' }, { status: 500 });
     }
 
-    
-    // Debug: Log the types of discussions returned
-    if (discussions && discussions.length > 0) {
-      console.log(`Found ${discussions.length} article discussions`);
-    } else {
-      console.log('No article discussions found');
+    // Now filter to only include discussions the user has joined
+    const joinedDiscussionIds = await supabase
+      .from('discussion_participants')
+      .select('discussion_id')
+      .eq('user_id', userId);
+
+    if (joinedDiscussionIds.error) {
+      console.error('Error fetching participation:', joinedDiscussionIds.error);
+      return NextResponse.json({ error: 'Failed to fetch participation' }, { status: 500 });
     }
 
-    
-    // Fetch user information for each discussion to get correct author names
-    const discussionsWithUserInfo = await Promise.all(
-      (discussions || []).map(async (discussion) => {
-        try {
-          // Skip Clerk lookup for temporary users (they start with 'temp-user')
-          if (discussion.user_id && discussion.user_id.startsWith('temp-user')) {
-            return {
-              ...discussion,
-              author: discussion.author || 'Anonymous'
-            };
-          }
+    const joinedIds = joinedDiscussionIds.data.map(p => p.discussion_id);
+    const userDiscussions = allDiscussions.filter(d => joinedIds.includes(d.id));
 
-          // Try to get user info from Clerk for real users
-          if (discussion.user_id) {
-            const clerkUser = await clerkClient.users.getUser(discussion.user_id);
-            const authorName = clerkUser.username || 
-                             clerkUser.firstName || 
-                             clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
-                             'Anonymous';
-            
-            return {
-              ...discussion,
-              author: authorName  // Always use the Clerk username, not the database value
-            };
-          }
-          
-          // If no user_id, keep the existing author
-          return {
-            ...discussion,
-            author: discussion.author || 'Anonymous'
-          };
-        } catch (error) {
-          // If Clerk can't find the user, use Anonymous instead of the database value
-          return {
-            ...discussion,
-            author: 'Anonymous'
-          };
-        }
-      })
-    );
-
-    // Map database fields to frontend expected fields
-    const formattedDiscussions = discussionsWithUserInfo.map(discussion => ({
-      ...discussion,
-      createdAt: discussion.created_at,
-      updatedAt: discussion.updated_at
-    }));
+    console.log(`Found ${allDiscussions.length} total discussions, user has joined ${userDiscussions.length}`);
 
     return NextResponse.json({
       success: true,
-      discussions: formattedDiscussions
-    }, {
-      headers: {
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0'
-      }
+      discussions: userDiscussions
     });
   } catch (error) {
     console.error('=== GET DISCUSSIONS API EXCEPTION ===');
@@ -222,13 +178,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Check if discussion already exists for this article
+    // Check if discussion already exists for this article (global, not user-specific)
     if (articleId) {
       const { data: existingDiscussion, error: checkError } = await supabase
         .from('user_discussions')
         .select('*')
         .eq('article_id', articleId)
-        .eq('user_id', userId)
+        .eq('type', 'user')
         .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
@@ -236,6 +192,7 @@ export async function POST(request: NextRequest) {
       }
 
       if (existingDiscussion) {
+        // Discussion already exists globally - just return it
         return NextResponse.json({ 
           success: true, 
           discussion: existingDiscussion,

@@ -85,6 +85,7 @@ export default function UserDiscussionPage() {
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [retrying, setRetrying] = useState(false);
   const [replyContent, setReplyContent] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
@@ -100,9 +101,11 @@ export default function UserDiscussionPage() {
     }
   }, [discussionId]);
 
-  const loadDiscussion = async () => {
+  const loadDiscussion = async (retryCount = 0) => {
     try {
+      console.log(`Loading discussion ${discussionId}, attempt ${retryCount + 1}`);
       const response = await fetch(`/api/discussions/user/${discussionId}?t=${Date.now()}`);
+      
       if (response.ok) {
         const data = await response.json();
         if (data.discussion) {
@@ -111,16 +114,41 @@ export default function UserDiscussionPage() {
             upvotes: data.discussion.upvotes || 0, 
             downvotes: data.discussion.downvotes || 0 
           });
+          setError('');
+          setRetrying(false);
+          console.log('Discussion loaded successfully');
         } else {
           setError('Discussion not found');
         }
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
         console.error('Failed to fetch discussion:', response.status, errorData);
+        
+        // If it's a 404 and we haven't retried too many times, retry with exponential backoff
+        if (response.status === 404 && retryCount < 3) {
+          console.log(`Discussion not found, retrying in ${(retryCount + 1) * 1000}ms...`);
+          setRetrying(true);
+          setTimeout(() => {
+            loadDiscussion(retryCount + 1);
+          }, (retryCount + 1) * 1000);
+          return;
+        }
+        
         setError(errorData.error || 'Failed to load discussion');
       }
     } catch (error) {
       console.error('Error loading discussion:', error);
+      
+      // If it's a network error and we haven't retried too many times, retry
+      if (retryCount < 3) {
+        console.log(`Network error, retrying in ${(retryCount + 1) * 1000}ms...`);
+        setRetrying(true);
+        setTimeout(() => {
+          loadDiscussion(retryCount + 1);
+        }, (retryCount + 1) * 1000);
+        return;
+      }
+      
       setError('Failed to load discussion');
     }
   };
@@ -449,7 +477,9 @@ export default function UserDiscussionPage() {
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading discussion...</p>
+          <p className="text-gray-600">
+            {retrying ? 'Discussion is being created, please wait...' : 'Loading discussion...'}
+          </p>
         </div>
       </div>
     );
@@ -587,53 +617,11 @@ export default function UserDiscussionPage() {
                             Reply
                           </button>
                         )}
-                        {/* Delete button - only show for the author */}
-                        {(() => {
-                          // Get current user ID for comparison
-                          let currentUserId = null;
-                          if (isSignedIn && user?.id) {
-                            currentUserId = user.id;
-                          } else if (typeof window !== 'undefined') {
-                            currentUserId = localStorage.getItem('anonymousId') || '';
-                          }
-                          
-                          // Show delete button if user IDs match
-                          const canDelete = currentUserId && comment.userId === currentUserId;
-                          
-                          return canDelete ? (
-                            <button
-                              onClick={() => handleDeleteReply(comment.id)}
-                              className="p-1 hover:bg-red-50 rounded transition-colors group"
-                              aria-label="Delete comment"
-                            >
-                              <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                            </button>
-                          ) : null;
-                        })()}
-                        {isSignedIn && (
-                          <button
-                            onClick={() => {
-                              // Redirect to report page with query parameters
-                              const params = new URLSearchParams({
-                                questionId: comment.id,
-                                username: comment.user?.username || comment.author || 'Anonymous',
-                                content: comment.content,
-                                type: 'comment'
-                              });
-                              
-                              window.location.href = `/report?${params.toString()}`;
-                            }}
-                            className="p-1 hover:bg-red-50 rounded transition-colors group"
-                            aria-label="Report comment"
-                          >
-                            <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
-                          </button>
-                        )}
                       </div>
                     </div>
                     <p className="text-gray-700 mb-3">{comment.content}</p>
                     
-                    {/* Vote buttons */}
+                    {/* Vote buttons for comment */}
                     <UserReplyVoteButtons
                       replyId={comment.id}
                       initialUpvotes={comment.upvotes || 0}
@@ -641,25 +629,25 @@ export default function UserDiscussionPage() {
                       onVoteUpdate={(newCounts) => setReplyVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
                     />
 
-                    {/* Nested Reply Textbox */}
+                    {/* Reply Textbox */}
                     {isSignedIn && replyTextboxes[comment.id] !== undefined && (
-                      <div className="mt-4 p-3 bg-gray-50 rounded-lg border-l-4 border-blue-500">
+                      <div className="mt-4 p-3 bg-blue-50 rounded-lg border-l-4 border-blue-600">
                         <form onSubmit={(e) => handleSubmitReply(e, comment.id)}>
-                        <textarea
-                          id={`reply-textbox-${comment.id}`}
-                          value={replyTextboxes[comment.id] || ''}
-                          onChange={(e) => setReplyTextboxes(prev => ({ ...prev, [comment.id]: e.target.value }))}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              handleSubmitReply(e, comment.id);
-                            }
-                          }}
-                          placeholder={`Reply to ${comment.user?.username || comment.author || 'Anonymous'}...`}
-                          className="w-full p-3 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                          rows={3}
-                          required
-                        />
+                          <textarea
+                            id={`reply-textbox-${comment.id}`}
+                            value={replyTextboxes[comment.id] || ''}
+                            onChange={(e) => setReplyTextboxes(prev => ({ ...prev, [comment.id]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSubmitReply(e, comment.id);
+                              }
+                            }}
+                            placeholder={`Reply to ${comment.user?.username || comment.author || 'Anonymous'}...`}
+                            className="w-full p-3 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            rows={3}
+                            required
+                          />
                           <div className="flex items-center justify-between mt-3">
                             <div className="flex items-center space-x-3">
                               <button
@@ -681,10 +669,10 @@ export default function UserDiscussionPage() {
                         </form>
                       </div>
                     )}
-                  </div>
 
-                  {/* Render nested replies using recursive function */}
-                  {renderNestedReplies(comment.replies, comment)}
+                    {/* Render nested replies */}
+                    {renderNestedReplies(comment.replies, comment, 1)}
+                  </div>
                 </div>
               ))}
             </div>

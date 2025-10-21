@@ -4,6 +4,7 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from 'react-hot-toast'
 import { Sidebar } from '@/components/layout/sidebar'
 import { DebateProvider } from '@/contexts/debate-context'
+import { VotingProvider } from '@/contexts/voting-context'
 import { Analytics } from '@vercel/analytics/next'
 import { FontSizeProvider } from '@/components/font-size-provider'
 // Temporarily removed accessibility components to fix hydration errors
@@ -56,15 +57,17 @@ export default function RootLayout({
               disableTransitionOnChange
             >
               <DebateProvider>
-                <FontSizeProvider>
-                  <Toaster position="bottom-right" />
-                  <ConditionalLayout>
-                    <ErrorBoundary fallback={ReactError31Fallback}>
-                      {children}
-                    </ErrorBoundary>
-                  </ConditionalLayout>
-                </FontSizeProvider>
-                <Analytics />
+                <VotingProvider>
+                  <FontSizeProvider>
+                    <Toaster position="bottom-right" />
+                    <ConditionalLayout>
+                      <ErrorBoundary fallback={ReactError31Fallback}>
+                        {children}
+                      </ErrorBoundary>
+                    </ConditionalLayout>
+                  </FontSizeProvider>
+                  <Analytics />
+                </VotingProvider>
               </DebateProvider>
             </ThemeProvider>
           </ClerkWrapper>

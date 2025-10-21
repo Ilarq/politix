@@ -32,14 +32,15 @@ export default authMiddleware({
     '/api/test-comment-vote-direct(.*)',
     '/api/test-db-direct(.*)',
     '/api/test-schema(.*)',
-        '/api/test-service-key(.*)',
-        '/api/test-rls(.*)',
-        '/api/test-current-state(.*)',
-        '/api/test-comment-vote-new(.*)',
-        '/api/create-discussion-votes-table(.*)',
-        '/api/fix-articles-schema(.*)',
-        '/api/debug-discussion-votes-table(.*)',
-        '/offline-test(.*)'
+    '/api/test-service-key(.*)',
+    '/api/test-rls(.*)',
+    '/api/test-current-state(.*)',
+    '/api/test-comment-vote-new(.*)',
+    '/api/create-discussion-votes-table(.*)',
+    '/api/fix-articles-schema(.*)',
+    '/api/debug-discussion-votes-table(.*)',
+    '/api/discussions(.*)',
+    '/offline-test(.*)'
   ]
 });
 

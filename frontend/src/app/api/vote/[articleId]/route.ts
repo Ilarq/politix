@@ -24,7 +24,7 @@ export async function GET(
     // If no authenticated user ID, get from URL params (for anonymous users)
     if (!userId) {
       const { searchParams } = new URL(request.url);
-      userId = searchParams.get('userId') || 'temp-anonymous-' + Date.now();
+      userId = searchParams.get('userId') || 'anonymous-user-default';
     }
     
     // Get vote data from storage with user context
@@ -55,7 +55,22 @@ export async function POST(
   try {
     const { articleId } = params;
     const body = await request.json();
-    const voteType = body.voteType || body.vote || body.value === 1 ? 'upvote' : body.value === -1 ? 'downvote' : null;
+    
+    // Handle different vote type formats
+    let voteType = null;
+    if (body.voteType === 'upvote') {
+      voteType = 'upvote';
+    } else if (body.voteType === 'downvote') {
+      voteType = 'downvote';
+    } else if (body.vote === 'upvote') {
+      voteType = 'upvote';
+    } else if (body.vote === 'downvote') {
+      voteType = 'downvote';
+    } else if (body.value === 1) {
+      voteType = 'upvote';
+    } else if (body.value === -1) {
+      voteType = 'downvote';
+    }
     
     if (!voteType) {
       return NextResponse.json({ error: 'Invalid vote type' }, { status: 400 });
@@ -75,8 +90,13 @@ export async function POST(
       userId = getUserIdFromRequest(body);
     }
     
+    // Ensure we have a valid user ID
+    if (!userId) {
+      return NextResponse.json({ error: 'User ID required' }, { status: 400 });
+    }
+    
     // Use shared vote storage with actual user ID
-    const updatedVotes = await voteStorage.vote(articleId, userId, voteType);
+    const updatedVotes = await voteStorage.vote(articleId, userId, voteType as 'upvote' | 'downvote');
     
     const voteCounts = {
       upvotes: updatedVotes.upvotes,

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuthSafe } from './use-auth-safe'
 import { useUserPreferences } from './use-user-preferences'
+import { generateApiUserId } from '@/lib/user-id-manager'
 import toast from 'react-hot-toast'
 
 interface UseVoteProps {
@@ -28,22 +29,8 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     try {
       const token = await getToken();
       
-      // Generate a consistent user ID
-      let userId = null;
-      if (isSignedIn) {
-        // For signed-in users, we need to get the actual Clerk userId
-        // This should be available from the auth context
-        // We'll handle this in the API route using Clerk auth
-        userId = 'signed-in-user'; // Placeholder - API will get real userId
-      } else if (typeof window !== 'undefined') {
-        // For anonymous users, generate a consistent ID
-        let anonymousId = getPreference('anonymousId', '');
-        if (!anonymousId) {
-          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          setPreference('anonymousId', anonymousId);
-        }
-        userId = anonymousId;
-      }
+      // Generate a consistent user ID using the centralized manager
+      const userId = generateApiUserId(null, isSignedIn);
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -163,20 +150,8 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      // Generate a consistent user ID
-      let userId = null;
-      if (isSignedIn) {
-        // For signed-in users, let the API route handle getting the Clerk userId
-        userId = 'signed-in-user'; // Placeholder - API will get real userId
-      } else if (typeof window !== 'undefined') {
-        // For anonymous users, generate a consistent ID
-        let anonymousId = getPreference('anonymousId', '');
-        if (!anonymousId) {
-          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          setPreference('anonymousId', anonymousId);
-        }
-        userId = anonymousId;
-      }
+      // Generate a consistent user ID using the centralized manager
+      const userId = generateApiUserId(null, isSignedIn);
 
       const response = await fetch('/api/article-votes', {
         method: 'POST',
