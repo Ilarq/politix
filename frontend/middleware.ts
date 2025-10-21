@@ -2,6 +2,7 @@ import { authMiddleware } from '@clerk/nextjs';
 
 export default authMiddleware({
   publicRoutes: [
+    '/',
     '/welcome',
     '/sign-in(.*)',
     '/sign-up(.*)',
@@ -51,10 +52,9 @@ export default authMiddleware({
     '/debate(.*)'
   ],
   afterAuth(auth, req) {
-    // Special case: redirect root path to welcome if not authenticated
-    if (!auth.userId && req.nextUrl.pathname === '/') {
-      return Response.redirect(new URL('/welcome', req.url));
-    }
+    // Allow unauthenticated users to access the home page
+    // They can navigate to other public routes via the sidebar
+    // No redirect needed - let them see the home page content
   }
 });
 

@@ -699,14 +699,8 @@ export default function Home() {
     );
   }
 
-  // If not signed in, show loading (middleware will handle redirect)
-  if (!isSignedIn) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
-      </div>
-    );
-  }
+  // Allow unauthenticated users to see the content and navigate
+  // The sidebar will be visible and functional for all users
 
   // Find the article with the most votes (new hot topic logic)
   const findHotTopic = async () => {
