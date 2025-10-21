@@ -700,12 +700,14 @@ export default function Home() {
   }
 
   // Redirect unauthenticated users to welcome page
-  if (!isSignedIn) {
-    // Use router.push for client-side redirect to avoid page freezing
-    useEffect(() => {
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) {
       router.push('/welcome');
-    }, [router]);
-    
+    }
+  }, [isLoaded, isSignedIn, router]);
+
+  // If not signed in, don't render anything (will redirect)
+  if (!isSignedIn) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
