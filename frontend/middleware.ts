@@ -8,6 +8,7 @@ export default authMiddleware({
     '/sso-callback(.*)',
     '/user-profile(.*)',
     '/account-settings(.*)',
+    '/settings(.*)',
     '/stocks(.*)',
     '/discussions(.*)',
     '/presidents(.*)',
@@ -43,24 +44,6 @@ export default authMiddleware({
     '/offline-test(.*)'
   ],
   afterAuth(auth, req) {
-    // If user is not signed in and trying to access protected routes, redirect to welcome
-    if (!auth.userId && !req.nextUrl.pathname.startsWith('/welcome') && 
-        !req.nextUrl.pathname.startsWith('/sign-in') && 
-        !req.nextUrl.pathname.startsWith('/sign-up') &&
-        !req.nextUrl.pathname.startsWith('/api/') &&
-        !req.nextUrl.pathname.startsWith('/sso-callback') &&
-        !req.nextUrl.pathname.startsWith('/user-profile') &&
-        !req.nextUrl.pathname.startsWith('/account-settings') &&
-        !req.nextUrl.pathname.startsWith('/stocks') &&
-        !req.nextUrl.pathname.startsWith('/discussions') &&
-        !req.nextUrl.pathname.startsWith('/presidents') &&
-        !req.nextUrl.pathname.startsWith('/debate') &&
-        !req.nextUrl.pathname.startsWith('/offline-test') &&
-        req.nextUrl.pathname !== '/settings' &&
-        req.nextUrl.pathname !== '/') {
-      return Response.redirect(new URL('/welcome', req.url));
-    }
-    
     // Special case: redirect root path to welcome if not authenticated
     if (!auth.userId && req.nextUrl.pathname === '/') {
       return Response.redirect(new URL('/welcome', req.url));
