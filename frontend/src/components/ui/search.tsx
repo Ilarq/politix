@@ -206,12 +206,12 @@ export function SearchModal({ onClose }: SearchProps) {
                 <div className="flex items-center gap-2 pt-2 border-t border-border">
                   <Button
                     size="sm"
-                    variant="default"
+                    variant="primary"
                     onClick={(e) => {
                       e.stopPropagation();
                       window.open(article.url, '_blank');
                     }}
-                    className="text-xs bg-primary text-primary-foreground hover:bg-primary/90"
+                    className="text-xs"
                   >
                     Read Article
                   </Button>
