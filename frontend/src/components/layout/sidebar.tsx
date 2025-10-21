@@ -163,11 +163,8 @@ export function Sidebar() {
     setIsClient(true);
   }, []);
 
-  // Hide sidebar on the sign-up redirect page (homepage for unauthenticated users)
-  // Only check this on client side to prevent hydration mismatch
-  if (isClient && pathname === '/' && !isSignedIn) {
-    return null;
-  }
+  // Always show sidebar for navigation - don't hide it based on auth state
+  // Users should be able to navigate to other pages even when not signed in
 
   return (
     <>
