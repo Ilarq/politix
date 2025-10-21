@@ -1,7 +1,7 @@
 'use client';
 
 import { useVoting, VoteableEntity, VoteType } from '@/contexts/voting-context';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useAuthSafe } from './use-auth-safe';
 
 interface UseGlobalVoteProps {
@@ -29,8 +29,19 @@ export function useGlobalVote({
   
   const { isSignedIn, getToken } = useAuthSafe();
   
+  // Track if we're currently loading to prevent race conditions
+  const isLoadingRef = useRef(false);
+  const hasLoadedRef = useRef(false);
+  
   // Function to load vote state from server
   const loadVoteStateFromServer = useCallback(async () => {
+    // Prevent multiple simultaneous calls
+    if (isLoadingRef.current) {
+      return;
+    }
+    
+    isLoadingRef.current = true;
+    
     try {
       const token = await getToken();
       
@@ -73,15 +84,25 @@ export function useGlobalVote({
         // Update global state with server data
         const voteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
         setVoteState(entityId, voteType, data.upvotes || initialUpvotes, data.downvotes || initialDownvotes);
+        hasLoadedRef.current = true;
       }
     } catch (error) {
       console.error('Error loading vote state from server:', error);
+    } finally {
+      isLoadingRef.current = false;
     }
   }, [entityId, entityType, getToken, setVoteState, initialUpvotes, initialDownvotes]);
   
   // Load vote state from server when component mounts or auth state changes
   useEffect(() => {
-    if (entityId) {
+    if (entityId && !hasLoadedRef.current) {
+      loadVoteStateFromServer();
+    }
+  }, [entityId, loadVoteStateFromServer]);
+  
+  // Load vote state when authentication state changes (but only once per auth change)
+  useEffect(() => {
+    if (entityId && isSignedIn && !hasLoadedRef.current) {
       loadVoteStateFromServer();
     }
   }, [isSignedIn, entityId, loadVoteStateFromServer]);
