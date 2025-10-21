@@ -228,10 +228,6 @@ export function Sidebar() {
                   collapsed && 'justify-center px-2 text-base',
                   isActive && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
                 )}
-                onClick={() => {
-                  console.log(`Sidebar link clicked: ${link.href}`);
-                  setOpen(false); // Close mobile sidebar
-                }}
               >
                 <span className={cn(
                   "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
@@ -258,9 +254,6 @@ export function Sidebar() {
               collapsed && 'justify-center px-2 text-base',
               pathname === '/settings' && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
             )}
-            onClick={() => {
-              console.log('Settings link clicked');
-            }}
           >
             <span className={cn(
               "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
