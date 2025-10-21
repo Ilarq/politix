@@ -29,18 +29,10 @@ export function useGlobalVote({
   
   const { isSignedIn, getToken } = useAuthSafe();
   
-  // Load vote state from server when component mounts
-  useEffect(() => {
-    if (isSignedIn && entityId) {
-      loadVoteStateFromServer();
-    }
-  }, [isSignedIn, entityId]);
-  
   // Function to load vote state from server
   const loadVoteStateFromServer = useCallback(async () => {
     try {
       const token = await getToken();
-      if (!token) return;
       
       // Determine the API endpoint based on entity type
       let endpoint = '';
@@ -65,26 +57,34 @@ export function useGlobalVote({
           return;
       }
       
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      
       const response = await fetch(endpoint, {
         method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
+        headers,
       });
       
       if (response.ok) {
         const data = await response.json();
         
         // Update global state with server data
-        if (data.userVote !== undefined) {
-          const voteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
-          setVoteState(entityId, voteType, data.upvotes || initialUpvotes, data.downvotes || initialDownvotes);
-        }
+        const voteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
+        setVoteState(entityId, voteType, data.upvotes || initialUpvotes, data.downvotes || initialDownvotes);
       }
     } catch (error) {
       console.error('Error loading vote state from server:', error);
     }
   }, [entityId, entityType, getToken, setVoteState, initialUpvotes, initialDownvotes]);
+  
+  // Load vote state from server when component mounts or auth state changes
+  useEffect(() => {
+    if (entityId) {
+      loadVoteStateFromServer();
+    }
+  }, [isSignedIn, entityId, loadVoteStateFromServer]);
   
   // Get current vote counts (from global state or initial values)
   const voteCounts = getVoteCounts(entityId) || { upvotes: initialUpvotes, downvotes: initialDownvotes };
