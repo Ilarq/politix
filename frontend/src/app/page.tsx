@@ -221,8 +221,18 @@ export default function Home() {
       .finally(() => setNewsLoading(false));
   }, []);
 
+  // Track approval rating loading state to prevent multiple simultaneous calls
+  const approvalLoadingRef = useRef(false);
+  
   // Fetch overall approval rating from all votes
   const fetchApprovalRating = async () => {
+    // Prevent multiple simultaneous calls
+    if (approvalLoadingRef.current) {
+      return;
+    }
+    
+    approvalLoadingRef.current = true;
+    
     try {
       setApprovalLoading(true);
       const response = await fetch('/api/vote/approval-rating');
@@ -262,6 +272,7 @@ export default function Home() {
       setApprovalRating({ approve: 0, disapprove: 0, percentage: 0 });
     } finally {
       setApprovalLoading(false);
+      approvalLoadingRef.current = false;
     }
   };
 
