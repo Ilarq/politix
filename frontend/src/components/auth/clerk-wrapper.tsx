@@ -50,7 +50,6 @@ export function ClerkWrapper({ children }: ClerkWrapperProps) {
         signUpUrl="/sign-up"
         afterSignInUrl="/"
         afterSignUpUrl="/"
-        afterSignOutUrl="/welcome"
         // Add retry configuration for network issues
         appearance={{
           elements: {
