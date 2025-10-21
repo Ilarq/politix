@@ -700,15 +700,16 @@ export default function Home() {
   }
 
   // Redirect unauthenticated users to welcome page
-  useEffect(() => {
-    if (isLoaded && !isSignedIn) {
-      router.push('/welcome');
-    }
-  }, [isLoaded, isSignedIn, router]);
-
-  // If not signed in, don't render anything (will redirect)
   if (!isSignedIn) {
-    return null;
+    // Use window.location for immediate redirect to avoid React rendering issues
+    if (typeof window !== 'undefined') {
+      window.location.href = '/welcome';
+    }
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+      </div>
+    );
   }
 
   // Find the article with the most votes (new hot topic logic)
