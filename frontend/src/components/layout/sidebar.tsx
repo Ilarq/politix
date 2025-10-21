@@ -228,7 +228,10 @@ export function Sidebar() {
                   collapsed && 'justify-center px-2 text-base',
                   isActive && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
                 )}
-                onClick={() => setOpen(false)}
+                onClick={(e) => {
+                  console.log(`Navigation link clicked: ${link.href}`);
+                  setOpen(false);
+                }}
               >
                 <span className={cn(
                   "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
@@ -255,6 +258,9 @@ export function Sidebar() {
               collapsed && 'justify-center px-2 text-base',
               pathname === '/settings' && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
             )}
+            onClick={(e) => {
+              console.log('Settings link clicked');
+            }}
           >
             <span className={cn(
               "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
@@ -298,13 +304,19 @@ export function Sidebar() {
         <button
           className="fixed left-0 bottom-0 w-64 md:w-64 p-4 bg-primary text-black font-medium flex items-center justify-center hover:bg-gray-200 transition z-50"
           style={{ borderTopLeftRadius: '1rem' }}
-          onClick={() => setFeedbackOpen(true)}
+          onClick={() => {
+            console.log('Feedback button clicked, opening modal');
+            setFeedbackOpen(true);
+          }}
         >
           <MessageCircle className="mr-2" size={20} />
           Submit Feedback
         </button>
       )}
-      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <FeedbackModal open={feedbackOpen} onClose={() => {
+        console.log('Closing feedback modal');
+        setFeedbackOpen(false);
+      }} />
     </>
   );
 } 
