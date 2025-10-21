@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams, usePathname } from 'next/navigation';
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
+import { useVotingSync } from '@/contexts/voting-sync-context';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { generateApiUserId } from '@/lib/user-id-manager';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
@@ -3185,19 +3186,33 @@ function UserQuestionVoteButtons({
   onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void,
   onVoteQuestion: (questionId: string, value: number) => Promise<void>
 }) {
-  const [upvotes, setUpvotes] = useState(initialUpvotes);
-  const [downvotes, setDownvotes] = useState(initialDownvotes);
-  const [loading, setLoading] = useState(false);
+  const { getVoteState, handleVote, loadUserVote, updateVoteState } = useVotingSync();
   const [flash, setFlash] = useState<'up' | 'down' | null>(null);
-  const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null);
   const { isSignedIn } = useAuthSafe();
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
-  // Update local state when props change
+  // Get current vote state from global context
+  const voteState = getVoteState(questionId, 'user-question');
+  const { upvotes, downvotes, userVote, loading } = voteState;
+
+  // Initialize vote state if not already set
   useEffect(() => {
-    setUpvotes(initialUpvotes);
-    setDownvotes(initialDownvotes);
-  }, [initialUpvotes, initialDownvotes]);
+    if (!voteState.upvotes && !voteState.downvotes && initialUpvotes >= 0 && initialDownvotes >= 0) {
+      updateVoteState(questionId, 'user-question', {
+        upvotes: initialUpvotes,
+        downvotes: initialDownvotes,
+        userVote: null,
+        loading: false
+      });
+    }
+  }, [questionId, initialUpvotes, initialDownvotes, voteState, updateVoteState]);
+
+  // Load user's vote status when component mounts or user signs in
+  useEffect(() => {
+    if (isSignedIn) {
+      loadUserVote(questionId, 'user-question');
+    }
+  }, [isSignedIn, questionId, loadUserVote]);
 
   const handleVoteClick = async (value: 1 | -1) => {
     if (!isSignedIn) {
@@ -3205,69 +3220,46 @@ function UserQuestionVoteButtons({
       return;
     }
 
-    setLoading(true);
+    const voteType = value === 1 ? 'upvote' : 'downvote';
+    
+    // Immediate visual feedback
+    setFlash(voteType === 'upvote' ? 'up' : 'down');
+    setTimeout(() => setFlash(null), 200);
 
-    // Store original values for rollback
-    const originalUpvotes = upvotes;
-    const originalDownvotes = downvotes;
-    const originalUserVote = userVote;
-
-    // Optimistic update with proper vote state tracking
-    let newUpvotes = upvotes;
-    let newDownvotes = downvotes;
-    let newUserVote: 'upvote' | 'downvote' | null = value === 1 ? 'upvote' : 'downvote';
+    // Update parent component immediately for optimistic UI
+    const currentState = getVoteState(questionId, 'user-question');
+    let newUpvotes = currentState.upvotes;
+    let newDownvotes = currentState.downvotes;
 
     if (value === 1) {
-      // Upvote logic
-      if (userVote === 'upvote') {
-        // Already upvoted, remove vote
-        newUpvotes = upvotes - 1;
-        newUserVote = null;
-      } else if (userVote === 'downvote') {
-        // Was downvoted, change to upvote
-        newUpvotes = upvotes + 1;
-        newDownvotes = downvotes - 1;
+      if (currentState.userVote === 'upvote') {
+        newUpvotes = currentState.upvotes - 1;
+      } else if (currentState.userVote === 'downvote') {
+        newUpvotes = currentState.upvotes + 1;
+        newDownvotes = Math.max(0, currentState.downvotes - 1);
       } else {
-        // No previous vote, add upvote
-        newUpvotes = upvotes + 1;
+        newUpvotes = currentState.upvotes + 1;
       }
     } else {
-      // Downvote logic
-      if (userVote === 'downvote') {
-        // Already downvoted, remove vote
-        newDownvotes = downvotes - 1;
-        newUserVote = null;
-      } else if (userVote === 'upvote') {
-        // Was upvoted, change to downvote
-        newDownvotes = downvotes + 1;
-        newUpvotes = upvotes - 1;
+      if (currentState.userVote === 'downvote') {
+        newDownvotes = currentState.downvotes - 1;
+      } else if (currentState.userVote === 'upvote') {
+        newDownvotes = currentState.downvotes + 1;
+        newUpvotes = Math.max(0, currentState.upvotes - 1);
       } else {
-        // No previous vote, add downvote
-        newDownvotes = downvotes + 1;
+        newDownvotes = currentState.downvotes + 1;
       }
     }
 
-    // Apply optimistic update immediately
-    setUpvotes(newUpvotes);
-    setDownvotes(newDownvotes);
-    setUserVote(newUserVote);
-    setFlash(value === 1 ? 'up' : 'down');
-    setTimeout(() => setFlash(null), 200);
-
-    // Update parent component
     onVoteUpdate({ upvotes: newUpvotes, downvotes: newDownvotes });
 
-    try {
-      await onVoteQuestion(questionId, value);
-    } catch (error) {
-      // Rollback optimistic update on error
-      setUpvotes(originalUpvotes);
-      setDownvotes(originalDownvotes);
-      setUserVote(originalUserVote);
-      onVoteUpdate({ upvotes: originalUpvotes, downvotes: originalDownvotes });
-      console.error('Error voting on question:', error);
-    } finally {
-      setLoading(false);
+    // Handle the actual vote
+    const success = await handleVote(questionId, 'user-question', voteType);
+    
+    if (success) {
+      // Update parent with final server state
+      const finalState = getVoteState(questionId, 'user-question');
+      onVoteUpdate({ upvotes: finalState.upvotes, downvotes: finalState.downvotes });
     }
   };
 

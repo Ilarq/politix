@@ -1,6 +1,6 @@
-import { useState, useCallback, useRef } from 'react'
+import { useState, useCallback, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
-import { useDiscussionVote } from '@/hooks/use-discussion-vote'
+import { useVotingSync } from '@/contexts/voting-sync-context'
 import { useAuthSafe } from '@/hooks/use-auth-safe'
 import { SignInPrompt } from '@/components/ui/signin-prompt'
 
@@ -15,11 +15,34 @@ export function DiscussionVoteButtons({
   initialDownvotes: number, 
   onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void 
 }) {
-  const { upvotes, downvotes, userVote, loading, isProcessing, handleVote } = useDiscussionVote(discussionId, initialUpvotes, initialDownvotes)
+  const { getVoteState, handleVote, loadUserVote, updateVoteState } = useVotingSync()
   const { isSignedIn } = useAuthSafe()
   const [showSignInPrompt, setShowSignInPrompt] = useState(false)
   const [flash, setFlash] = useState('')
   const lastClickTime = useRef(0)
+
+  // Get current vote state from global context
+  const voteState = getVoteState(discussionId, 'discussion')
+  const { upvotes, downvotes, userVote, loading } = voteState
+
+  // Initialize vote state if not already set
+  useEffect(() => {
+    if (!voteState.upvotes && !voteState.downvotes && initialUpvotes >= 0 && initialDownvotes >= 0) {
+      updateVoteState(discussionId, 'discussion', {
+        upvotes: initialUpvotes,
+        downvotes: initialDownvotes,
+        userVote: null,
+        loading: false
+      });
+    }
+  }, [discussionId, initialUpvotes, initialDownvotes, voteState, updateVoteState]);
+
+  // Load user's vote status when component mounts or user signs in
+  useEffect(() => {
+    if (isSignedIn) {
+      loadUserVote(discussionId, 'discussion');
+    }
+  }, [isSignedIn, discussionId, loadUserVote]);
   
   const handleVoteClick = useCallback(async (voteType: 'upvote' | 'downvote') => {
     if (!isSignedIn) {
@@ -28,7 +51,7 @@ export function DiscussionVoteButtons({
     }
     
     // Prevent multiple simultaneous vote requests
-    if (loading || isProcessing) {
+    if (loading) {
       console.log('Vote already in progress, ignoring click');
       return
     }
@@ -45,11 +68,40 @@ export function DiscussionVoteButtons({
     setFlash(voteType === 'upvote' ? 'up' : 'down')
     setTimeout(() => setFlash(''), 200)
     
-    const newCounts = await handleVote(voteType)
-    if (newCounts) {
-      onVoteUpdate(newCounts)
+    // Update parent component immediately for optimistic UI
+    const currentState = getVoteState(discussionId, 'discussion');
+    let newUpvotes = currentState.upvotes;
+    let newDownvotes = currentState.downvotes;
+
+    if (voteType === 'upvote') {
+      if (currentState.userVote === 'upvote') {
+        newUpvotes = currentState.upvotes - 1;
+      } else if (currentState.userVote === 'downvote') {
+        newUpvotes = currentState.upvotes + 1;
+        newDownvotes = Math.max(0, currentState.downvotes - 1);
+      } else {
+        newUpvotes = currentState.upvotes + 1;
+      }
+    } else {
+      if (currentState.userVote === 'downvote') {
+        newDownvotes = currentState.downvotes - 1;
+      } else if (currentState.userVote === 'upvote') {
+        newDownvotes = currentState.downvotes + 1;
+        newUpvotes = Math.max(0, currentState.upvotes - 1);
+      } else {
+        newDownvotes = currentState.downvotes + 1;
+      }
     }
-  }, [isSignedIn, handleVote, onVoteUpdate, loading, isProcessing])
+
+    onVoteUpdate({ upvotes: newUpvotes, downvotes: newDownvotes });
+    
+    const success = await handleVote(discussionId, 'discussion', voteType)
+    if (success) {
+      // Update parent with final server state
+      const finalState = getVoteState(discussionId, 'discussion');
+      onVoteUpdate({ upvotes: finalState.upvotes, downvotes: finalState.downvotes });
+    }
+  }, [isSignedIn, handleVote, onVoteUpdate, loading, discussionId, getVoteState])
   
   return (
     <>

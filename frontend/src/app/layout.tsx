@@ -17,6 +17,7 @@ import { ClientOnly } from '@/components/client-only'
 import { ConditionalLayout } from '@/components/layout/conditional-layout'
 import { ErrorBoundary, ReactError31Fallback } from '@/components/error-boundary'
 import { NavigationLoader } from '@/components/ui/navigation-loader'
+import { VotingSyncProvider } from '@/contexts/voting-sync-context'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -59,15 +60,17 @@ export default function RootLayout({
             >
               <DebateProvider>
                 <VotingProvider>
-                  <FontSizeProvider>
-                    <Toaster position="bottom-right" />
-                    <ConditionalLayout>
-                      <ErrorBoundary fallback={ReactError31Fallback}>
-                        {children}
-                      </ErrorBoundary>
-                    </ConditionalLayout>
-                  </FontSizeProvider>
-                  <Analytics />
+                  <VotingSyncProvider>
+                    <FontSizeProvider>
+                      <Toaster position="bottom-right" />
+                      <ConditionalLayout>
+                        <ErrorBoundary fallback={ReactError31Fallback}>
+                          {children}
+                        </ErrorBoundary>
+                      </ConditionalLayout>
+                    </FontSizeProvider>
+                    <Analytics />
+                  </VotingSyncProvider>
                 </VotingProvider>
               </DebateProvider>
             </ThemeProvider>
