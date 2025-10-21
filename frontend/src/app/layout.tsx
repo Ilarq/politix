@@ -14,7 +14,7 @@ import { FontSizeProvider } from '@/components/font-size-provider'
 // import { AriaEliminator } from '@/components/accessibility/aria-eliminator'
 import { ClerkWrapper } from '@/components/auth/clerk-wrapper'
 import { ClientOnly } from '@/components/client-only'
-import { ConditionalLayout } from '@/components/layout/conditional-layout'
+import { SimpleLayout } from '@/components/layout/simple-layout'
 import { ErrorBoundary, ReactError31Fallback } from '@/components/error-boundary'
 
 const inter = Inter({ subsets: ['latin'] })
@@ -60,11 +60,11 @@ export default function RootLayout({
                 <VotingProvider>
                   <FontSizeProvider>
                     <Toaster position="bottom-right" />
-                    <ConditionalLayout>
+                    <SimpleLayout>
                       <ErrorBoundary fallback={ReactError31Fallback}>
                         {children}
                       </ErrorBoundary>
-                    </ConditionalLayout>
+                    </SimpleLayout>
                   </FontSizeProvider>
                   <Analytics />
                 </VotingProvider>

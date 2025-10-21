@@ -690,17 +690,14 @@ export default function Home() {
     };
   }, [nextRefresh]);
 
-  // Show loading while checking auth status
+  // Simple loading check - no auth required
   if (!isLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
       </div>
     );
   }
-
-  // Allow unauthenticated users to see the content and navigate
-  // The sidebar will be visible and functional for all users
 
   // Find the article with the most votes (new hot topic logic)
   const findHotTopic = async () => {
@@ -777,7 +774,7 @@ export default function Home() {
 
 
   return (
-    <main className="min-h-screen bg-background flex flex-col">
+    <div className="min-h-screen bg-white">
 
       {/* Top Search Bar - Full Width */}
       <div className="w-full bg-primary text-primary-foreground py-3 px-4">
