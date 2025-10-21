@@ -9,6 +9,7 @@ import { formatTimeAgo } from '@/lib/utils';
 import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
 import { DiscussionVoteButtons } from '@/components/ui/discussion-vote-buttons';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
+import { useVotingSync } from '@/contexts/voting-sync-context';
 
 // Helper function to get political affiliation for a comment (prioritizing current user's settings)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
@@ -79,6 +80,7 @@ export default function UserDiscussionPage() {
   const router = useRouter();
   const { user, isSignedIn } = useUser();
   const { getPreference } = useUserPreferences();
+  const { getVoteState, updateVoteState, loadUserVote } = useVotingSync();
   const discussionId = params.discussionId as string;
 
   const [discussion, setDiscussion] = useState<Discussion | null>(null);
@@ -91,15 +93,35 @@ export default function UserDiscussionPage() {
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
   const [replyTextboxes, setReplyTextboxes] = useState<{ [commentId: string]: string }>({});
   const [replyVotes, setReplyVotes] = useState<{ [replyId: string]: { upvotes: number; downvotes: number } }>({});
-  const [discussionVotes, setDiscussionVotes] = useState<{ upvotes: number; downvotes: number }>({ upvotes: 0, downvotes: 0 });
+
+  // Get vote state from global context
+  const globalVoteState = getVoteState(discussionId, 'discussion');
+  const [discussionVotes, setDiscussionVotes] = useState<{ upvotes: number; downvotes: number }>({ 
+    upvotes: globalVoteState.upvotes || 0, 
+    downvotes: globalVoteState.downvotes || 0 
+  });
+
+  // Sync local state with global state when it changes
+  useEffect(() => {
+    if (globalVoteState.upvotes !== undefined && globalVoteState.downvotes !== undefined) {
+      setDiscussionVotes({
+        upvotes: globalVoteState.upvotes,
+        downvotes: globalVoteState.downvotes
+      });
+    }
+  }, [globalVoteState.upvotes, globalVoteState.downvotes]);
 
   // Load discussion details and replies
   useEffect(() => {
     if (discussionId) {
       loadDiscussion();
       loadReplies();
+      // Load user's vote status
+      if (isSignedIn) {
+        loadUserVote(discussionId, 'discussion');
+      }
     }
-  }, [discussionId]);
+  }, [discussionId, isSignedIn, loadUserVote]);
 
   const loadDiscussion = async (retryCount = 0) => {
     try {
@@ -110,10 +132,20 @@ export default function UserDiscussionPage() {
         const data = await response.json();
         if (data.discussion) {
           setDiscussion(data.discussion);
-          setDiscussionVotes({ 
+          const voteCounts = { 
             upvotes: data.discussion.upvotes || 0, 
             downvotes: data.discussion.downvotes || 0 
+          };
+          setDiscussionVotes(voteCounts);
+          
+          // Initialize global voting state with the loaded discussion data
+          updateVoteState(discussionId, 'discussion', {
+            upvotes: voteCounts.upvotes,
+            downvotes: voteCounts.downvotes,
+            userVote: null, // Will be loaded separately
+            loading: false
           });
+          
           setError('');
           setRetrying(false);
           console.log('Discussion loaded successfully');
