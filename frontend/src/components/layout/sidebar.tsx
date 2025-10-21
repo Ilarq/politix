@@ -223,8 +223,13 @@ export function Sidebar() {
               <Link
                 key={link.href}
                 href={link.href}
+                onClick={(e) => {
+                  console.log('Sidebar link clicked:', link.href);
+                  // Close mobile sidebar when link is clicked
+                  setOpen(false);
+                }}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative",
+                  "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer",
                   collapsed && 'justify-center px-2 text-base',
                   isActive && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
                 )}
@@ -249,8 +254,13 @@ export function Sidebar() {
           {/* Settings link above Profile */}
           <Link
             href="/settings"
+            onClick={(e) => {
+              console.log('Settings link clicked');
+              // Close mobile sidebar when link is clicked
+              setOpen(false);
+            }}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative",
+              "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative cursor-pointer",
               collapsed && 'justify-center px-2 text-base',
               pathname === '/settings' && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
             )}

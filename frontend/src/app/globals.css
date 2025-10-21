@@ -154,6 +154,23 @@
   pointer-events: none;
 }
 
+/* Ensure sidebar navigation links always work */
+aside nav a,
+aside nav button {
+  pointer-events: auto !important;
+}
+
+/* Ensure sidebar itself is always interactive */
+aside {
+  pointer-events: auto !important;
+}
+
+/* Ensure all sidebar links are clickable */
+aside a[href] {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+}
+
 /* Ensure focusable elements inside aria-hidden elements can still receive focus */
 [aria-hidden="true"]:focus-within button,
 [aria-hidden="true"]:focus-within input,
