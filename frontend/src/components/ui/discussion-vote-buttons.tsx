@@ -108,7 +108,7 @@ export function DiscussionVoteButtons({
       <div className="flex items-center gap-1">
         <motion.button
           type="button"
-          disabled={loading || isProcessing}
+          disabled={loading}
           onClick={() => handleVoteClick('upvote')}
           animate={{ 
             color: flash === 'up' ? '#22c55e' : '#000',
@@ -122,7 +122,7 @@ export function DiscussionVoteButtons({
         </motion.button>
         <motion.button
           type="button"
-          disabled={loading || isProcessing}
+          disabled={loading}
           onClick={() => handleVoteClick('downvote')}
           animate={{ 
             color: flash === 'down' ? '#ef4444' : '#000',
