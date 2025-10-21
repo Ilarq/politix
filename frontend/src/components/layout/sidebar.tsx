@@ -156,6 +156,7 @@ export function Sidebar() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
   const { isSignedIn } = useAuthSafe();
 
   // Ensure we're on the client side before checking pathname
@@ -217,6 +218,17 @@ export function Sidebar() {
           </button>
         </div>
         <nav className="flex flex-col gap-2 flex-1">
+          {/* Test button to check if click events work at all */}
+          <button
+            onClick={() => {
+              console.log('Test button clicked!');
+              alert('Test button works!');
+            }}
+            className="mb-4 p-2 bg-red-500 text-white rounded"
+          >
+            Test Click
+          </button>
+          
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
@@ -225,14 +237,31 @@ export function Sidebar() {
                 href={link.href}
                 onClick={(e) => {
                   console.log('Sidebar link clicked:', link.href);
+                  console.log('Event details:', e);
+                  console.log('Event target:', e.target);
+                  console.log('Event currentTarget:', e.currentTarget);
+                  
+                  // Test if the click is actually being registered
+                  e.preventDefault();
+                  
+                  // Try programmatic navigation
+                  router.push(link.href);
+                  
                   // Close mobile sidebar when link is clicked
                   setOpen(false);
+                }}
+                onMouseDown={(e) => {
+                  console.log('Mouse down on link:', link.href);
+                }}
+                onMouseUp={(e) => {
+                  console.log('Mouse up on link:', link.href);
                 }}
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer",
                   collapsed && 'justify-center px-2 text-base',
                   isActive && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
                 )}
+                style={{ pointerEvents: 'auto', zIndex: 9999 }}
               >
                 <span className={cn(
                   "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
