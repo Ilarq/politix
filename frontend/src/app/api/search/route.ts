@@ -548,7 +548,7 @@ export async function GET(request: NextRequest) {
         totalArticles: allArticles.length,
         matchedArticles: searchResults.length,
         searchTerms: query ? query.toLowerCase().trim().split(/\s+/) : [],
-        sources: [...new Set(allArticles.map(a => a.sourceType))].join(', ')
+        sources: Array.from(new Set(allArticles.map(a => a.sourceType))).join(', ')
       }
     });
 
