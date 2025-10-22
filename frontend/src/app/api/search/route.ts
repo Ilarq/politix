@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
+import { supabase } from '@/lib/supabase';
 
 // Generate consistent article ID
 function generateArticleId(title: string, url: string): string {
@@ -19,13 +20,78 @@ async function fetchAllArticlesFromAPIs(): Promise<any[]> {
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
 
   try {
-    // 1. Fetch from GNews API (if available)
+    // 1. Fetch from GNews API directly (bypass internal API to avoid recursion)
     try {
-      const gnewsResponse = await fetch(`${baseUrl}/api/news`);
-      if (gnewsResponse.ok) {
-        const gnewsData = await gnewsResponse.json();
-        if (gnewsData.articles && Array.isArray(gnewsData.articles)) {
-          gnewsData.articles.forEach((article: any) => {
+      console.log('Fetching from GNews API directly...');
+      const gnewsApiKey = process.env.GNEWS_API_KEY;
+      
+      if (gnewsApiKey) {
+        const gnewsUrl = `https://gnews.io/api/v4/top-headlines?category=politics&lang=en&country=us&max=25&apikey=${gnewsApiKey}`;
+        
+        const gnewsResponse = await fetch(gnewsUrl, {
+          headers: {
+            'User-Agent': 'Politix/1.0',
+          },
+          signal: AbortSignal.timeout(10000)
+        });
+        
+        if (gnewsResponse.ok) {
+          const gnewsData = await gnewsResponse.json();
+          console.log('GNews API response:', gnewsData);
+          
+          if (gnewsData.articles && Array.isArray(gnewsData.articles)) {
+            gnewsData.articles.forEach((article: any) => {
+              const articleId = generateArticleId(article.title || 'Untitled', article.url || 'no-url');
+              const sanitizedId = sanitizeArticleHash(articleId);
+              
+              allArticles.push({
+                id: sanitizedId,
+                title: article.title || 'Untitled Article',
+                description: article.description || article.content || 'No description available',
+                source: { name: article.source?.name || article.source || 'Unknown Source' },
+                url: article.url || '#',
+                publishedAt: article.publishedAt || new Date().toISOString(),
+                category: article.category || 'general',
+                imageUrl: article.image || null,
+                upvotes: 0,
+                downvotes: 0,
+                totalVotes: 0,
+                comments: 0,
+                userVote: null,
+                lastUpdated: new Date().toISOString(),
+                votePercentage: 0,
+                sourceType: 'gnews'
+              });
+            });
+            console.log(`✅ Fetched ${gnewsData.articles.length} articles from GNews API`);
+          } else {
+            console.log('❌ GNews API returned no articles array');
+          }
+        } else {
+          console.log(`❌ GNews API response not ok: ${gnewsResponse.status}`);
+        }
+      } else {
+        console.log('❌ GNews API key not configured');
+      }
+    } catch (gnewsError) {
+      console.log('❌ GNews API not available:', gnewsError);
+    }
+
+    // 2. Fetch from cached articles in Supabase (fallback when GNews API is rate-limited)
+    try {
+      console.log('Fetching from cached articles in Supabase...');
+      if (supabase) {
+        const { data: cachedData, error: cacheError } = await supabase
+          .from('articles')
+          .select('*')
+          .eq('title', 'NEWS_CACHE')
+          .single();
+
+        if (!cacheError && cachedData) {
+          const cachedArticles = JSON.parse(cachedData.content || '[]');
+          console.log(`Found ${cachedArticles.length} cached articles`);
+          
+          cachedArticles.forEach((article: any) => {
             const articleId = generateArticleId(article.title || 'Untitled', article.url || 'no-url');
             const sanitizedId = sanitizeArticleHash(articleId);
             
@@ -45,17 +111,21 @@ async function fetchAllArticlesFromAPIs(): Promise<any[]> {
               userVote: null,
               lastUpdated: new Date().toISOString(),
               votePercentage: 0,
-              sourceType: 'gnews'
+              sourceType: 'cached'
             });
           });
-          console.log(`Fetched ${gnewsData.articles.length} articles from GNews API`);
+          console.log(`✅ Fetched ${cachedArticles.length} articles from cached Supabase data`);
+        } else {
+          console.log('❌ No cached articles found in Supabase');
         }
+      } else {
+        console.log('❌ Supabase not configured');
       }
-    } catch (gnewsError) {
-      console.log('GNews API not available:', gnewsError);
+    } catch (cacheError) {
+      console.log('❌ Error fetching cached articles:', cacheError);
     }
 
-    // 2. Fetch from historical search API
+    // 3. Fetch from historical search API
     try {
       const historicalResponse = await fetch(`${baseUrl}/api/historical-search`);
       if (historicalResponse.ok) {
