@@ -56,12 +56,37 @@ export class NewsCacheService {
   private maxCacheSize: number = 400; // Keep 400 articles max
   private isUpdating: boolean = false;
 
-  // RSS Feed URLs for supplemental news
+  // RSS Feed URLs for comprehensive news coverage
   private rssFeeds = [
+    // General News
     { url: 'https://rss.cnn.com/rss/edition.rss', source: 'CNN', category: 'general' },
     { url: 'https://feeds.bbci.co.uk/news/rss.xml', source: 'BBC News', category: 'general' },
+    { url: 'https://feeds.reuters.com/reuters/topNews', source: 'Reuters', category: 'general' },
+    { url: 'https://feeds.npr.org/1001/rss.xml', source: 'NPR', category: 'general' },
+    
+    // Politics
     { url: 'https://www.politico.com/rss/politicopicks.xml', source: 'Politico', category: 'politics' },
-    { url: 'https://rss.cnn.com/rss/cnn_allpolitics.rss', source: 'CNN Politics', category: 'politics' }
+    { url: 'https://rss.cnn.com/rss/cnn_allpolitics.rss', source: 'CNN Politics', category: 'politics' },
+    { url: 'https://feeds.feedburner.com/realclearpolitics/qlXi', source: 'RealClearPolitics', category: 'politics' },
+    
+    // International & Cultural News
+    { url: 'https://feeds.bbci.co.uk/news/world/rss.xml', source: 'BBC World', category: 'international' },
+    { url: 'https://feeds.reuters.com/reuters/worldNews', source: 'Reuters World', category: 'international' },
+    { url: 'https://feeds.feedburner.com/euronews/en/home/', source: 'Euronews', category: 'international' },
+    { url: 'https://feeds.feedburner.com/euronews/en/culture/', source: 'Euronews Culture', category: 'culture' },
+    
+    // Arts & Culture
+    { url: 'https://feeds.bbci.co.uk/news/entertainment/rss.xml', source: 'BBC Entertainment', category: 'culture' },
+    { url: 'https://feeds.feedburner.com/artsjournal', source: 'Arts Journal', category: 'culture' },
+    { url: 'https://feeds.feedburner.com/artnews', source: 'Art News', category: 'culture' },
+    
+    // French News (for Louvre coverage)
+    { url: 'https://feeds.feedburner.com/france24/en', source: 'France 24', category: 'international' },
+    { url: 'https://feeds.feedburner.com/lemondefr', source: 'Le Monde', category: 'international' },
+    
+    // Breaking News
+    { url: 'https://feeds.feedburner.com/breakingnews', source: 'Breaking News', category: 'breaking' },
+    { url: 'https://feeds.feedburner.com/apnews', source: 'AP News', category: 'breaking' }
   ];
 
   private constructor() {
@@ -122,6 +147,7 @@ export class NewsCacheService {
       const uniqueArticles = this.removeDuplicates(allArticles);
 
       await this.saveToCache(uniqueArticles);
+      await this.archiveArticlesPermanently(uniqueArticles);
       await this.cleanupOldArticles();
 
     } catch (error) {
@@ -132,7 +158,7 @@ export class NewsCacheService {
   }
 
   /**
-   * Fetch articles from NewsAPI.org
+   * Fetch articles from NewsAPI.org with diverse categories
    */
   private async fetchFromNewsAPI(): Promise<NewsArticle[]> {
     if (!this.newsApiKey) {
@@ -140,32 +166,69 @@ export class NewsCacheService {
       return [];
     }
 
-    const response = await axios.get<NewsApiResponse>('https://newsapi.org/v2/everything', {
-      params: {
-        q: 'president OR politics OR government OR congress OR senate OR election OR policy',
-        language: 'en',
-        sortBy: 'publishedAt',
-        pageSize: 50,
-        apiKey: this.newsApiKey,
-      },
-      timeout: 10000,
-    });
+    const allArticles: NewsArticle[] = [];
+    
+    // Fetch political news
+    try {
+      const politicsResponse = await axios.get<NewsApiResponse>('https://newsapi.org/v2/everything', {
+        params: {
+          q: 'president OR politics OR government OR congress OR senate OR election OR policy',
+          language: 'en',
+          sortBy: 'publishedAt',
+          pageSize: 25,
+          apiKey: this.newsApiKey,
+        },
+        timeout: 10000,
+      });
 
-    return response.data.articles
-      .filter(article => article.title && article.url && article.publishedAt)
-      .map(article => ({
-        title: article.title,
-        source: article.source.name,
-        url: article.url,
-        publishedAt: new Date(article.publishedAt),
-        description: article.description || undefined,
-        imageUrl: article.urlToImage || undefined,
-        category: 'politics'
-      }));
+      allArticles.push(...politicsResponse.data.articles
+        .filter(article => article.title && article.url && article.publishedAt)
+        .map(article => ({
+          title: article.title,
+          source: article.source.name,
+          url: article.url,
+          publishedAt: new Date(article.publishedAt),
+          description: article.description || undefined,
+          imageUrl: article.urlToImage || undefined,
+          category: 'politics'
+        })));
+    } catch (error) {
+      console.error('Error fetching political news from NewsAPI:', error);
+    }
+
+    // Fetch cultural/art news
+    try {
+      const cultureResponse = await axios.get<NewsApiResponse>('https://newsapi.org/v2/everything', {
+        params: {
+          q: 'museum OR art OR culture OR louvre OR paris OR france OR breaking',
+          language: 'en',
+          sortBy: 'publishedAt',
+          pageSize: 25,
+          apiKey: this.newsApiKey,
+        },
+        timeout: 10000,
+      });
+
+      allArticles.push(...cultureResponse.data.articles
+        .filter(article => article.title && article.url && article.publishedAt)
+        .map(article => ({
+          title: article.title,
+          source: article.source.name,
+          url: article.url,
+          publishedAt: new Date(article.publishedAt),
+          description: article.description || undefined,
+          imageUrl: article.urlToImage || undefined,
+          category: 'culture'
+        })));
+    } catch (error) {
+      console.error('Error fetching cultural news from NewsAPI:', error);
+    }
+
+    return allArticles;
   }
 
   /**
-   * Fetch articles from GNews
+   * Fetch articles from GNews with diverse categories
    */
   private async fetchFromGNews(): Promise<NewsArticle[]> {
     if (!this.gNewsApiKey) {
@@ -173,28 +236,65 @@ export class NewsCacheService {
       return [];
     }
 
-    const response = await axios.get<GNewsResponse>('https://gnews.io/api/v4/search', {
-      params: {
-        q: 'politics OR government OR president OR congress OR election',
-        lang: 'en',
-        country: 'us',
-        max: 50,
-        apikey: this.gNewsApiKey,
-      },
-      timeout: 10000,
-    });
+    const allArticles: NewsArticle[] = [];
+    
+    // Fetch political news
+    try {
+      const politicsResponse = await axios.get<GNewsResponse>('https://gnews.io/api/v4/search', {
+        params: {
+          q: 'politics OR government OR president OR congress OR election',
+          lang: 'en',
+          country: 'us',
+          max: 25,
+          apikey: this.gNewsApiKey,
+        },
+        timeout: 10000,
+      });
 
-    return response.data.articles
-      .filter(article => article.title && article.url && article.publishedAt)
-      .map(article => ({
-        title: article.title,
-        source: article.source.name,
-        url: article.url,
-        publishedAt: new Date(article.publishedAt),
-        description: article.description || undefined,
-        imageUrl: article.image || undefined,
-        category: 'politics'
-      }));
+      allArticles.push(...politicsResponse.data.articles
+        .filter(article => article.title && article.url && article.publishedAt)
+        .map(article => ({
+          title: article.title,
+          source: article.source.name,
+          url: article.url,
+          publishedAt: new Date(article.publishedAt),
+          description: article.description || undefined,
+          imageUrl: article.image || undefined,
+          category: 'politics'
+        })));
+    } catch (error) {
+      console.error('Error fetching political news from GNews:', error);
+    }
+
+    // Fetch cultural/art news
+    try {
+      const cultureResponse = await axios.get<GNewsResponse>('https://gnews.io/api/v4/search', {
+        params: {
+          q: 'museum OR art OR culture OR louvre OR paris OR france OR breaking',
+          lang: 'en',
+          country: 'us',
+          max: 25,
+          apikey: this.gNewsApiKey,
+        },
+        timeout: 10000,
+      });
+
+      allArticles.push(...cultureResponse.data.articles
+        .filter(article => article.title && article.url && article.publishedAt)
+        .map(article => ({
+          title: article.title,
+          source: article.source.name,
+          url: article.url,
+          publishedAt: new Date(article.publishedAt),
+          description: article.description || undefined,
+          imageUrl: article.image || undefined,
+          category: 'culture'
+        })));
+    } catch (error) {
+      console.error('Error fetching cultural news from GNews:', error);
+    }
+
+    return allArticles;
   }
 
   /**
@@ -346,7 +446,7 @@ export class NewsCacheService {
         });
 
         // Delete the oldest articles
-        const deleteResult = await prisma.newsCache.deleteMany({
+        await prisma.newsCache.deleteMany({
           where: {
             id: {
               in: oldestArticles.map(article => article.id)
@@ -467,11 +567,63 @@ export class NewsCacheService {
   }
 
   /**
+   * Archive articles permanently for historical search
+   */
+  private async archiveArticlesPermanently(articles: NewsArticle[]): Promise<void> {
+    try {
+      console.log(`Archiving ${articles.length} articles permanently...`);
+      
+      for (const article of articles) {
+        try {
+          // Generate article ID if not present
+          const articleId = this.generateArticleId(article.title, article.url);
+          
+          // Archive the article using the database function
+          await prisma.$executeRaw`
+            SELECT archive_article_with_keywords(
+              ${articleId}::text,
+              ${article.title}::text,
+              ${article.description || null}::text,
+              ${null}::text, -- content not available in NewsArticle interface
+              ${article.url || null}::text,
+              ${article.source || null}::text,
+              ${null}::text, -- source_url not available
+              ${article.publishedAt || null}::timestamp with time zone,
+              ${null}::text, -- image_url not available in NewsArticle interface
+              ${article.category || 'politics'}::text,
+              ${null}::text[] -- tags not available in NewsArticle interface
+            );
+          `;
+          
+        } catch (error) {
+          console.error(`Error archiving article "${article.title}":`, error);
+          // Continue with other articles even if one fails
+        }
+      }
+      
+      console.log(`Successfully archived ${articles.length} articles permanently`);
+    } catch (error) {
+      console.error('Error in permanent archiving:', error);
+      // Don't throw - this shouldn't break the main cache update process
+    }
+  }
+
+  /**
+   * Generate consistent article ID
+   */
+  private generateArticleId(title: string, url: string): string {
+    const crypto = require('crypto');
+    const combined = `${title}-${url}`;
+    const hash = crypto.createHash('md5').update(combined).digest('hex');
+    return `news-${hash.substring(0, 16).toUpperCase()}`;
+  }
+
+  /**
    * Force clear the entire cache (use with caution)
    */
   public async clearCache(): Promise<void> {
     try {
-      const result = await prisma.newsCache.deleteMany({});
+      await prisma.newsCache.deleteMany({});
     } catch (error) {
       console.error('Error clearing cache:', error);
       throw new Error('Failed to clear cache');

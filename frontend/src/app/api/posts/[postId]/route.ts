@@ -1,5 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import crypto from 'crypto';
+
+// Generate consistent article ID (same as search API)
+function generateArticleId(title: string, url: string): string {
+  const combined = `${title}-${url}`;
+  const hash = crypto.createHash('md5').update(combined).digest('hex');
+  return `news-${hash.substring(0, 16).toUpperCase()}`;
+}
+
+// Sanitize article hash for database storage (same as search API)
+function sanitizeArticleHash(hash: string): string {
+  return hash.replace(/[^a-zA-Z0-9]/g, '');
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -234,8 +247,223 @@ export async function GET(
       console.error('Error fetching from search API:', searchError);
     }
 
-    // If not found in search API, check for vote data and return archived article
-    
+    // If not found in search API, try a more comprehensive search approach
+    try {
+      // Try searching with broader terms that might match the article ID
+      // For news articles with IDs like "newsE8D973A8F91258F4", try searching for "news" or common political terms
+      const searchTerms = ['news', 'politics', 'climate', 'agreement', 'paris'];
+      
+      for (const term of searchTerms) {
+        const comprehensiveSearchResponse = await fetch(`${request.nextUrl.origin}/api/search?q=${encodeURIComponent(term)}&limit=20`);
+        if (comprehensiveSearchResponse.ok) {
+          const comprehensiveSearchData = await comprehensiveSearchResponse.json();
+          const article = comprehensiveSearchData.results?.find((a: any) => a.id === postId);
+          
+          if (article) {
+            console.log('Found article in comprehensive search:', article);
+            
+            // Get vote counts from the vote storage
+            const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
+            let voteCounts = { upvotes: 0, downvotes: 0 };
+            if (voteResponse.ok) {
+              const voteData = await voteResponse.json();
+              voteCounts = { upvotes: voteData.upvotes || 0, downvotes: voteData.downvotes || 0 };
+            }
+            
+            // Return the full article with vote data
+            const fullArticle = {
+              id: article.id,
+              title: article.title,
+              description: article.description,
+              source: article.source,
+              url: article.url,
+              publishedAt: article.publishedAt,
+              category: article.category,
+              imageUrl: article.imageUrl,
+              upvotes: voteCounts.upvotes,
+              downvotes: voteCounts.downvotes,
+              totalVotes: voteCounts.upvotes + voteCounts.downvotes,
+              comments: article.comments || 0,
+              userVote: null,
+              lastUpdated: new Date().toISOString(),
+              votePercentage: voteCounts.upvotes + voteCounts.downvotes > 0 ? 
+                Math.round((voteCounts.upvotes / (voteCounts.upvotes + voteCounts.downvotes)) * 100) : 0,
+              // Additional fields for compatibility
+              content: article.description,
+              newsSource: article.source?.name || article.source,
+              newsUrl: article.url,
+              createdAt: article.publishedAt,
+              isFromComprehensiveSearch: true
+            };
+
+            return NextResponse.json(fullArticle);
+          }
+        }
+      }
+    } catch (comprehensiveSearchError) {
+      console.error('Error in comprehensive search:', comprehensiveSearchError);
+    }
+
+    // If still not found, try to generate the article from known fallback content
+    // This handles cases where the article ID matches known fallback articles
+    try {
+      // Define fallback content (same as search API)
+      const fallbackContent = {
+        'paris': [
+          {
+            title: 'Paris Climate Agreement Updates and Global Impact',
+            description: 'Recent developments in the Paris Climate Agreement and its effects on global climate policy.',
+            source: 'Climate News',
+            category: 'environment'
+          }
+        ],
+        'japan': [
+          {
+            title: 'Japan Economic Recovery and Monetary Policy Updates',
+            description: 'Latest developments in Japan\'s economic recovery and Bank of Japan monetary policy decisions.',
+            source: 'Economic News',
+            category: 'economy'
+          },
+          {
+            title: 'Japan-US Trade Relations and Technology Cooperation',
+            description: 'Current state of trade relations between Japan and the United States, focusing on technology partnerships.',
+            source: 'Trade News',
+            category: 'international'
+          }
+        ],
+        'nvidia': [
+          {
+            title: 'NVIDIA AI Chip Demand and Market Performance',
+            description: 'Analysis of NVIDIA\'s recent market performance and the growing demand for AI chips.',
+            source: 'Technology News',
+            category: 'technology'
+          },
+          {
+            title: 'NVIDIA Data Center Revenue and Cloud Computing Growth',
+            description: 'Latest financial results showing NVIDIA\'s data center revenue growth and cloud computing expansion.',
+            source: 'Financial News',
+            category: 'business'
+          }
+        ]
+      };
+
+      // Generate all possible fallback articles with correct IDs
+      const fallbackArticles: any[] = [];
+      for (const [keyword, articles] of Object.entries(fallbackContent)) {
+        articles.forEach((article, index) => {
+          const articleId = generateArticleId(article.title, `fallback-${keyword}-${index}`);
+          const sanitizedId = sanitizeArticleHash(articleId);
+          
+          fallbackArticles.push({
+            id: sanitizedId,
+            title: article.title,
+            description: article.description,
+            source: { name: article.source },
+            url: '#',
+            publishedAt: new Date().toISOString(),
+            category: article.category
+          });
+        });
+      }
+      
+      const fallbackArticle = fallbackArticles.find(a => a.id === postId);
+      if (fallbackArticle) {
+        console.log('Found article in fallback content:', fallbackArticle);
+        
+        // Get vote counts from the vote storage
+        const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
+        let voteCounts = { upvotes: 0, downvotes: 0 };
+        if (voteResponse.ok) {
+          const voteData = await voteResponse.json();
+          voteCounts = { upvotes: voteData.upvotes || 0, downvotes: voteData.downvotes || 0 };
+        }
+        
+        const fullArticle = {
+          id: fallbackArticle.id,
+          title: fallbackArticle.title,
+          description: fallbackArticle.description,
+          source: fallbackArticle.source,
+          url: fallbackArticle.url,
+          publishedAt: fallbackArticle.publishedAt,
+          category: fallbackArticle.category,
+          imageUrl: null,
+          upvotes: voteCounts.upvotes,
+          downvotes: voteCounts.downvotes,
+          totalVotes: voteCounts.upvotes + voteCounts.downvotes,
+          comments: 0,
+          userVote: null,
+          lastUpdated: new Date().toISOString(),
+          votePercentage: voteCounts.upvotes + voteCounts.downvotes > 0 ? 
+            Math.round((voteCounts.upvotes / (voteCounts.upvotes + voteCounts.downvotes)) * 100) : 0,
+          // Additional fields for compatibility
+          content: fallbackArticle.description,
+          newsSource: fallbackArticle.source?.name || 'Unknown Source',
+          newsUrl: fallbackArticle.url,
+          createdAt: fallbackArticle.publishedAt,
+          isFromFallback: true
+        };
+
+        return NextResponse.json(fullArticle);
+      }
+    } catch (fallbackError) {
+      console.error('Error in fallback content lookup:', fallbackError);
+    }
+
+    // If not found in comprehensive search, try to get article details from article_details table
+    try {
+      if (supabase) {
+        const { data: articleDetails, error: detailsError } = await supabase
+          .from('article_details')
+          .select('*')
+          .eq('article_id', postId)
+          .single();
+        
+        if (!detailsError && articleDetails) {
+          console.log('Found article details in article_details table:', articleDetails);
+          
+          // Get vote counts from the vote storage
+          const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);
+          let voteCounts = { upvotes: 0, downvotes: 0 };
+          if (voteResponse.ok) {
+            const voteData = await voteResponse.json();
+            voteCounts = { upvotes: voteData.upvotes || 0, downvotes: voteData.downvotes || 0 };
+          }
+          
+          const articleFromDetails = {
+            id: postId,
+            title: articleDetails.title || 'No title',
+            description: articleDetails.description || 'No description available',
+            source: {
+              name: articleDetails.source_name || 'Unknown Source'
+            },
+            url: articleDetails.url || '#',
+            publishedAt: articleDetails.published_at || new Date().toISOString(),
+            category: articleDetails.category || 'politics',
+            imageUrl: articleDetails.image_url || null,
+            upvotes: voteCounts.upvotes,
+            downvotes: voteCounts.downvotes,
+            totalVotes: voteCounts.upvotes + voteCounts.downvotes,
+            comments: 0,
+            userVote: null,
+            lastUpdated: new Date().toISOString(),
+            votePercentage: voteCounts.upvotes + voteCounts.downvotes > 0 ? 
+              Math.round((voteCounts.upvotes / (voteCounts.upvotes + voteCounts.downvotes)) * 100) : 0,
+            // Additional fields for compatibility
+            content: articleDetails.description || articleDetails.title,
+            newsSource: articleDetails.source_name || 'Unknown Source',
+            newsUrl: articleDetails.url || '#',
+            createdAt: articleDetails.published_at || new Date().toISOString(),
+            isFromDetails: true
+          };
+
+          return NextResponse.json(articleFromDetails);
+        }
+      }
+    } catch (detailsError) {
+      console.error('Error fetching from article_details table:', detailsError);
+    }
+
+    // If not found in article_details, check for vote data and return archived article
     try {
       // Get vote counts from the vote storage
       const voteResponse = await fetch(`${request.nextUrl.origin}/api/vote/${postId}`);

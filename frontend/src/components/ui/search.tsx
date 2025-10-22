@@ -12,11 +12,15 @@ import { useRouter } from 'next/navigation';
 interface SearchResult {
   id: string;
   title: string;
-  content: string;
-  source: string;
+  description?: string;
+  content?: string;
+  source: {
+    name: string;
+  } | string;
   url: string;
   publishedAt: string;
-  commentCount: number;
+  comments?: number;
+  commentCount?: number;
   upvotes: number;
   downvotes: number;
 }
@@ -43,13 +47,36 @@ export function SearchModal({ onClose }: SearchProps) {
     setError(null);
 
     try {
+      console.log('Searching for:', searchQuery);
       const response = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}`);
+      console.log('Search response status:', response.status);
+      
       if (!response.ok) {
-        throw new Error('Search failed');
+        throw new Error(`Search failed with status ${response.status}`);
       }
+      
       const data = await response.json();
-      setResults(data.results || []);
+      console.log('Search response data:', data);
+      
+      // Transform the API response to match our interface
+      const transformedResults = (data.results || []).map((result: any) => ({
+        id: result.id,
+        title: result.title,
+        description: result.description,
+        content: result.content || result.description,
+        source: result.source,
+        url: result.url,
+        publishedAt: result.publishedAt,
+        comments: result.comments || 0,
+        commentCount: result.comments || 0,
+        upvotes: result.upvotes || 0,
+        downvotes: result.downvotes || 0
+      }));
+      
+      console.log('Transformed results:', transformedResults);
+      setResults(transformedResults);
     } catch (err) {
+      console.error('Search error:', err);
       setError('Failed to search articles');
       setResults([]);
     } finally {
@@ -68,11 +95,6 @@ export function SearchModal({ onClose }: SearchProps) {
     }
   };
 
-  const handleArticleClick = (article: SearchResult) => {
-    // Navigate to discussions page with article context
-    router.push(`/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`);
-    onClose(); // Close the search modal
-  };
 
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -166,7 +188,33 @@ export function SearchModal({ onClose }: SearchProps) {
             <Card 
               key={article.id} 
               className="m-4 p-4 hover:bg-muted/50 transition-colors cursor-pointer"
-              onClick={() => handleArticleClick(article)}
+              onClick={() => {
+                console.log('Article card clicked:', article.title, article.id);
+                const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
+                console.log('Navigating to:', url);
+                console.log('Current URL before navigation:', window.location.href);
+                
+                // Try router.push first
+                try {
+                  router.push(url);
+                  console.log('Router.push called');
+                  
+                  // Check if navigation worked after a short delay
+                  setTimeout(() => {
+                    console.log('URL after 100ms delay:', window.location.href);
+                    if (window.location.href === 'https://www.debatepolitix.com/') {
+                      console.log('Router.push failed, using window.location fallback');
+                      window.location.href = url;
+                    }
+                  }, 100);
+                } catch (error) {
+                  console.error('Router.push error:', error);
+                  console.log('Using window.location fallback due to error');
+                  window.location.href = url;
+                }
+                
+                onClose(); // Close the search modal
+              }}
             >
               <div className="space-y-3">
                 {/* Article Header */}
@@ -176,12 +224,12 @@ export function SearchModal({ onClose }: SearchProps) {
                       {article.title}
                     </h3>
                     <p className="text-muted-foreground text-sm line-clamp-2">
-                      {article.content}
+                      {article.content || article.description || 'No description available'}
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <Badge variant="secondary" className="text-xs">
-                      {safeRender(article.source)}
+                      {typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'}
                     </Badge>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">
                       <Clock className="w-3 h-3" />
@@ -211,7 +259,7 @@ export function SearchModal({ onClose }: SearchProps) {
                       e.stopPropagation();
                       window.open(article.url, '_blank');
                     }}
-                    className="text-xs"
+                    className="text-xs bg-blue-600 hover:bg-blue-700 text-white border-0"
                   >
                     Read Article
                   </Button>
@@ -220,7 +268,30 @@ export function SearchModal({ onClose }: SearchProps) {
                     variant="outline"
                     onClick={(e) => {
                       e.stopPropagation();
-                      window.location.href = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
+                      console.log('View Discussion button clicked:', article.title, article.id);
+                      const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
+                      console.log('Navigating to:', url);
+                      
+                      // Try router.push first
+                      try {
+                        router.push(url);
+                        console.log('Router.push called');
+                        
+                        // Check if navigation worked after a short delay
+                        setTimeout(() => {
+                          console.log('URL after 100ms delay:', window.location.href);
+                          if (window.location.href === 'https://www.debatepolitix.com/') {
+                            console.log('Router.push failed, using window.location fallback');
+                            window.location.href = url;
+                          }
+                        }, 100);
+                      } catch (error) {
+                        console.error('Router.push error:', error);
+                        console.log('Using window.location fallback due to error');
+                        window.location.href = url;
+                      }
+                      
+                      onClose();
                     }}
                     className="text-xs"
                   >

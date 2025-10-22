@@ -79,17 +79,21 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { vote } = body; // 'approve' or 'disapprove'
     
-    // Get user ID from Clerk authentication or request body
+    // Get user ID from Clerk authentication - require authentication
     let userId = null;
     try {
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
+      console.error('Authentication error:', authError);
     }
     
-    // If no authenticated user ID, get from request body (for anonymous users)
+    // Require authentication - no anonymous voting allowed
     if (!userId) {
-      userId = getUserIdFromRequest(body);
+      return NextResponse.json({
+        success: false,
+        error: 'Authentication required to vote'
+      }, { status: 401 });
     }
     
     if (vote !== 'approve' && vote !== 'disapprove') {

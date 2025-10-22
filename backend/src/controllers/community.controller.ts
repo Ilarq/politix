@@ -11,7 +11,6 @@ export class CommunityController {
     try {
       // Get real-time active users count
       const usersOnline = realtimeTracker.getActiveUsersCount();
-      const activeUsers = realtimeTracker.getActiveUsers();
       
       // Get real-time active discussions count
       const activeDiscussions = realtimeTracker.getActiveDiscussionsCount();

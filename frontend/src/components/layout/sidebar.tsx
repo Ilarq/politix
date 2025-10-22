@@ -119,7 +119,7 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
 
       {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute bottom-full left-0 right-0 mb-2 bg-card border border-border rounded-lg shadow-lg z-50">
+        <div className="fixed bottom-4 left-4 right-4 md:absolute md:bottom-full md:left-0 md:right-0 md:mb-2 bg-card border border-border rounded-lg shadow-lg z-[9999]">
           <div className="py-2">
             <button
               onClick={handleClerkProfileClick}
@@ -298,19 +298,40 @@ export function Sidebar() {
         {isSignedIn ? (
           <CustomProfileDropdown collapsed={collapsed} />
         ) : (
-          <Link
-            href="/sign-up"
+          <button
+            onClick={() => {
+              console.log('Sign up button clicked, navigating to /welcome');
+              console.log('Router object:', router);
+              console.log('Current pathname:', pathname);
+              
+              try {
+                router.push('/welcome');
+                console.log('Router.push called successfully');
+                
+                // Fallback navigation after a short delay
+                setTimeout(() => {
+                  if (window.location.pathname !== '/welcome') {
+                    console.log('Router.push failed, using window.location fallback');
+                    window.location.href = '/welcome';
+                  }
+                }, 100);
+              } catch (error) {
+                console.error('Router.push error:', error);
+                window.location.href = '/welcome';
+              }
+              
+              setOpen(false);
+            }}
             className={cn(
               "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
               collapsed && 'justify-center px-2 text-base'
             )}
-            onClick={() => setOpen(false)}
           >
             <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
               <LogIn size={20} />
             </span>
             {!collapsed && <span className="truncate">Sign Up</span>}
-          </Link>
+          </button>
         )}
       </aside>
       {/* Feedback Button absolutely at the bottom */}

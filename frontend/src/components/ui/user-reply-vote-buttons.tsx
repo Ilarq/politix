@@ -1,8 +1,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useUserReplyVote } from '@/hooks/use-user-reply-vote'
-import { useAuthSafe } from '@/hooks/use-auth-safe'
-import { SignInPrompt } from '@/components/ui/signin-prompt'
+import { useAuthNotification } from '@/hooks/use-auth-notification'
 
 export function UserReplyVoteButtons({ 
   replyId, 
@@ -16,14 +15,16 @@ export function UserReplyVoteButtons({
   onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void 
 }) {
   const { upvotes, downvotes, userVote, loading, isProcessing, handleVote } = useUserReplyVote(replyId, initialUpvotes, initialDownvotes)
-  const { isSignedIn } = useAuthSafe()
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
+  const { handleAuthAction } = useAuthNotification()
   const [flash, setFlash] = useState('')
   const lastClickTime = useRef(0)
   
   const handleVoteClick = useCallback(async (voteType: 'upvote' | 'downvote') => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true)
+    const canProceed = handleAuthAction('vote', () => {
+      // This will only run if user is signed in
+    })
+    
+    if (!canProceed) {
       return
     }
     
@@ -43,7 +44,7 @@ export function UserReplyVoteButtons({
     if (newCounts) {
       onVoteUpdate(newCounts)
     }
-  }, [isSignedIn, handleVote, onVoteUpdate])
+  }, [handleAuthAction, handleVote, onVoteUpdate])
   
   return (
     <>
@@ -77,12 +78,6 @@ export function UserReplyVoteButtons({
           ↓ {downvotes}
         </motion.button>
       </div>
-      
-      <SignInPrompt 
-        action="vote"
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
     </>
   )
 }

@@ -1,8 +1,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useGlobalVote } from '@/hooks/use-global-vote'
-import { useAuthSafe } from '@/hooks/use-auth-safe'
-import { SignInPrompt } from '@/components/ui/signin-prompt'
+import { useAuthNotification } from '@/hooks/use-auth-notification'
 
 export function DiscussionVoteButtons({ 
   discussionId, 
@@ -22,14 +21,16 @@ export function DiscussionVoteButtons({
     initialDownvotes,
   })
   
-  const { isSignedIn } = useAuthSafe()
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
+  const { handleAuthAction } = useAuthNotification()
   const [flash, setFlash] = useState('')
   const lastClickTime = useRef(0)
   
   const handleVoteClick = useCallback(async (voteType: 'upvote' | 'downvote') => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true)
+    const canProceed = handleAuthAction('vote', () => {
+      // This will only run if user is signed in
+    })
+    
+    if (!canProceed) {
       return
     }
     
@@ -56,7 +57,7 @@ export function DiscussionVoteButtons({
       // Notify parent component of the update
       onVoteUpdate({ upvotes, downvotes })
     }
-  }, [isSignedIn, loading, handleVote, onVoteUpdate, upvotes, downvotes])
+  }, [handleAuthAction, loading, handleVote, onVoteUpdate, upvotes, downvotes])
   
   return (
     <>
@@ -117,15 +118,6 @@ export function DiscussionVoteButtons({
           <span className="font-medium">{downvotes}</span>
         </motion.button>
       </div>
-      
-      {/* Sign In Prompt */}
-      {showSignInPrompt && (
-      <SignInPrompt
-        action="vote"
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
-      )}
     </>
   )
 }

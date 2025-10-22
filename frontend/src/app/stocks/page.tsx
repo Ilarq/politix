@@ -38,7 +38,7 @@ export default function StocksPage() {
   const [expandedStocks, setExpandedStocks] = useState<Set<string>>(new Set())
   const [loadingNews, setLoadingNews] = useState<Set<string>>(new Set())
   const [sortBy, setSortBy] = useState<'symbol' | 'name' | 'price' | 'change' | 'changePercent' | 'alphabetical' | 'sector'>('symbol')
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
 
   // Fetch news for a specific stock
   const fetchStockNews = async (symbol: string, change?: number, changePercent?: number) => {

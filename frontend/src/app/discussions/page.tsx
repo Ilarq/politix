@@ -59,6 +59,7 @@ import { useVote } from '@/hooks/use-vote';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { SignInPrompt } from '@/components/ui/signin-prompt';
+import { useAuthNotification } from '@/hooks/use-auth-notification';
 import { ConfirmationModal } from '@/components/ui/confirmation-modal';
 import { BackButton } from '@/components/ui/back-button';
 
@@ -296,11 +297,20 @@ function DiscussionReplyComponent({
 export default function DiscussionsPage() {
   const searchParams = useSearchParams();
   const postId = searchParams.get('postId');
-  const articleTitle = searchParams.get('article');
+  const effectiveTitle = searchParams.get('article');
   const articleId = searchParams.get('id');
+  
+  console.log('Discussions page loaded with searchParams:', {
+    postId,
+    effectiveTitle,
+    articleId,
+    allParams: Object.fromEntries(searchParams.entries())
+  });
+  
   const { isSignedIn, getToken } = useAuthSafe();
   const { user } = useUserSafe();
   const { getPreference, setPreference } = useUserPreferences();
+  const { handleAuthAction } = useAuthNotification();
   
   // UI State for discussions and interactions
   const [post, setPost] = useState<any>(null)
@@ -316,7 +326,6 @@ export default function DiscussionsPage() {
   const [showReportModal, setShowReportModal] = useState(false)
   const [isSubmittingReport, setIsSubmittingReport] = useState(false)
   const [signInAction, setSignInAction] = useState<'comment' | 'vote' | 'interact'>('comment')
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
   const [articleFilter, setArticleFilter] = useState('')
   const [sortedArticles, setSortedArticles] = useState<any[]>([])
   const [commentFilter, setCommentFilter] = useState('')
@@ -434,10 +443,13 @@ export default function DiscussionsPage() {
   }, [pathname]);
 
   useEffect(() => {
+    console.log('Discussions page useEffect triggered:', { postId, articleId, effectiveTitle });
     if (postId) {
+      console.log('Fetching post:', postId);
       fetchPost();
       fetchComments();
     } else if (articleId) {
+      console.log('Fetching article details:', articleId, effectiveTitle);
       // Try to fetch article details first
       fetchArticleDetails();
       fetchArticleComments();
@@ -460,8 +472,8 @@ export default function DiscussionsPage() {
   }, []);
 
   // Add discussion to user's list when they join
-  const addDiscussionToUserList = async (articleTitle: string, articleId: string) => {
-    if (!articleTitle || !articleId) {
+  const addDiscussionToUserList = async (effectiveTitle: string, articleId: string) => {
+    if (!effectiveTitle || !articleId) {
       return;
     }
     
@@ -476,8 +488,8 @@ export default function DiscussionsPage() {
       // Create new discussion entry for user
       const newUserDiscussion = {
         id: `user-disc-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
-        title: articleTitle,
-        content: `Discussion about: ${articleTitle}`,
+        title: effectiveTitle,
+        content: `Discussion about: ${effectiveTitle}`,
         articleId: articleId,
         author: user?.username || user?.firstName || 'Anonymous',
         createdAt: new Date().toISOString(),
@@ -496,8 +508,8 @@ export default function DiscussionsPage() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            title: articleTitle,
-            content: `Discussion about: ${articleTitle}`,
+            title: effectiveTitle,
+            content: `Discussion about: ${effectiveTitle}`,
             articleId: articleId,
             type: 'user'  // Use 'user' type for article discussions
           }),
@@ -578,10 +590,10 @@ export default function DiscussionsPage() {
   // Retry adding discussions when Clerk finishes loading
   useEffect(() => {
     // Disabled automatic discussion creation - users should manually create discussions
-    // if (clerkLoaded && isSignedIn && articleId && articleTitle) {
-    //   addDiscussionToUserList(articleTitle, articleId);
+    // if (clerkLoaded && isSignedIn && articleId && effectiveTitle) {
+    //   addDiscussionToUserList(effectiveTitle, articleId);
     // }
-  }, [clerkLoaded, isSignedIn, articleId, articleTitle]);
+  }, [clerkLoaded, isSignedIn, articleId, effectiveTitle]);
 
   // Discussions are fetched when authentication state changes (line 540)
 
@@ -660,16 +672,18 @@ export default function DiscussionsPage() {
   };
 
   const fetchArticleDetails = async () => {
+    console.log('fetchArticleDetails called with articleId:', articleId, 'effectiveTitle:', effectiveTitle);
     setLoading(true);
     setError(''); // Clear any previous errors
     
-    // If no articleId, create a placeholder from articleTitle
+    // If no articleId, create a placeholder from effectiveTitle
     if (!articleId) {
-      if (articleTitle) {
+      if (effectiveTitle) {
+        console.log('No articleId, creating placeholder from title');
         setArticle({
           id: 'unknown',
-          title: articleTitle,
-          content: `Discussion about: ${articleTitle}`,
+          title: effectiveTitle,
+          content: `Discussion about: ${effectiveTitle}`,
           source: 'Discussion Topic',
           url: '#',
           publishedAt: new Date().toISOString(),
@@ -678,7 +692,7 @@ export default function DiscussionsPage() {
         });
         
         // Disabled automatic discussion creation - users should manually create discussions
-        // addDiscussionToUserList(articleTitle, 'unknown');
+        // addDiscussionToUserList(effectiveTitle, 'unknown');
       } else {
         setError('No article ID or title provided');
       }
@@ -686,13 +700,19 @@ export default function DiscussionsPage() {
       return;
     }
     
+    console.log('Effective title for fallback:', effectiveTitle);
+    
     try {
+      console.log('Fetching article from API:', `/api/posts/${articleId}`);
       const res = await fetch(`/api/posts/${articleId}`);
+      
       if (res.ok) {
         const data = await res.json();
+        console.log('Article data received:', data);
         
         // Check if this is the "Article Not Found" response
         if (data.title === 'Article Not Found' || data.content === 'This article could not be loaded.') {
+          console.log('Article not found in database, creating placeholder');
           setError('Article not found - this is a standalone discussion topic');
           return;
         }
@@ -700,32 +720,98 @@ export default function DiscussionsPage() {
         setArticle({
           id: data.id,
           title: data.title,
-          content: data.content,
-          source: data.newsSource || 'Unknown',
-          url: data.newsUrl || '#',
-          publishedAt: data.createdAt,
-          upvotes: 0, // Will be fetched separately
-          downvotes: 0
+          content: data.content || data.description,
+          source: data.newsSource || data.source?.name || 'Unknown',
+          url: data.newsUrl || data.url || '#',
+          publishedAt: data.createdAt || data.publishedAt,
+          upvotes: data.upvotes || 0,
+          downvotes: data.downvotes || 0
         });
         
-        // Disabled automatic discussion creation - users should manually create discussions
-        // addDiscussionToUserList(data.title, data.id);
+        console.log('Article set successfully');
       } else {
-        // If article not found in database, create a placeholder article from URL params
-        if (res.status === 404 && articleTitle) {
-          setArticle({
-            id: articleId || 'unknown',
-            title: articleTitle,
-            content: `Discussion about: ${articleTitle}`,
-            source: 'Discussion Topic',
-            url: '#',
-            publishedAt: new Date().toISOString(),
-            upvotes: 0,
-            downvotes: 0
-          });
-          
-          // Disabled automatic discussion creation - users should manually create discussions
-          // addDiscussionToUserList(articleTitle, articleId || 'unknown');
+        console.log('API request failed with status:', res.status);
+        // If article not found in database, try to fetch from search API
+        if (res.status === 404 && effectiveTitle) {
+          console.log('Article not found in database, trying to fetch from search API');
+          try {
+            // Try to fetch from the search API using the article title
+            console.log('Searching for article with title:', effectiveTitle);
+            const searchResponse = await fetch(`/api/search?q=${encodeURIComponent(effectiveTitle)}&limit=1`);
+            console.log('Search API response status:', searchResponse.status);
+            
+            if (searchResponse.ok) {
+              const searchData = await searchResponse.json();
+              console.log('Search API response data:', searchData);
+              
+              if (searchData.success && searchData.results && searchData.results.length > 0) {
+                const foundArticle = searchData.results[0];
+                console.log('Found article in search results:', foundArticle);
+                
+                // Use the real article content from search API
+                setArticle({
+                  id: foundArticle.id,
+                  title: foundArticle.title,
+                  content: foundArticle.description || foundArticle.content || `Discussion about: ${effectiveTitle}`,
+                  source: foundArticle.source?.name || foundArticle.source || 'Unknown Source',
+                  url: foundArticle.url || '#',
+                  publishedAt: foundArticle.publishedAt || new Date().toISOString(),
+                  upvotes: foundArticle.upvotes || 0,
+                  downvotes: foundArticle.downvotes || 0
+                });
+                
+                // Clear any previous errors since we're showing content
+                setError('');
+                console.log('Real article content loaded from search API');
+                return;
+              } else {
+                console.log('No articles found in search results, creating fallback');
+                // Fallback to placeholder if search also fails
+                setArticle({
+                  id: articleId || 'unknown',
+                  title: effectiveTitle || 'Discussion Topic',
+                  content: `Discussion about: ${effectiveTitle || 'this topic'}`,
+                  source: 'Discussion Topic',
+                  url: '#',
+                  publishedAt: new Date().toISOString(),
+                  upvotes: 0,
+                  downvotes: 0
+                });
+                setError('');
+                return;
+              }
+            } else {
+              console.log('Search API request failed with status:', searchResponse.status);
+              // Fallback to placeholder if search API fails
+              setArticle({
+                id: articleId || 'unknown',
+                title: effectiveTitle || 'Discussion Topic',
+                content: `Discussion about: ${effectiveTitle || 'this topic'}`,
+                source: 'Discussion Topic',
+                url: '#',
+                publishedAt: new Date().toISOString(),
+                upvotes: 0,
+                downvotes: 0
+              });
+              setError('');
+              return;
+            }
+          } catch (searchError) {
+            console.error('Error fetching from search API:', searchError);
+            // Fallback to placeholder if search API throws error
+            setArticle({
+              id: articleId || 'unknown',
+              title: effectiveTitle || 'Discussion Topic',
+              content: `Discussion about: ${effectiveTitle || 'this topic'}`,
+              source: 'Discussion Topic',
+              url: '#',
+              publishedAt: new Date().toISOString(),
+              upvotes: 0,
+              downvotes: 0
+            });
+            setError('');
+            return;
+          }
         } else {
           // Only log error for non-404 cases
           console.error('Failed to fetch article:', res.status, res.statusText);
@@ -733,25 +819,65 @@ export default function DiscussionsPage() {
         }
       }
     } catch (err) {
-      // If there's an error but we have article title from URL params, create placeholder
-      if (articleTitle) {
-        setArticle({
-          id: articleId || 'unknown',
-          title: articleTitle,
-          content: `Discussion about: ${articleTitle}`,
-          source: 'Discussion Topic',
-          url: '#',
-          publishedAt: new Date().toISOString(),
-          upvotes: 0,
-          downvotes: 0
-        });
-        
-        // Disabled automatic discussion creation - users should manually create discussions
-        // addDiscussionToUserList(articleTitle, articleId || 'unknown');
-      } else {
-        console.error('Failed to fetch article details:', err);
-        setError('Failed to fetch article details');
+      console.error('Error fetching article details:', err);
+      // Try to fetch from search API if we have a title
+      if (effectiveTitle) {
+        console.log('Error occurred, trying to fetch from search API');
+        try {
+          console.log('Error occurred, searching for article with title:', effectiveTitle);
+          const searchResponse = await fetch(`/api/search?q=${encodeURIComponent(effectiveTitle)}&limit=1`);
+          console.log('Search API response status after error:', searchResponse.status);
+          
+          if (searchResponse.ok) {
+            const searchData = await searchResponse.json();
+            console.log('Search API response data after error:', searchData);
+            
+            if (searchData.success && searchData.results && searchData.results.length > 0) {
+              const foundArticle = searchData.results[0];
+              console.log('Found article in search results after error:', foundArticle);
+              
+              // Use the real article content from search API
+              setArticle({
+                id: foundArticle.id,
+                title: foundArticle.title,
+                content: foundArticle.description || foundArticle.content || `Discussion about: ${effectiveTitle}`,
+                source: foundArticle.source?.name || foundArticle.source || 'Unknown Source',
+                url: foundArticle.url || '#',
+                publishedAt: foundArticle.publishedAt || new Date().toISOString(),
+                upvotes: foundArticle.upvotes || 0,
+                downvotes: foundArticle.downvotes || 0
+              });
+              
+              setError('');
+              console.log('Real article content loaded from search API after error');
+              return;
+            } else {
+              console.log('No articles found in search results after error');
+            }
+          } else {
+            console.log('Search API request failed after error with status:', searchResponse.status);
+          }
+        } catch (searchError) {
+          console.error('Error fetching from search API:', searchError);
+        }
       }
+      
+      // Fallback to placeholder if search API also fails
+      console.log('Creating placeholder article due to error');
+      setArticle({
+        id: articleId || 'unknown',
+        title: effectiveTitle || 'Discussion Topic',
+        content: `Discussion about: ${effectiveTitle || 'this topic'}`,
+        source: 'Discussion Topic',
+        url: '#',
+        publishedAt: new Date().toISOString(),
+        upvotes: 0,
+        downvotes: 0
+      });
+      
+      // Clear any previous errors since we're showing content
+      setError('');
+      console.log('Fallback article created after error');
     } finally {
       setLoading(false);
     }
@@ -1684,8 +1810,11 @@ export default function DiscussionsPage() {
   };
 
   const handlePinDiscussion = async (discussionId: string, pinned: boolean) => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true);
+    const canProceed = handleAuthAction('interact', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
       return;
     }
 
@@ -1965,7 +2094,17 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
-        {article && (
+        {loading && articleId && (
+          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
+            <div className="flex items-center justify-center py-8">
+              <div className="flex items-center space-x-3">
+                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                <span className="text-gray-600">Loading article...</span>
+              </div>
+            </div>
+          </div>
+        )}
+        {article && !loading && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
             <div className="space-y-4">
               <div>
@@ -1982,7 +2121,26 @@ export default function DiscussionsPage() {
                 <p className="text-gray-700 leading-relaxed">{article.content}</p>
               </div>
               
-              <div className="flex items-center justify-end pt-4 border-t border-gray-200">
+              <div className="flex items-center justify-between pt-4 border-t border-gray-200">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => {
+                      handleAuthAction('join discussion', () => {
+                        // Scroll to comment section
+                        const commentSection = document.querySelector('form[onSubmit]');
+                        if (commentSection) {
+                          commentSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                      });
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors text-sm font-medium"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                    </svg>
+                    Join Discussion
+                  </button>
+                </div>
                 <a
                   href={article.url}
                   target="_blank"
@@ -2015,6 +2173,26 @@ export default function DiscussionsPage() {
                 <p className="text-gray-700 leading-relaxed">
                   This is a discussion topic. The original article may no longer be available, but you can still share your thoughts and engage with the community in the comments below.
                 </p>
+              </div>
+              
+              <div className="flex items-center justify-start pt-4 border-t border-gray-200">
+                <button
+                  onClick={() => {
+                    handleAuthAction('join discussion', () => {
+                      // Scroll to comment section
+                      const commentSection = document.querySelector('form[onSubmit]');
+                      if (commentSection) {
+                        commentSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }
+                    });
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors text-sm font-medium"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                  </svg>
+                  Join Discussion
+                </button>
               </div>
             </div>
           </div>
@@ -2257,8 +2435,9 @@ export default function DiscussionsPage() {
         <div className="mt-6">
           <button
             onClick={() => {
-              setSignInAction('comment')
-              setShowSignInPrompt(true)
+              handleAuthAction('comment', () => {
+                // This will only run if user is signed in
+              });
             }}
             className="w-full border border-gray-200 rounded px-3 py-2 text-sm bg-gray-50 text-gray-500 hover:bg-gray-100 transition-colors text-left"
           >
@@ -2267,12 +2446,6 @@ export default function DiscussionsPage() {
         </div>
       )}
       </div>
-      
-      <SignInPrompt 
-        action={signInAction}
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
       
       <ConfirmationModal
         isOpen={confirmationModal.isOpen}
@@ -3197,7 +3370,9 @@ function UserQuestionVoteButtons({
 
   // Initialize vote state if not already set
   useEffect(() => {
-    if (!voteState.upvotes && !voteState.downvotes && initialUpvotes >= 0 && initialDownvotes >= 0) {
+    const currentState = getVoteState(questionId, 'user-question');
+    // Only initialize if global state is empty and we have initial values
+    if ((!currentState.upvotes && !currentState.downvotes) && initialUpvotes >= 0 && initialDownvotes >= 0) {
       updateVoteState(questionId, 'user-question', {
         upvotes: initialUpvotes,
         downvotes: initialDownvotes,
@@ -3205,7 +3380,7 @@ function UserQuestionVoteButtons({
         loading: false
       });
     }
-  }, [questionId, initialUpvotes, initialDownvotes, voteState, updateVoteState]);
+  }, [questionId, initialUpvotes, initialDownvotes, getVoteState, updateVoteState]);
 
   // Load user's vote status when component mounts or user signs in
   useEffect(() => {

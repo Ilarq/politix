@@ -1,11 +1,62 @@
-import { NextResponse } from 'next/server';
-import type { NextRequest } from 'next/server';
+import { authMiddleware } from '@clerk/nextjs';
 
-// Simple middleware that does NOTHING - no auth checks, no redirects
-export function middleware(request: NextRequest) {
-  // Just pass through - no authentication, no redirects, no blocking
-  return NextResponse.next();
-}
+export default authMiddleware({
+  publicRoutes: [
+    '/',
+    '/welcome',
+    '/sign-in(.*)',
+    '/sign-up(.*)',
+    '/sso-callback(.*)',
+    '/user-profile(.*)',
+    '/account-settings(.*)',
+    '/settings(.*)',
+    '/stocks(.*)',
+    '/discussions(.*)',
+    '/presidents(.*)',
+    '/debate(.*)',
+    '/api/webhooks(.*)',
+    '/api/news-cache(.*)',
+    '/api/community(.*)',
+    '/api/stats(.*)',
+    '/api/news(.*)',
+    '/api/search(.*)',
+    '/api/stocks(.*)',
+    '/api/test(.*)',
+    '/api/debug-discussion-votes-table(.*)',
+    '/api/migrate(.*)',
+    '/api/user-preferences(.*)',
+    '/api/user-sessions(.*)',
+    '/api/vote(.*)',
+    '/api/comments(.*)',
+    '/api/comment-votes(.*)',
+    '/api/posts(.*)',
+    '/api/test-simple-vote(.*)',
+    '/api/test-comment-vote-direct(.*)',
+    '/api/test-db-direct(.*)',
+    '/api/test-schema(.*)',
+    '/api/test-service-key(.*)',
+    '/api/test-rls(.*)',
+    '/api/test-current-state(.*)',
+    '/api/test-comment-vote-new(.*)',
+    '/api/create-discussion-votes-table(.*)',
+    '/api/fix-articles-schema(.*)',
+    '/api/debug-discussion-votes-table(.*)',
+    '/api/discussions(.*)',
+    '/offline-test(.*)'
+  ],
+  ignoredRoutes: [
+    '/stocks(.*)',
+    '/discussions(.*)',
+    '/presidents(.*)',
+    '/settings(.*)',
+    '/debate(.*)'
+  ],
+  afterAuth(auth, req) {
+    // Allow unauthenticated users to access the home page
+    // They can navigate to other public routes via the sidebar
+    // No redirect needed - let them see the home page content
+  }
+});
 
 export const config = {
   matcher: [

@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BackButton } from '@/components/ui/back-button';
-import { SignInPrompt } from '@/components/ui/signin-prompt';
+import { useAuthNotification } from '@/hooks/use-auth-notification';
 
 interface DebateState {
   id: string;
@@ -98,6 +98,7 @@ interface DebateInterfaceProps {
 export function DebateInterface({ debateId, userSide: propUserSide, skipSideSelection = false }: DebateInterfaceProps) {
   const { isSignedIn, getToken, userId } = useAuthSafe();
   const { user } = useClerkSafe();
+  const { handleAuthAction } = useAuthNotification();
   const [debateState, setDebateState] = useState<DebateState | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +116,6 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
   const [debaterPopupDismissed, setDebaterPopupDismissed] = useState(false);
   const [showReportPopup, setShowReportPopup] = useState(false);
   const [reportedUser, setReportedUser] = useState<any>(null);
-  const [showSignupPrompt, setShowSignupPrompt] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Fetch user profile
@@ -254,8 +254,11 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
 
   // Join debate
   const joinDebate = async (role: 'debate' | 'watch', side?: 'good' | 'bad') => {
-    if (!isSignedIn) {
-      setShowSignupPrompt(true);
+    const canProceed = handleAuthAction('join discussion', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
       return;
     }
     
@@ -321,8 +324,11 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
 
   // Submit hook
   const submitHook = async () => {
-    if (!isSignedIn) {
-      setShowSignupPrompt(true);
+    const canProceed = handleAuthAction('interact', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
       return;
     }
     
@@ -384,8 +390,11 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
 
   // Vote on submission
   const voteSubmission = async (submissionId: string, value: number) => {
-    if (!isSignedIn) {
-      setShowSignupPrompt(true);
+    const canProceed = handleAuthAction('vote', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
       return;
     }
     
@@ -418,8 +427,11 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
 
   // Submit debate message
   const submitMessage = async () => {
-    if (!isSignedIn) {
-      setShowSignupPrompt(true);
+    const canProceed = handleAuthAction('interact', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
       return;
     }
     
@@ -542,12 +554,6 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
 
         {/* End of Coming Soon Message */}
       </div>
-      
-      <SignInPrompt 
-        action="interact"
-        isOpen={showSignupPrompt}
-        onClose={() => setShowSignupPrompt(false)}
-      />
     </div>
   );
 }

@@ -52,6 +52,11 @@ export function SignupRedirect() {
     router.push('/sign-up');
   };
 
+  const handleContinueAsGuest = () => {
+    // Redirect to home page as guest
+    router.push('/');
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center p-4 relative">
       {/* Video Background */}
@@ -112,10 +117,16 @@ export function SignupRedirect() {
             </Button>
           </div>
 
-          {/* Benefits */}
-          <div className="text-center text-sm text-gray-500 pt-4 border-t">
-            <p className="font-semibold text-gray-700 mb-2">Sign up is required to participate</p>
-            <p>You can browse content freely, but must sign up to vote, comment, and join discussions</p>
+          {/* Guest Option */}
+          <div className="text-center pt-4 border-t">
+            <Button 
+              onClick={handleContinueAsGuest}
+              variant="outline"
+              className="w-full h-10 text-base font-medium text-gray-700 border-gray-300 hover:bg-gray-50 transition-all duration-200"
+            >
+              Continue as Guest (Limited Access)
+            </Button>
+            <p className="text-xs text-gray-500 mt-2">Browse content freely, but sign up to vote, comment, and join discussions</p>
           </div>
         </CardContent>
         </Card>

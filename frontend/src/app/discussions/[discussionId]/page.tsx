@@ -114,12 +114,13 @@ export default function UserDiscussionPage() {
   // Load discussion details and replies
   useEffect(() => {
     if (discussionId) {
-      loadDiscussion();
-      loadReplies();
-      // Load user's vote status
+      // Load user's vote status first to ensure global state is initialized
       if (isSignedIn) {
         loadUserVote(discussionId, 'discussion');
       }
+      
+      loadDiscussion();
+      loadReplies();
     }
   }, [discussionId, isSignedIn, loadUserVote]);
 
@@ -139,12 +140,16 @@ export default function UserDiscussionPage() {
           setDiscussionVotes(voteCounts);
           
           // Initialize global voting state with the loaded discussion data
-          updateVoteState(discussionId, 'discussion', {
-            upvotes: voteCounts.upvotes,
-            downvotes: voteCounts.downvotes,
-            userVote: null, // Will be loaded separately
-            loading: false
-          });
+          // Only update if global state is not already initialized
+          const currentGlobalState = getVoteState(discussionId, 'discussion');
+          if (!currentGlobalState.upvotes && !currentGlobalState.downvotes) {
+            updateVoteState(discussionId, 'discussion', {
+              upvotes: voteCounts.upvotes,
+              downvotes: voteCounts.downvotes,
+              userVote: null, // Will be loaded separately
+              loading: false
+            });
+          }
           
           setError('');
           setRetrying(false);

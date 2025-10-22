@@ -11,6 +11,7 @@ import { Send, Pencil, Trash2, X, Check, Flag, Reply } from 'lucide-react'
 import { useCommentVote } from '@/hooks/use-comment-vote'
 import Link from 'next/link'
 import { SignInPrompt } from '@/components/ui/signin-prompt'
+import { useAuthNotification } from '@/hooks/use-auth-notification'
 import { DiscussionPrompt } from '@/components/ui/discussion-prompt'
 import { ConfirmationModal } from '@/components/ui/confirmation-modal'
 
@@ -282,7 +283,6 @@ export function NewsCard({
   const [submitting, setSubmitting] = useState(false)
   const [flash, setFlash] = useState('')
   const [commentVotes, setCommentVotes] = useState<Record<string, { upvotes: number; downvotes: number }>>({})
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
   const [signInAction, setSignInAction] = useState<'comment' | 'vote' | 'interact'>('comment')
   const [showDiscussionPrompt, setShowDiscussionPrompt] = useState(false)
   const [confirmationModal, setConfirmationModal] = useState<{
@@ -310,6 +310,7 @@ export function NewsCard({
   const { user } = useUserSafe()
   const { session } = useClerkSafe()
   const { preferences, setPreference, getPreference } = useUserPreferences()
+  const { handleAuthAction } = useAuthNotification()
   const { upvotes, downvotes, isUpvoted, isDownvoted, handleVote, loading } = useGlobalVote({
     entityId: id || '',
     entityType: 'article',
@@ -472,12 +473,16 @@ export function NewsCard({
   }
 
   const handleInlineCommentSubmit = async () => {
-    if (!newComment.trim() || !isSignedIn) {
-      if (!isSignedIn) {
-        setSignInAction('comment')
-        setShowSignInPrompt(true)
-      }
+    if (!newComment.trim()) {
       return
+    }
+    
+    const canProceed = handleAuthAction('comment', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
+      return;
     }
     setCommentLoading(true)
     setCommentError('')
@@ -531,6 +536,14 @@ export function NewsCard({
   }
 
   const handleJoinDiscussion = async () => {
+    const canProceed = handleAuthAction('join discussion', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
+      return;
+    }
+    
     try {
       console.log('=== JOIN DISCUSSION DEBUG ===');
       console.log('isSignedIn:', isSignedIn);
@@ -538,13 +551,6 @@ export function NewsCard({
       
       const token = await getToken()
       console.log('Token obtained:', !!token);
-      
-      if (!token) {
-        console.log('No token available, showing sign-in prompt');
-        setSignInAction('interact')
-        setShowSignInPrompt(true)
-        return
-      }
 
       console.log('Joining discussion for article:', title, 'with ID:', id);
       
@@ -758,10 +764,12 @@ export function NewsCard({
     : null
 
   const handleVoteClick = async (voteType: 'upvote' | 'downvote') => {
-    if (!isSignedIn) {
-      setSignInAction('vote')
-      setShowSignInPrompt(true)
-      return
+    const canProceed = handleAuthAction('vote', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed) {
+      return;
     }
     
     setFlash(voteType === 'upvote' ? 'up' : 'down')
@@ -1188,12 +1196,6 @@ export function NewsCard({
         </>
       )}
       </motion.div>
-      
-      <SignInPrompt 
-        action={signInAction}
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
       
       <DiscussionPrompt
         isOpen={showDiscussionPrompt}

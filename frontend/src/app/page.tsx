@@ -690,14 +690,17 @@ export default function Home() {
     };
   }, [nextRefresh]);
 
-  // Simple loading check - no auth required
+  // Show loading while checking auth status
   if (!isLoaded) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
       </div>
     );
   }
+
+  // Allow unauthenticated users to see the content and navigate
+  // The sidebar will be visible and functional for all users
 
   // Find the article with the most votes (new hot topic logic)
   const findHotTopic = async () => {
@@ -721,27 +724,18 @@ export default function Home() {
 
   // Handle approval rating vote
   const handleApprovalVote = async (value: number) => {
+    // Check if user is signed in first
+    if (!isSignedIn) {
+      toast.error('You need to be signed in to vote on presidential approval');
+      return;
+    }
+
     // Update UI immediately to prevent brief appearance of unselected state
     setUserApprovalVote(value);
     setApprovalVoting(true);
     
     try {
       const token = await session?.getToken();
-      
-      // Generate a consistent user ID
-      let userId = null;
-      if (isSignedIn && clerkUserId) {
-        // For signed-in users, use the actual Clerk user ID
-        userId = clerkUserId;
-      } else if (typeof window !== 'undefined') {
-        // For anonymous users, generate a consistent ID
-        let anonymousId = getPreference('anonymousId', '');
-        if (!anonymousId) {
-          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-          setPreference('anonymousId', anonymousId);
-        }
-        userId = anonymousId;
-      }
       
       const response = await fetch('/api/vote/approval-rating', {
         method: 'POST',
@@ -750,18 +744,22 @@ export default function Home() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ 
-          vote: value === 1 ? 'approve' : 'disapprove',
-          userId: userId
+          vote: value === 1 ? 'approve' : 'disapprove'
         }),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to vote');
+        if (response.status === 401) {
+          toast.error('You need to be signed in to vote on presidential approval');
+        } else {
+          throw new Error('Failed to vote');
+        }
+        return;
       }
 
       const data = await response.json();
       setApprovalRating(data.data);
-      toast.success('Approval vote recorded!');
+      toast.success('Presidential approval vote recorded!');
     } catch (error) {
       console.error('Error voting on approval:', error);
       toast.error('Failed to vote. Please try again.');
@@ -774,7 +772,7 @@ export default function Home() {
 
 
   return (
-    <div className="min-h-screen bg-white">
+    <main className="min-h-screen bg-background flex flex-col">
 
       {/* Top Search Bar - Full Width */}
       <div className="w-full bg-primary text-primary-foreground py-3 px-4">
@@ -898,7 +896,7 @@ export default function Home() {
               <div className="absolute bottom-0 left-0 w-16 h-16 bg-accent/10 rounded-full translate-y-8 -translate-x-8"></div>
               
               <div className="relative z-10">
-                <h2 className="text-2xl font-semibold mb-4 text-center">Community Approval Rating</h2>
+                <h2 className="text-2xl font-semibold mb-4 text-center">Community Presidential Approval</h2>
                 {approvalLoading ? (
                   <div className="text-center py-8">
                     <div className="text-muted-foreground">Loading approval data...</div>
@@ -1279,6 +1277,6 @@ export default function Home() {
         </div>
       )}
 
-    </div>
+    </main>
   )
 } 

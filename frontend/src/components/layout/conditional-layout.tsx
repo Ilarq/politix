@@ -27,8 +27,8 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
   if (shouldHideSidebar) {
     // Full-screen layout without sidebar for auth pages
     return (
-      <div className="flex flex-col h-screen">
-        <main className="flex-1 h-screen overflow-y-auto">
+      <div className="flex flex-col min-h-screen w-full">
+        <main className="flex-1 w-full overflow-y-auto">
           {children}
         </main>
       </div>
@@ -37,10 +37,10 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
   
   // Default layout with sidebar for all other pages
   return (
-    <div className="flex flex-col h-screen">
-      <main className="flex-1 flex">
+    <div className="flex flex-col min-h-screen w-full">
+      <main className="flex-1 flex w-full">
         <Sidebar />
-        <div className="flex-1 h-screen overflow-y-auto">
+        <div className="flex-1 w-full overflow-y-auto">
           {children}
         </div>
       </main>

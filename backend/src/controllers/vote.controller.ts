@@ -167,7 +167,7 @@ export class VoteController {
       // Create or find the approval rating post
       let approvalPost = await prisma.post.findFirst({
         where: { 
-          title: 'Overall Approval Rating',
+          title: 'Community Presidential Approval',
           type: 'POLICY'
         }
       });
@@ -175,8 +175,8 @@ export class VoteController {
       if (!approvalPost) {
         approvalPost = await prisma.post.create({
           data: {
-            title: 'Overall Approval Rating',
-            content: 'This post tracks the overall approval rating based on user votes.',
+            title: 'Community Presidential Approval',
+            content: 'This post tracks the community presidential approval rating based on user votes.',
             type: 'POLICY'
           }
         });

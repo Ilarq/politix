@@ -1,8 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useVotingSync } from '@/contexts/voting-sync-context'
-import { useAuthSafe } from '@/hooks/use-auth-safe'
-import { SignInPrompt } from '@/components/ui/signin-prompt'
+import { useAuthNotification } from '@/hooks/use-auth-notification'
 
 export function DiscussionVoteButtons({ 
   discussionId, 
@@ -16,8 +15,7 @@ export function DiscussionVoteButtons({
   onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void 
 }) {
   const { getVoteState, handleVote, loadUserVote, updateVoteState } = useVotingSync()
-  const { isSignedIn } = useAuthSafe()
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
+  const { handleAuthAction } = useAuthNotification()
   const [flash, setFlash] = useState('')
   const lastClickTime = useRef(0)
 
@@ -27,7 +25,9 @@ export function DiscussionVoteButtons({
 
   // Initialize vote state if not already set
   useEffect(() => {
-    if (!voteState.upvotes && !voteState.downvotes && initialUpvotes >= 0 && initialDownvotes >= 0) {
+    const currentState = getVoteState(discussionId, 'discussion');
+    // Only initialize if global state is empty and we have initial values
+    if ((!currentState.upvotes && !currentState.downvotes) && initialUpvotes >= 0 && initialDownvotes >= 0) {
       updateVoteState(discussionId, 'discussion', {
         upvotes: initialUpvotes,
         downvotes: initialDownvotes,
@@ -35,18 +35,19 @@ export function DiscussionVoteButtons({
         loading: false
       });
     }
-  }, [discussionId, initialUpvotes, initialDownvotes, voteState, updateVoteState]);
+  }, [discussionId, initialUpvotes, initialDownvotes, getVoteState, updateVoteState]);
 
   // Load user's vote status when component mounts or user signs in
   useEffect(() => {
-    if (isSignedIn) {
-      loadUserVote(discussionId, 'discussion');
-    }
-  }, [isSignedIn, discussionId, loadUserVote]);
+    loadUserVote(discussionId, 'discussion');
+  }, [discussionId, loadUserVote]);
   
   const handleVoteClick = useCallback(async (voteType: 'upvote' | 'downvote') => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true)
+    const canProceed = handleAuthAction('vote', () => {
+      // This will only run if user is signed in
+    })
+    
+    if (!canProceed) {
       return
     }
     
@@ -101,7 +102,7 @@ export function DiscussionVoteButtons({
       const finalState = getVoteState(discussionId, 'discussion');
       onVoteUpdate({ upvotes: finalState.upvotes, downvotes: finalState.downvotes });
     }
-  }, [isSignedIn, handleVote, onVoteUpdate, loading, discussionId, getVoteState])
+  }, [handleAuthAction, handleVote, onVoteUpdate, loading, discussionId, getVoteState])
   
   return (
     <>
@@ -135,12 +136,6 @@ export function DiscussionVoteButtons({
           ↓ {downvotes}
         </motion.button>
       </div>
-      
-      <SignInPrompt 
-        action="vote"
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
     </>
   )
 }
