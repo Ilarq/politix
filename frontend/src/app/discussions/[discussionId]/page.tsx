@@ -87,7 +87,9 @@ export default function UserDiscussionPage() {
   const router = useRouter();
   const { user, isSignedIn } = useUser();
   const { getPreference } = useUserPreferences();
-  const { getVoteState, updateVoteState, loadUserVote } = useVotingSync();
+  // IMPORTANT: This page is READ-ONLY for votes - it never updates global state
+  // This prevents the detail page from affecting the list page's vote state
+  const { getVoteState, loadUserVote } = useVotingSync();
   const discussionId = params.discussionId as string;
 
   const [discussion, setDiscussion] = useState<Discussion | null>(null);
@@ -149,9 +151,11 @@ export default function UserDiscussionPage() {
     }
   }, [discussion]);
 
-  // Sync local state with global state when it changes
+  // Sync local state with global state when it changes (READ-ONLY)
+  // This detail page NEVER writes to global state - only reads from it
   useEffect(() => {
     if (globalVoteState.upvotes !== undefined && globalVoteState.downvotes !== undefined) {
+      // Use global state if available (preserves votes from list page)
       setDiscussionVotes({
         upvotes: globalVoteState.upvotes,
         downvotes: globalVoteState.downvotes
@@ -213,56 +217,46 @@ export default function UserDiscussionPage() {
         if (data.discussion) {
           setDiscussion(data.discussion);
           
-          // Fetch fresh vote counts from the vote endpoint to ensure accuracy
-          try {
-            const voteResponse = await fetch(`/api/discussions/user/${discussionId}/vote?t=${Date.now()}`);
-            if (voteResponse.ok) {
-              const voteData = await voteResponse.json();
-              const voteCounts = { 
-                upvotes: voteData.upvotes ?? 0, 
-                downvotes: voteData.downvotes ?? 0 
-              };
-              setDiscussionVotes(voteCounts);
-              
-              // Determine correct entity type for this discussion
-              const correctEntityType = getEntityType(data.discussion);
-              
-              // Always update global voting state with fresh data from API - use correct entity type
-              updateVoteState(discussionId, correctEntityType, {
-                upvotes: voteCounts.upvotes,
-                downvotes: voteCounts.downvotes,
-                userVote: voteData.userVote || null,
-                loading: false
-              });
-            } else {
-              // Fallback to discussion data if vote endpoint fails
-              const voteCounts = { 
+          // CRITICAL: This detail page is READ-ONLY for votes
+          // It should NEVER update global vote state - only read from it
+          // This prevents the detail page from affecting the list page's vote state
+          
+          // Check global state first - if it exists, use it (preserves votes from list page)
+          const currentEntityType = getEntityType(data.discussion);
+          const globalState = getVoteState(discussionId, currentEntityType);
+          
+          if (globalState.upvotes !== undefined && globalState.downvotes !== undefined) {
+            // Global state exists - use it (this is the correct vote count from list page)
+            setDiscussionVotes({
+              upvotes: globalState.upvotes,
+              downvotes: globalState.downvotes
+            });
+          } else {
+            // No global state - fetch fresh votes for display only (don't update global state)
+            try {
+              const voteResponse = await fetch(`/api/discussions/user/${discussionId}/vote?t=${Date.now()}`);
+              if (voteResponse.ok) {
+                const voteData = await voteResponse.json();
+                const voteCounts = { 
+                  upvotes: voteData.upvotes ?? 0, 
+                  downvotes: voteData.downvotes ?? 0 
+                };
+                // Only update local state for display - DO NOT update global state
+                setDiscussionVotes(voteCounts);
+              } else {
+                // Fallback to discussion data
+                setDiscussionVotes({ 
+                  upvotes: data.discussion.upvotes || 0, 
+                  downvotes: data.discussion.downvotes || 0 
+                });
+              }
+            } catch (voteError) {
+              // Fallback to discussion data
+              setDiscussionVotes({ 
                 upvotes: data.discussion.upvotes || 0, 
                 downvotes: data.discussion.downvotes || 0 
-              };
-              const correctEntityType = getEntityType(data.discussion);
-              setDiscussionVotes(voteCounts);
-              updateVoteState(discussionId, correctEntityType, {
-                upvotes: voteCounts.upvotes,
-                downvotes: voteCounts.downvotes,
-                userVote: null,
-                loading: false
               });
             }
-          } catch (voteError) {
-            // Fallback to discussion data if vote fetch fails
-            const voteCounts = { 
-              upvotes: data.discussion.upvotes || 0, 
-              downvotes: data.discussion.downvotes || 0 
-            };
-            const correctEntityType = getEntityType(data.discussion);
-            setDiscussionVotes(voteCounts);
-            updateVoteState(discussionId, correctEntityType, {
-              upvotes: voteCounts.upvotes,
-              downvotes: voteCounts.downvotes,
-              userVote: null,
-              loading: false
-            });
           }
           
           setError('');
