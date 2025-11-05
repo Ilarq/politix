@@ -3459,7 +3459,7 @@ function UserQuestionCard({
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
             Asked by {safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous')}
-            <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(question, user, getPreference)} />
+            <PoliticalAffiliationBadge affiliation={question.politicalAffiliation || getCommentPoliticalAffiliation(question, user, getPreference)} />
             <span className="ml-2">• {formatTimeAgo(question.created_at ? new Date(question.created_at) : question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>
