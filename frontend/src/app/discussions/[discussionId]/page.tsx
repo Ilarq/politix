@@ -3,16 +3,12 @@
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
-import { ArrowLeft, MessageCircle, ThumbsUp, ThumbsDown, Reply, Flag, Trash2 } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Reply, Flag, Trash2 } from 'lucide-react';
 import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 import { ReferralBadge } from '@/components/ui/referral-badge';
 import { formatTimeAgo } from '@/lib/utils';
-import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
-import { DiscussionVoteButtons } from '@/components/ui/discussion-vote-buttons';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { SocialShareCompact } from '@/components/ui/social-share';
-import { useVotingSync } from '@/contexts/voting-sync-context';
-import { useVote } from '@/hooks/use-vote';
 import { ConfirmationModal } from '@/components/ui/confirmation-modal';
 
 // Helper function to get political affiliation for a comment (prioritizing current user's settings)
@@ -57,8 +53,6 @@ interface Comment {
   author: string;
   userId: string;
   createdAt: string;
-  upvotes: number;
-  downvotes: number;
   replies: Comment[];
   user: {
     username: string;
@@ -74,8 +68,6 @@ interface Discussion {
   userId: string;
   createdAt: string;
   formattedDate?: string;
-  upvotes: number;
-  downvotes: number;
   comment_count: number;
   type: string;
   articleId?: string;
@@ -87,9 +79,6 @@ export default function UserDiscussionPage() {
   const router = useRouter();
   const { user, isSignedIn } = useUser();
   const { getPreference } = useUserPreferences();
-  // IMPORTANT: This page is READ-ONLY for votes - it never updates global state
-  // This prevents the detail page from affecting the list page's vote state
-  const { getVoteState, loadUserVote } = useVotingSync();
   const discussionId = params.discussionId as string;
 
   const [discussion, setDiscussion] = useState<Discussion | null>(null);
@@ -104,8 +93,6 @@ export default function UserDiscussionPage() {
   const [deleteConfirmation, setDeleteConfirmation] = useState<{ isOpen: boolean; replyId: string | null }>({ isOpen: false, replyId: null });
   const [isDeleting, setIsDeleting] = useState(false);
   const [replyTextboxes, setReplyTextboxes] = useState<{ [commentId: string]: string }>({});
-  const [replyVotes, setReplyVotes] = useState<{ [replyId: string]: { upvotes: number; downvotes: number } }>({});
-  const [articleVotes, setArticleVotes] = useState<{ upvotes: number; downvotes: number } | null>(null);
 
   // Calculate total reply count including nested replies
   const getTotalReplyCount = (replies: Comment[]): number => {
@@ -124,88 +111,20 @@ export default function UserDiscussionPage() {
 
   const totalReplyCount = getTotalReplyCount(comments);
 
-  // Determine entity type based on discussion type - CRITICAL for vote persistence
-  // User questions use 'user-question', article discussions use 'discussion'
-  const getEntityType = (discussion: Discussion | null): string => {
-    if (!discussion) return 'discussion';
-    // If type is 'user_question' or no article_id, it's a user question
-    if (discussion.type === 'user_question' || (!discussion.articleId && !discussion.article_id)) {
-      return 'user-question';
-    }
-    return 'discussion';
-  };
-
-  // Get vote state from global context - use correct entity type
-  const [entityType, setEntityType] = useState<string>('discussion');
-  const globalVoteState = getVoteState(discussionId, entityType);
-  const [discussionVotes, setDiscussionVotes] = useState<{ upvotes: number; downvotes: number }>({ 
-    upvotes: globalVoteState.upvotes !== undefined ? globalVoteState.upvotes : 0, 
-    downvotes: globalVoteState.downvotes !== undefined ? globalVoteState.downvotes : 0 
-  });
-
-  // Update entity type when discussion loads
-  useEffect(() => {
-    if (discussion) {
-      const newEntityType = getEntityType(discussion);
-      setEntityType(newEntityType);
-    }
-  }, [discussion]);
-
-  // Sync local state with global state when it changes (READ-ONLY)
-  // This detail page NEVER writes to global state - only reads from it
-  useEffect(() => {
-    if (globalVoteState.upvotes !== undefined && globalVoteState.downvotes !== undefined) {
-      // Use global state if available (preserves votes from list page)
-      setDiscussionVotes({
-        upvotes: globalVoteState.upvotes,
-        downvotes: globalVoteState.downvotes
-      });
-    }
-  }, [globalVoteState.upvotes, globalVoteState.downvotes, entityType]);
-
   // Load discussion details first
   useEffect(() => {
     if (discussionId) {
-      // Load user's vote status - will be updated once discussion loads and we know the type
-      // For now, try both types to ensure we get the vote
-      if (isSignedIn) {
-        loadUserVote(discussionId, 'discussion');
-        loadUserVote(discussionId, 'user-question');
-      }
-      
       loadDiscussion();
     }
-  }, [discussionId, isSignedIn, loadUserVote]);
+  }, [discussionId]);
 
-  // Load replies after discussion is loaded (so we can access discussion.articleId)
+  // Load replies after discussion is loaded
   useEffect(() => {
     if (discussionId && discussion) {
       setLoadingReplies(true);
       loadReplies();
-      
-      // If this discussion is linked to an article, fetch the article votes
-      const articleId = discussion.articleId || discussion.article_id;
-      if (articleId) {
-        fetchArticleVotes(articleId);
-      }
     }
   }, [discussionId, discussion]);
-  
-  // Fetch article votes to display on discussion page
-  const fetchArticleVotes = async (articleId: string) => {
-    try {
-      const response = await fetch(`/api/vote/${articleId}?t=${Date.now()}`);
-      if (response.ok) {
-        const data = await response.json();
-        setArticleVotes({
-          upvotes: data.upvotes || 0,
-          downvotes: data.downvotes || 0
-        });
-      } else {
-      }
-    } catch (error) {
-    }
-  };
 
   const loadDiscussion = async (retryCount = 0) => {
     try {
@@ -217,47 +136,7 @@ export default function UserDiscussionPage() {
         if (data.discussion) {
           setDiscussion(data.discussion);
           
-          // CRITICAL: This detail page is READ-ONLY for votes
-          // It should NEVER update global vote state - only read from it
-          // This prevents the detail page from affecting the list page's vote state
-          
-          // Check global state first - if it exists, use it (preserves votes from list page)
-          const currentEntityType = getEntityType(data.discussion);
-          const globalState = getVoteState(discussionId, currentEntityType);
-          
-          if (globalState.upvotes !== undefined && globalState.downvotes !== undefined) {
-            // Global state exists - use it (this is the correct vote count from list page)
-            setDiscussionVotes({
-              upvotes: globalState.upvotes,
-              downvotes: globalState.downvotes
-            });
-          } else {
-            // No global state - fetch fresh votes for display only (don't update global state)
-            try {
-              const voteResponse = await fetch(`/api/discussions/user/${discussionId}/vote?t=${Date.now()}`);
-              if (voteResponse.ok) {
-                const voteData = await voteResponse.json();
-                const voteCounts = { 
-                  upvotes: voteData.upvotes ?? 0, 
-                  downvotes: voteData.downvotes ?? 0 
-                };
-                // Only update local state for display - DO NOT update global state
-                setDiscussionVotes(voteCounts);
-              } else {
-                // Fallback to discussion data
-                setDiscussionVotes({ 
-                  upvotes: data.discussion.upvotes || 0, 
-                  downvotes: data.discussion.downvotes || 0 
-                });
-              }
-            } catch (voteError) {
-              // Fallback to discussion data
-              setDiscussionVotes({ 
-                upvotes: data.discussion.upvotes || 0, 
-                downvotes: data.discussion.downvotes || 0 
-              });
-            }
-          }
+          // NO VOTE FUNCTIONALITY ON THIS PAGE - completely removed to prevent interference
           
           setError('');
           setRetrying(false);
@@ -641,13 +520,7 @@ export default function UserDiscussionPage() {
             </div>
             <div className="text-gray-700 mb-3 whitespace-pre-wrap">{nestedReply.content}</div>
             
-            {/* Vote buttons for nested reply */}
-            <UserReplyVoteButtons
-              replyId={nestedReply.id}
-              initialUpvotes={nestedReply.upvotes || 0}
-              initialDownvotes={nestedReply.downvotes || 0}
-              onVoteUpdate={(newCounts) => setReplyVotes((prev) => ({ ...prev, [nestedReply.id]: newCounts }))}
-            />
+            {/* Vote buttons removed - no voting on detail page */}
 
             {/* Nested Reply Textbox for nested replies */}
             {isSignedIn && replyTextboxes[nestedReply.id] !== undefined && (
@@ -895,13 +768,7 @@ export default function UserDiscussionPage() {
                     </div>
                     <div className="text-gray-700 mb-3 whitespace-pre-wrap">{comment.content}</div>
                     
-                    {/* Vote buttons for comment */}
-                    <UserReplyVoteButtons
-                      replyId={comment.id}
-                      initialUpvotes={comment.upvotes || 0}
-                      initialDownvotes={comment.downvotes || 0}
-                      onVoteUpdate={(newCounts) => setReplyVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
-                    />
+                    {/* Vote buttons removed - no voting on detail page */}
 
                     {/* Reply Textbox */}
                     {isSignedIn && replyTextboxes[comment.id] !== undefined && (
@@ -975,97 +842,4 @@ export default function UserDiscussionPage() {
   );
 }
 
-// Component to display article votes on discussion page
-function ArticleVoteDisplay({ 
-  articleId, 
-  initialUpvotes, 
-  initialDownvotes,
-  onVoteUpdate 
-}: { 
-  articleId: string; 
-  initialUpvotes: number; 
-  initialDownvotes: number;
-  onVoteUpdate: (newCounts: { upvotes: number; downvotes: number }) => void;
-}) {
-  const { upvotes, downvotes, loading, handleVote, userVote, voteStatusLoaded } = useVote({ 
-    postId: articleId, 
-    initialUpvotes, 
-    initialDownvotes 
-  });
-  const { isSignedIn, isLoaded } = useUser();
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
-  const [flash, setFlash] = useState<string>('');
-
-  const handleVoteClick = async (value: 1 | -1) => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true);
-      return;
-    }
-
-    // Prevent voting while still loading user vote status or if vote is in progress
-    if (!voteStatusLoaded || loading) {
-      return;
-    }
-
-    const result = await handleVote(value);
-    if (result) {
-      onVoteUpdate({ upvotes: result.upvotes, downvotes: result.downvotes });
-    }
-    setFlash(value === 1 ? 'up' : 'down');
-    setTimeout(() => setFlash(''), 200);
-  };
-
-  return (
-    <>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          disabled={loading || !voteStatusLoaded}
-          onClick={() => handleVoteClick(1)}
-          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${
-            (loading || !voteStatusLoaded) ? 'opacity-50 cursor-not-allowed' : ''
-          } ${flash === 'up' ? 'text-green-600 scale-110' : userVote === 'upvote' ? 'text-green-600' : 'text-gray-900'}`}
-          style={{ background: 'none', transition: 'all 0.2s' }}
-        >
-          ↑ {upvotes}
-        </button>
-        <button
-          type="button"
-          disabled={loading || !voteStatusLoaded}
-          onClick={() => handleVoteClick(-1)}
-          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${
-            (loading || !voteStatusLoaded) ? 'opacity-50 cursor-not-allowed' : ''
-          } ${flash === 'down' ? 'text-red-600 scale-110' : userVote === 'downvote' ? 'text-red-600' : 'text-gray-900'}`}
-          style={{ background: 'none', transition: 'all 0.2s' }}
-        >
-          ↓ {downvotes}
-        </button>
-      </div>
-
-      {showSignInPrompt && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-sm">
-            <h3 className="text-lg font-semibold mb-2">Sign in to vote</h3>
-            <p className="text-gray-600 mb-4">You need to sign in to vote on articles.</p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowSignInPrompt(false)}
-                className="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  window.location.href = '/sign-in';
-                }}
-                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
-              >
-                Sign In
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
+// ArticleVoteDisplay component removed - no voting on detail page
