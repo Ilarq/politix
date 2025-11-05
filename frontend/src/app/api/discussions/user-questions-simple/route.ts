@@ -204,15 +204,32 @@ export async function GET(request: NextRequest) {
           // Note: user_preferences uses key-value pairs, not a political_affiliation column
           if (!politicalAffiliation) {
             try {
-              const { data: preferences, error: prefError } = await supabase
+              // Try to get all preferences for this user first to debug
+              const { data: allPreferences, error: allPrefsError } = await supabase
                 .from('user_preferences')
-                .select('preference_value')
-                .eq('user_id', question.user_id)
-                .eq('preference_key', 'politicalAffiliation')
-                .maybeSingle(); // Use maybeSingle instead of single to avoid errors if no row found
+                .select('preference_key, preference_value')
+                .eq('user_id', question.user_id);
               
-              if (!prefError && preferences?.preference_value) {
-                politicalAffiliation = preferences.preference_value;
+              // If we got preferences, find the politicalAffiliation one
+              if (!allPrefsError && allPreferences && allPreferences.length > 0) {
+                const politicalPref = allPreferences.find(p => p.preference_key === 'politicalAffiliation');
+                if (politicalPref?.preference_value) {
+                  politicalAffiliation = politicalPref.preference_value;
+                }
+              }
+              
+              // Fallback: try direct query (in case the above didn't work)
+              if (!politicalAffiliation) {
+                const { data: preferences, error: prefError } = await supabase
+                  .from('user_preferences')
+                  .select('preference_value')
+                  .eq('user_id', question.user_id)
+                  .eq('preference_key', 'politicalAffiliation')
+                  .maybeSingle();
+                
+                if (!prefError && preferences?.preference_value) {
+                  politicalAffiliation = preferences.preference_value;
+                }
               }
             } catch (prefError) {
               // Silently fail - will continue without affiliation
