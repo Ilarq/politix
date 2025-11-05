@@ -175,6 +175,7 @@ export async function GET(request: NextRequest) {
         }
 
         // Try to get user info from Clerk for real users
+        // ALWAYS try to fetch affiliation, even if stored author doesn't have it
         if (question.user_id) {
           try {
             const clerkUser = await clerkClient.users.getUser(question.user_id);
@@ -205,7 +206,7 @@ export async function GET(request: NextRequest) {
                   politicalAffiliation = preferences.political_affiliation;
                 }
               } catch (prefError) {
-                // Silently fail - will try next option
+                // Silently fail - will continue without affiliation
               }
             }
             
@@ -217,8 +218,9 @@ export async function GET(request: NextRequest) {
               ? `${authorName}|${politicalAffiliation}`
               : authorName;
             
-            // Update database with author+affiliation so we don't need to fetch every time
-            if (authorWithAffiliation !== storedAuthor && authorWithAffiliation.includes('|')) {
+            // ALWAYS update database with author+affiliation (even if no affiliation found)
+            // This ensures we persist the latest author name and any affiliation we found
+            if (authorWithAffiliation !== storedAuthor) {
               try {
                 await supabase
                   .from('user_discussions')
@@ -236,6 +238,7 @@ export async function GET(request: NextRequest) {
           } catch (clerkError) {
             // If Clerk lookup fails, check if stored author has affiliation
             // Otherwise, return stored author without affiliation
+            // This might happen if user was deleted or Clerk has issues
             return {
               ...question,
               author: storedAuthor
