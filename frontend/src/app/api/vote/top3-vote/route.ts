@@ -25,7 +25,6 @@ export async function POST(request: Request) {
       }
     });
   } catch (error) {
-    console.error('Error in top3 vote API:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to record vote' 

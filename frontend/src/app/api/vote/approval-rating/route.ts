@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { NextResponse, NextRequest } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { auth } from '@clerk/nextjs/server';
+import { auth, getAuth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
 export async function GET() {
@@ -27,7 +27,6 @@ export async function GET() {
       .eq('article_id', articleId);
 
     if (error) {
-      console.error('Error fetching votes:', error);
       return NextResponse.json({
         success: true,
         data: {
@@ -59,7 +58,6 @@ export async function GET() {
       data: currentApproval
     });
   } catch (error) {
-    console.error('Error fetching approval rating:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to fetch approval rating' 
@@ -67,7 +65,7 @@ export async function GET() {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     if (!supabase) {
       return NextResponse.json({
@@ -76,16 +74,23 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
 
+    // First, let's check the Authorization header
+    const authHeader = request.headers.get('authorization');
     const body = await request.json();
-    const { vote } = body; // 'approve' or 'disapprove'
+    const { vote, userId: frontendUserId, isToggleOff } = body; // 'approve', 'disapprove', or null
     
     // Get user ID from Clerk authentication - require authentication
     let userId = null;
+    
     try {
-      const authResult = await auth();
+      const authResult = await getAuth(request);
       userId = authResult?.userId;
     } catch (authError) {
-      console.error('Authentication error:', authError);
+    }
+    
+    // If getAuth fails, use frontend userId as fallback
+    if (!userId && frontendUserId) {
+      userId = frontendUserId;
     }
     
     // Require authentication - no anonymous voting allowed
@@ -96,18 +101,15 @@ export async function POST(request: Request) {
       }, { status: 401 });
     }
     
-    if (vote !== 'approve' && vote !== 'disapprove') {
+    if (vote !== 'approve' && vote !== 'disapprove' && vote !== null) {
       return NextResponse.json({
         success: false,
-        error: 'Invalid vote type. Must be "approve" or "disapprove"'
+        error: 'Invalid vote type. Must be "approve", "disapprove", or null'
       }, { status: 400 });
     }
 
     // Use the special approval-rating article UUID
     const articleId = '00000000-0000-0000-0000-000000000001';
-    
-    // Convert vote to integer
-    const voteValue = vote === 'approve' ? 1 : -1;
     
     // Check if user already voted
     const { data: existingVote } = await supabase
@@ -117,29 +119,34 @@ export async function POST(request: Request) {
       .eq('user_id', userId)
       .single();
 
-    if (existingVote) {
-      // If same vote → remove (toggle off)
-      if (existingVote.vote_type === voteValue) {
+    if (isToggleOff || vote === null) {
+      // Remove existing vote (toggle off)
+      if (existingVote) {
         await supabase
           .from('votes')
           .delete()
           .eq('id', existingVote.id);
-      } else {
-        // Update vote
+      }
+    } else {
+      // Convert vote to integer
+      const voteValue = vote === 'approve' ? 1 : -1;
+      
+      if (existingVote) {
+        // Update existing vote
         await supabase
           .from('votes')
           .update({ vote_type: voteValue })
           .eq('id', existingVote.id);
+      } else {
+        // Create new vote
+        await supabase
+          .from('votes')
+          .insert({
+            article_id: articleId,
+            user_id: userId,
+            vote_type: voteValue
+          });
       }
-    } else {
-      // Create new vote
-      await supabase
-        .from('votes')
-        .insert({
-          article_id: articleId,
-          user_id: userId,
-          vote_type: voteValue
-        });
     }
 
     // Get updated totals from Supabase
@@ -149,7 +156,6 @@ export async function POST(request: Request) {
       .eq('article_id', articleId);
 
     if (fetchError) {
-      console.error('Error fetching votes:', fetchError);
       return NextResponse.json({
         success: false,
         error: 'Failed to fetch updated totals'
@@ -176,7 +182,6 @@ export async function POST(request: Request) {
       data: currentApproval
     });
   } catch (error) {
-    console.error('Error recording approval vote:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to record vote' 

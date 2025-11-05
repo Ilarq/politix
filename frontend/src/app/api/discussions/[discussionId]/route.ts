@@ -17,7 +17,6 @@ export async function DELETE(
       discussionId
     });
   } catch (error) {
-    console.error('Error deleting discussion:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

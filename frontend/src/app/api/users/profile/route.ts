@@ -44,7 +44,6 @@ export async function POST(request: NextRequest) {
         .limit(1);
 
       if (commentsError) {
-        console.error('Error checking username in comments:', commentsError);
         return NextResponse.json({ 
           error: 'Failed to check username availability' 
         }, { status: 500 });
@@ -62,7 +61,6 @@ export async function POST(request: NextRequest) {
         .limit(1);
 
       if (usernameError) {
-        console.error('Error checking stored username:', usernameError);
         return NextResponse.json({ 
           error: 'Failed to check username availability' 
         }, { status: 500 });
@@ -89,7 +87,6 @@ export async function POST(request: NextRequest) {
 
 
       if (selectError) {
-        console.error('Error selecting comments to update:', selectError);
         return NextResponse.json({ 
           error: 'Failed to select comments for update' 
         }, { status: 500 });
@@ -102,7 +99,6 @@ export async function POST(request: NextRequest) {
         .select('id, author');
 
       if (updateError) {
-        console.error('Error updating existing comments:', updateError);
         return NextResponse.json({ 
           error: 'Failed to update existing comments' 
         }, { status: 500 });
@@ -130,7 +126,6 @@ export async function POST(request: NextRequest) {
       .select();
 
     if (usernameStoreError) {
-      console.error('Error storing preferred username:', usernameStoreError);
     } else {
     }
 
@@ -140,7 +135,6 @@ export async function POST(request: NextRequest) {
       username 
     });
   } catch (error) {
-    console.error('Error updating profile:', error);
     return NextResponse.json({ 
       error: 'Internal server error' 
     }, { status: 500 });
@@ -179,7 +173,6 @@ export async function PATCH(request: NextRequest) {
       username 
     });
   } catch (error) {
-    console.error('Error updating profile:', error);
     return NextResponse.json({ 
       error: 'Internal server error' 
     }, { status: 500 });
@@ -199,7 +192,6 @@ export async function GET(request: NextRequest) {
       }
     });
   } catch (error) {
-    console.error('Error fetching profile:', error);
     return NextResponse.json({ 
       error: 'Internal server error' 
     }, { status: 500 });

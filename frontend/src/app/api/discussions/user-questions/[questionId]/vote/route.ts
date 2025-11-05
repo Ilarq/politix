@@ -65,7 +65,6 @@ export async function POST(
       .single();
 
     if (questionError || !question) {
-      console.error('Question not found:', questionError);
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
     }
 
@@ -79,7 +78,6 @@ export async function POST(
 
 
     if (existingVoteError && existingVoteError.code !== 'PGRST116') {
-      console.error('Existing vote check error:', existingVoteError);
       return NextResponse.json({ 
         error: 'Failed to check existing vote', 
         details: existingVoteError 
@@ -99,7 +97,6 @@ export async function POST(
           .eq('id', existingVote.id);
         
         if (deleteError) {
-          console.error('Delete vote error:', deleteError);
           return NextResponse.json({ 
             error: 'Failed to remove vote', 
             details: deleteError 
@@ -115,7 +112,6 @@ export async function POST(
           .eq('id', existingVote.id);
         
         if (updateError) {
-          console.error('Update vote error:', updateError);
           return NextResponse.json({ 
             error: 'Failed to update vote', 
             details: updateError 
@@ -134,7 +130,6 @@ export async function POST(
         });
       
       if (insertError) {
-        console.error('Insert vote error:', insertError);
         return NextResponse.json({ 
           error: 'Failed to record vote', 
           details: insertError 
@@ -150,7 +145,6 @@ export async function POST(
       .eq('article_id', questionId);
 
     if (fetchError) {
-      console.error('Error fetching updated votes:', fetchError);
       return NextResponse.json({ error: 'Failed to fetch updated votes' }, { status: 500 });
     }
 
@@ -174,7 +168,6 @@ export async function POST(
       .eq('id', questionId);
 
     if (updateCountsError) {
-      console.error('Error updating vote counts in user_discussions:', updateCountsError);
       // Don't fail the request, just log the error
     }
 
@@ -196,10 +189,66 @@ export async function POST(
 
     return NextResponse.json(response);
   } catch (error) {
-    console.error('Error processing question vote:', error);
     return NextResponse.json({ 
       error: 'Internal server error', 
       details: error instanceof Error ? error.message : String(error) 
     }, { status: 500 });
+  }
+}
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { questionId: string } }
+) {
+  try {
+    const { questionId } = params;
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get('userId');
+
+    if (!supabase) {
+      return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
+    }
+
+    // Get question with current vote counts
+    const { data: question, error: fetchError } = await supabase
+      .from('user_discussions')
+      .select('*')
+      .eq('id', questionId)
+      .single();
+
+    if (fetchError || !question) {
+      return NextResponse.json({ error: 'Question not found' }, { status: 404 });
+    }
+
+    // Check if user has voted on this question
+    let userVote = null;
+    if (userId) {
+      const { data: userVoteData, error: voteError } = await supabase
+        .from('article_votes')
+        .select('vote_value')
+        .eq('article_id', questionId)
+        .eq('user_id', userId)
+        .single();
+
+      if (!voteError && userVoteData) {
+        // Convert vote_value to vote type
+        if (userVoteData.vote_value === 1) {
+          userVote = 'upvote';
+        } else if (userVoteData.vote_value === -1) {
+          userVote = 'downvote';
+        }
+      }
+    }
+
+    return NextResponse.json({
+      success: true,
+      questionId,
+      upvotes: question.upvotes || 0,
+      downvotes: question.downvotes || 0,
+      userVote
+    });
+
+  } catch (error) {
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

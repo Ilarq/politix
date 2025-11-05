@@ -36,6 +36,16 @@ export async function POST(
       return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
     }
 
+    // Get actual vote counts from the votes table
+    const { data: allVotes, error: votesFetchError } = await supabase
+      .from('discussion_votes')
+      .select('vote_value')
+      .eq('discussion_id', discussionId);
+
+    const actualUpvotes = allVotes?.filter(v => v.vote_value === 1).length || 0;
+    const actualDownvotes = allVotes?.filter(v => v.vote_value === -1).length || 0;
+    
+
     // Check if user has already voted on this discussion
     const { data: existingVote, error: voteCheckError } = await supabase
       .from('discussion_votes')
@@ -48,8 +58,6 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
     }
 
-    let newUpvotes = discussion.upvotes;
-    let newDownvotes = discussion.downvotes;
     let message = '';
     let userVote = voteType;
 
@@ -69,13 +77,6 @@ export async function POST(
         if (deleteError) {
           return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
         }
-
-        // Adjust vote counts
-        if (voteType === 'upvote') {
-          newUpvotes = Math.max(0, discussion.upvotes - 1);
-        } else {
-          newDownvotes = Math.max(0, discussion.downvotes - 1);
-        }
         message = 'Vote removed successfully.';
         userVote = null;
       } else {
@@ -88,15 +89,6 @@ export async function POST(
 
         if (updateError) {
           return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
-        }
-
-        // Adjust vote counts
-        if (voteType === 'upvote') {
-          newUpvotes = discussion.upvotes + 1;
-          newDownvotes = Math.max(0, discussion.downvotes - 1);
-        } else {
-          newDownvotes = discussion.downvotes + 1;
-          newUpvotes = Math.max(0, discussion.upvotes - 1);
         }
         message = 'Vote updated successfully.';
       }
@@ -116,19 +108,23 @@ export async function POST(
           details: insertError 
         }, { status: 500 });
       }
-
-      // Adjust vote counts
-      if (voteType === 'upvote') {
-        newUpvotes = discussion.upvotes + 1;
-      } else {
-        newDownvotes = discussion.downvotes + 1;
-      }
       message = 'Vote recorded successfully.';
     }
 
+    // Recalculate vote counts: use actual user votes only (no seeded votes)
+    const { data: updatedVotes, error: updatedVotesError } = await supabase
+      .from('discussion_votes')
+      .select('vote_value')
+      .eq('discussion_id', discussionId);
+
+    const newActualUpvotes = updatedVotes?.filter(v => v.vote_value === 1).length || 0;
+    const newActualDownvotes = updatedVotes?.filter(v => v.vote_value === -1).length || 0;
+
+    // Use only actual user votes (no seeded votes)
+    const newUpvotes = newActualUpvotes;
+    const newDownvotes = newActualDownvotes;
+
     // Update the discussion with new vote counts
-    // For now, we'll just update the vote counts without the votes JSON field
-    // since the votes column doesn't exist yet
     const { data: updatedDiscussion, error: updateDiscussionError } = await supabase
       .from('user_discussions')
       .update({
@@ -153,7 +149,6 @@ export async function POST(
     });
 
   } catch (error) {
-    console.error('Error in user discussion vote POST:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -176,6 +171,41 @@ export async function GET(
 
     if (fetchError || !discussion) {
       return NextResponse.json({ error: 'Discussion not found' }, { status: 404 });
+    }
+
+    // Recompute totals: seeded votes (stored) + actual user votes
+    let mergedUpvotes = discussion.upvotes || 0;
+    let mergedDownvotes = discussion.downvotes || 0;
+    
+    try {
+      // Get actual user votes from discussion_votes table
+      const { data: voteRows, error: votesErr } = await supabase
+        .from('discussion_votes')
+        .select('vote_value')
+        .eq('discussion_id', discussionId);
+      
+      const storedUp = discussion.upvotes || 0;
+      const storedDown = discussion.downvotes || 0;
+      
+      // Count actual user votes (if any)
+      const actualUp = voteRows && !votesErr ? voteRows.filter(v => v.vote_value === 1).length : 0;
+      const actualDown = voteRows && !votesErr ? voteRows.filter(v => v.vote_value === -1).length : 0;
+      
+      // REMOVED: Automatic vote seeding - discussions now use actual user votes only
+      mergedUpvotes = actualUp;
+      mergedDownvotes = actualDown;
+      
+      // Update discussion with actual vote counts (no seeded votes)
+      if (mergedUpvotes !== storedUp || mergedDownvotes !== storedDown) {
+        await supabase
+          .from('user_discussions')
+          .update({ upvotes: mergedUpvotes, downvotes: mergedDownvotes })
+          .eq('id', discussionId);
+      }
+    } catch (mergeErr) {
+      // If error occurs, use stored values or 0
+      mergedUpvotes = discussion.upvotes || 0;
+      mergedDownvotes = discussion.downvotes || 0;
     }
 
     // Check if user has voted on this discussion
@@ -201,13 +231,12 @@ export async function GET(
     return NextResponse.json({
       success: true,
       discussionId,
-      upvotes: discussion.upvotes,
-      downvotes: discussion.downvotes,
+      upvotes: mergedUpvotes,
+      downvotes: mergedDownvotes,
       userVote
     });
 
   } catch (error) {
-    console.error('Error in user discussion vote GET:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

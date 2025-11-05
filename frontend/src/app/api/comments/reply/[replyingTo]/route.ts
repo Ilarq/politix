@@ -34,7 +34,6 @@ export async function POST(
       .single();
 
     if (parentError || !parentComment) {
-      console.error('Error finding parent comment:', parentError);
       return NextResponse.json({ 
         error: 'Parent comment not found' 
       }, { status: 404 });
@@ -61,7 +60,6 @@ export async function POST(
       .single();
 
     if (insertError) {
-      console.error('Error creating reply:', insertError);
       return NextResponse.json({ 
         error: 'Failed to create reply' 
       }, { status: 500 });
@@ -91,7 +89,6 @@ export async function POST(
       }
     });
   } catch (error) {
-    console.error('Error creating reply:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

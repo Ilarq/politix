@@ -28,7 +28,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (createError) {
-      console.error('Error creating table:', createError);
       return NextResponse.json({ 
         error: 'Failed to create table',
         details: createError.message 
@@ -45,7 +44,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (indexError) {
-      console.error('Error creating indexes:', indexError);
       // Don't fail the whole operation for index errors
     }
 
@@ -57,7 +55,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (rlsError) {
-      console.error('Error enabling RLS:', rlsError);
     }
 
     // Create policy
@@ -69,7 +66,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (policyError) {
-      console.error('Error creating policy:', policyError);
     }
 
     
@@ -79,7 +75,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error in create-feedback-reports-table:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

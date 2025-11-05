@@ -27,7 +27,6 @@ export async function GET(request: NextRequest) {
       });
 
       if (userError) {
-        console.error('Error adding user_id column:', userError);
         return NextResponse.json({ 
           error: 'Failed to add user_id column',
           details: userError.message,
@@ -41,7 +40,6 @@ export async function GET(request: NextRequest) {
       });
 
       if (articleError) {
-        console.error('Error adding article_id column:', articleError);
         return NextResponse.json({ 
           error: 'Failed to add article_id column',
           details: articleError.message,
@@ -50,7 +48,6 @@ export async function GET(request: NextRequest) {
       }
 
     } else if (testError) {
-      console.error('Error checking columns:', testError);
       return NextResponse.json({ 
         error: 'Failed to check columns',
         details: testError.message,
@@ -80,7 +77,6 @@ export async function GET(request: NextRequest) {
       .single();
 
     if (insertError) {
-      console.error('Error inserting test discussion:', insertError);
       return NextResponse.json({ 
         error: 'Failed to insert test discussion',
         details: insertError.message,
@@ -96,7 +92,6 @@ export async function GET(request: NextRequest) {
       .eq('id', testDiscussion.id);
 
     if (deleteError) {
-      console.error('Error cleaning up test discussion:', deleteError);
     }
 
     return NextResponse.json({ 
@@ -105,7 +100,6 @@ export async function GET(request: NextRequest) {
       testDiscussion: insertedData
     });
   } catch (error) {
-    console.error('Error updating discussions table:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

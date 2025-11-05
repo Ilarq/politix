@@ -39,7 +39,6 @@ export async function GET(request: NextRequest) {
         .single();
 
       if (fetchError && fetchError.code !== 'PGRST116') {
-        console.error('Error fetching session:', fetchError);
         return NextResponse.json({ error: 'Failed to fetch session' }, { status: 500 });
       }
 
@@ -58,7 +57,6 @@ export async function GET(request: NextRequest) {
           .single();
 
         if (createError) {
-          console.error('Error creating session:', createError);
           return NextResponse.json({ error: 'Failed to create session' }, { status: 500 });
         }
 
@@ -78,7 +76,6 @@ export async function GET(request: NextRequest) {
         .single();
 
       if (createError) {
-        console.error('Error creating session:', createError);
         return NextResponse.json({ error: 'Failed to create session' }, { status: 500 });
       }
 
@@ -95,7 +92,6 @@ export async function GET(request: NextRequest) {
       }
     });
   } catch (error) {
-    console.error('Error managing user session:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -128,7 +124,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Error updating session:', error);
       return NextResponse.json({ error: 'Failed to update session' }, { status: 500 });
     }
 
@@ -137,7 +132,6 @@ export async function POST(request: NextRequest) {
       session: data
     });
   } catch (error) {
-    console.error('Error updating session:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

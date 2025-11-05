@@ -42,6 +42,7 @@ export default authMiddleware({
     '/api/fix-articles-schema(.*)',
     '/api/debug-discussion-votes-table(.*)',
     '/api/discussions(.*)',
+    '/api/user-reply-votes(.*)',
     '/offline-test(.*)'
   ],
   ignoredRoutes: [

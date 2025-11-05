@@ -31,7 +31,6 @@ export async function GET(request: NextRequest) {
       .eq('user_id', userId);
 
     if (error) {
-      console.error('Error fetching user preferences:', error);
       return NextResponse.json({ error: 'Failed to fetch preferences', details: error }, { status: 500 });
     }
 
@@ -43,8 +42,6 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ preferences: preferencesObj });
   } catch (error) {
-    console.error('Error in user preferences API:', error);
-    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace');
     return NextResponse.json({ error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
   }
 }
@@ -83,13 +80,11 @@ export async function POST(request: NextRequest) {
       });
 
     if (error) {
-      console.error('Error saving user preference:', error);
       return NextResponse.json({ error: 'Failed to save preference' }, { status: 500 });
     }
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Error in user preferences API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

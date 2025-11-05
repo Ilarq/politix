@@ -33,7 +33,7 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
         return;
       }
 
-      const response = await fetch(`/api/discussions/user-replies/${replyId}/vote?userId=${idToUse}`)
+      const response = await fetch(`/api/user-reply-votes/${replyId}?userId=${idToUse}`)
       if (response.ok) {
         const data = await response.json()
         setUserVote(data.userVote)
@@ -41,7 +41,6 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
         setUserVote(null)
       }
     } catch (error) {
-      console.error('Error loading user vote:', error)
       setUserVote(null)
     }
   }
@@ -54,7 +53,6 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
 
     // Prevent multiple simultaneous vote requests
     if (loading || isProcessing) {
-      console.log('Vote already in progress, ignoring click');
       return null;
     }
 
@@ -104,7 +102,7 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       // Use centralized user ID manager for consistent user identification
       const currentUserId = generateApiUserId(userId, isSignedIn);
 
-      const response = await fetch(`/api/discussions/user-replies/${replyId}/vote`, {
+      const response = await fetch(`/api/user-reply-votes/${replyId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -155,7 +153,6 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
         downvotes: data.downvotes 
       }
     } catch (error) {
-      console.error('Error voting on reply:', error)
       
       // Revert to previous state on error (only if we used optimistic updates)
       if (!isToggleOff) {

@@ -58,7 +58,6 @@ router.get('/post/:postId', async (req: Request, res: Response) => {
     const comments = await fetchCommentsWithReplies(postId, null);
     return res.json(comments);
   } catch (error) {
-    console.error('Error fetching comments:', error);
     return res.status(500).json({ error: 'Failed to fetch comments' });
   }
 });
@@ -201,7 +200,6 @@ router.post('/:commentId/vote', requireAuth(), async (req: Request, res: Respons
     const downvotes = votes.find((v: any) => v.value === -1)?._count || 0;
     return res.json({ upvotes, downvotes });
   } catch (error) {
-    console.error('Comment vote error:', error);
     return res.status(500).json({ error: 'Failed to vote on comment' });
   }
 });
@@ -221,7 +219,6 @@ router.get('/:commentId/votes', async (req: Request, res: Response) => {
     const downvotes = votes.find((v: any) => v.value === -1)?._count || 0;
     return res.json({ upvotes, downvotes });
   } catch (error) {
-    console.error('Get comment votes error:', error);
     return res.status(500).json({ error: 'Failed to get comment votes' });
   }
 });
@@ -247,7 +244,6 @@ router.delete('/:commentId', requireAuth(), async (req: Request, res: Response) 
 
     return res.status(204).send();
   } catch (error) {
-    console.error('Delete comment error:', error);
     return res.status(500).json({ error: 'Failed to delete comment' });
   }
 });
@@ -288,7 +284,6 @@ router.patch('/:commentId', requireAuth(), async (req: Request, res: Response) =
 
     return res.json(updatedComment);
   } catch (error) {
-    console.error('Edit comment error:', error);
     return res.status(500).json({ error: 'Failed to edit comment' });
   }
 });

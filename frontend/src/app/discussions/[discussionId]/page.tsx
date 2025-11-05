@@ -5,15 +5,34 @@ import { useParams, useRouter } from 'next/navigation';
 import { useUser } from '@clerk/nextjs';
 import { ArrowLeft, MessageCircle, ThumbsUp, ThumbsDown, Reply, Flag, Trash2 } from 'lucide-react';
 import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
+import { ReferralBadge } from '@/components/ui/referral-badge';
 import { formatTimeAgo } from '@/lib/utils';
 import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
 import { DiscussionVoteButtons } from '@/components/ui/discussion-vote-buttons';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
+import { SocialShareCompact } from '@/components/ui/social-share';
 import { useVotingSync } from '@/contexts/voting-sync-context';
+import { useVote } from '@/hooks/use-vote';
+import { ConfirmationModal } from '@/components/ui/confirmation-modal';
 
 // Helper function to get political affiliation for a comment (prioritizing current user's settings)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-  // First check if this is the current user's comment - prioritize their current settings
+  // First, check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  // This is the most reliable source as it's stored with the comment
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none' && politicalAffiliation !== 'Not Affiliated') {
+      return politicalAffiliation;
+    }
+  }
+  
+  // Fallback to stored database values for other users' comments
+  if (comment.user?.politicalAffiliation && comment.user.politicalAffiliation !== 'Not Affiliated') {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // For current user's own comments, check their current settings (but only if stored values don't exist)
   if (currentUser && comment.author) {
     const currentUsername = currentUser.username || 
                            (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
@@ -26,20 +45,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
       if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
         return savedAffiliation;
       }
-    }
-  }
-  
-  // Fallback to stored database values for other users' comments
-  if (comment.user?.politicalAffiliation) {
-    return comment.user.politicalAffiliation;
-  }
-  
-  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
-  if (comment.author && comment.author.includes('|')) {
-    const parts = comment.author.split('|');
-    const politicalAffiliation = parts[1];
-    if (politicalAffiliation && politicalAffiliation !== 'none') {
-      return politicalAffiliation;
     }
   }
   
@@ -73,6 +78,8 @@ interface Discussion {
   downvotes: number;
   comment_count: number;
   type: string;
+  articleId?: string;
+  article_id?: string;
 }
 
 export default function UserDiscussionPage() {
@@ -86,20 +93,61 @@ export default function UserDiscussionPage() {
   const [discussion, setDiscussion] = useState<Discussion | null>(null);
   const [comments, setComments] = useState<Comment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingReplies, setLoadingReplies] = useState(false);
   const [error, setError] = useState('');
   const [retrying, setRetrying] = useState(false);
   const [replyContent, setReplyContent] = useState('');
   const [isSubmittingReply, setIsSubmittingReply] = useState(false);
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{ isOpen: boolean; replyId: string | null }>({ isOpen: false, replyId: null });
+  const [isDeleting, setIsDeleting] = useState(false);
   const [replyTextboxes, setReplyTextboxes] = useState<{ [commentId: string]: string }>({});
   const [replyVotes, setReplyVotes] = useState<{ [replyId: string]: { upvotes: number; downvotes: number } }>({});
+  const [articleVotes, setArticleVotes] = useState<{ upvotes: number; downvotes: number } | null>(null);
 
-  // Get vote state from global context
-  const globalVoteState = getVoteState(discussionId, 'discussion');
+  // Calculate total reply count including nested replies
+  const getTotalReplyCount = (replies: Comment[]): number => {
+    let count = 0;
+    const countReplies = (replyList: Comment[]) => {
+      replyList.forEach(reply => {
+        count++;
+        if (reply.replies && reply.replies.length > 0) {
+          countReplies(reply.replies);
+        }
+      });
+    };
+    countReplies(replies);
+    return count;
+  };
+
+  const totalReplyCount = getTotalReplyCount(comments);
+
+  // Determine entity type based on discussion type - CRITICAL for vote persistence
+  // User questions use 'user-question', article discussions use 'discussion'
+  const getEntityType = (discussion: Discussion | null): string => {
+    if (!discussion) return 'discussion';
+    // If type is 'user_question' or no article_id, it's a user question
+    if (discussion.type === 'user_question' || (!discussion.articleId && !discussion.article_id)) {
+      return 'user-question';
+    }
+    return 'discussion';
+  };
+
+  // Get vote state from global context - use correct entity type
+  const [entityType, setEntityType] = useState<string>('discussion');
+  const globalVoteState = getVoteState(discussionId, entityType);
   const [discussionVotes, setDiscussionVotes] = useState<{ upvotes: number; downvotes: number }>({ 
-    upvotes: globalVoteState.upvotes || 0, 
-    downvotes: globalVoteState.downvotes || 0 
+    upvotes: globalVoteState.upvotes !== undefined ? globalVoteState.upvotes : 0, 
+    downvotes: globalVoteState.downvotes !== undefined ? globalVoteState.downvotes : 0 
   });
+
+  // Update entity type when discussion loads
+  useEffect(() => {
+    if (discussion) {
+      const newEntityType = getEntityType(discussion);
+      setEntityType(newEntityType);
+    }
+  }, [discussion]);
 
   // Sync local state with global state when it changes
   useEffect(() => {
@@ -109,61 +157,126 @@ export default function UserDiscussionPage() {
         downvotes: globalVoteState.downvotes
       });
     }
-  }, [globalVoteState.upvotes, globalVoteState.downvotes]);
+  }, [globalVoteState.upvotes, globalVoteState.downvotes, entityType]);
 
-  // Load discussion details and replies
+  // Load discussion details first
   useEffect(() => {
     if (discussionId) {
-      // Load user's vote status first to ensure global state is initialized
+      // Load user's vote status - will be updated once discussion loads and we know the type
+      // For now, try both types to ensure we get the vote
       if (isSignedIn) {
         loadUserVote(discussionId, 'discussion');
+        loadUserVote(discussionId, 'user-question');
       }
       
       loadDiscussion();
-      loadReplies();
     }
   }, [discussionId, isSignedIn, loadUserVote]);
 
+  // Load replies after discussion is loaded (so we can access discussion.articleId)
+  useEffect(() => {
+    if (discussionId && discussion) {
+      setLoadingReplies(true);
+      loadReplies();
+      
+      // If this discussion is linked to an article, fetch the article votes
+      const articleId = discussion.articleId || discussion.article_id;
+      if (articleId) {
+        fetchArticleVotes(articleId);
+      }
+    }
+  }, [discussionId, discussion]);
+  
+  // Fetch article votes to display on discussion page
+  const fetchArticleVotes = async (articleId: string) => {
+    try {
+      const response = await fetch(`/api/vote/${articleId}?t=${Date.now()}`);
+      if (response.ok) {
+        const data = await response.json();
+        setArticleVotes({
+          upvotes: data.upvotes || 0,
+          downvotes: data.downvotes || 0
+        });
+      } else {
+      }
+    } catch (error) {
+    }
+  };
+
   const loadDiscussion = async (retryCount = 0) => {
     try {
-      console.log(`Loading discussion ${discussionId}, attempt ${retryCount + 1}`);
+      setLoading(true);
       const response = await fetch(`/api/discussions/user/${discussionId}?t=${Date.now()}`);
       
       if (response.ok) {
         const data = await response.json();
         if (data.discussion) {
           setDiscussion(data.discussion);
-          const voteCounts = { 
-            upvotes: data.discussion.upvotes || 0, 
-            downvotes: data.discussion.downvotes || 0 
-          };
-          setDiscussionVotes(voteCounts);
           
-          // Initialize global voting state with the loaded discussion data
-          // Only update if global state is not already initialized
-          const currentGlobalState = getVoteState(discussionId, 'discussion');
-          if (!currentGlobalState.upvotes && !currentGlobalState.downvotes) {
-            updateVoteState(discussionId, 'discussion', {
+          // Fetch fresh vote counts from the vote endpoint to ensure accuracy
+          try {
+            const voteResponse = await fetch(`/api/discussions/user/${discussionId}/vote?t=${Date.now()}`);
+            if (voteResponse.ok) {
+              const voteData = await voteResponse.json();
+              const voteCounts = { 
+                upvotes: voteData.upvotes ?? 0, 
+                downvotes: voteData.downvotes ?? 0 
+              };
+              setDiscussionVotes(voteCounts);
+              
+              // Determine correct entity type for this discussion
+              const correctEntityType = getEntityType(data.discussion);
+              
+              // Always update global voting state with fresh data from API - use correct entity type
+              updateVoteState(discussionId, correctEntityType, {
+                upvotes: voteCounts.upvotes,
+                downvotes: voteCounts.downvotes,
+                userVote: voteData.userVote || null,
+                loading: false
+              });
+            } else {
+              // Fallback to discussion data if vote endpoint fails
+              const voteCounts = { 
+                upvotes: data.discussion.upvotes || 0, 
+                downvotes: data.discussion.downvotes || 0 
+              };
+              const correctEntityType = getEntityType(data.discussion);
+              setDiscussionVotes(voteCounts);
+              updateVoteState(discussionId, correctEntityType, {
+                upvotes: voteCounts.upvotes,
+                downvotes: voteCounts.downvotes,
+                userVote: null,
+                loading: false
+              });
+            }
+          } catch (voteError) {
+            // Fallback to discussion data if vote fetch fails
+            const voteCounts = { 
+              upvotes: data.discussion.upvotes || 0, 
+              downvotes: data.discussion.downvotes || 0 
+            };
+            const correctEntityType = getEntityType(data.discussion);
+            setDiscussionVotes(voteCounts);
+            updateVoteState(discussionId, correctEntityType, {
               upvotes: voteCounts.upvotes,
               downvotes: voteCounts.downvotes,
-              userVote: null, // Will be loaded separately
+              userVote: null,
               loading: false
             });
           }
           
           setError('');
           setRetrying(false);
-          console.log('Discussion loaded successfully');
+          setLoading(false);
         } else {
           setError('Discussion not found');
+          setLoading(false);
         }
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        console.error('Failed to fetch discussion:', response.status, errorData);
         
         // If it's a 404 and we haven't retried too many times, retry with exponential backoff
         if (response.status === 404 && retryCount < 3) {
-          console.log(`Discussion not found, retrying in ${(retryCount + 1) * 1000}ms...`);
           setRetrying(true);
           setTimeout(() => {
             loadDiscussion(retryCount + 1);
@@ -172,13 +285,12 @@ export default function UserDiscussionPage() {
         }
         
         setError(errorData.error || 'Failed to load discussion');
+        setLoading(false);
       }
     } catch (error) {
-      console.error('Error loading discussion:', error);
       
       // If it's a network error and we haven't retried too many times, retry
       if (retryCount < 3) {
-        console.log(`Network error, retrying in ${(retryCount + 1) * 1000}ms...`);
         setRetrying(true);
         setTimeout(() => {
           loadDiscussion(retryCount + 1);
@@ -187,21 +299,27 @@ export default function UserDiscussionPage() {
       }
       
       setError('Failed to load discussion');
+      setLoading(false);
     }
   };
 
   const loadReplies = async () => {
     try {
-      const response = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}`);
-      if (response.ok) {
-        const data = await response.json();
-        if (data.replies) {
-          // First, format all replies
-          const allReplies = data.replies.map((reply: any) => ({
+      setLoadingReplies(true);
+      const allReplies: any[] = [];
+      
+      // 1. Fetch replies from user_discussion_replies table (discussion-specific replies)
+      const replyResponse = await fetch(`/api/discussions/user-replies?discussionId=${discussionId}`);
+      if (replyResponse.ok) {
+        const replyData = await replyResponse.json();
+        if (replyData.replies && replyData.replies.length > 0) {
+          // Format discussion replies
+          const formattedReplies = replyData.replies.map((reply: any) => ({
             id: reply.id,
             content: reply.content,
             author: reply.author,
-            userId: reply.user_id || '',
+            userId: reply.userId || reply.user_id || (reply.user as any)?.id || '',
+            user_id: reply.user_id || reply.userId || (reply.user as any)?.id || '', // Keep both for compatibility
             createdAt: reply.created_at,
             upvotes: reply.upvotes,
             downvotes: reply.downvotes,
@@ -210,10 +328,65 @@ export default function UserDiscussionPage() {
             user: reply.user || { 
               username: reply.author,
               politicalAffiliation: reply.political_affiliation || 'Not Affiliated' 
-            }
+            },
+            source: 'discussion' // Mark as discussion reply
           }));
+          allReplies.push(...formattedReplies);
+        }
+      }
+      
+      // 2. Fetch comments from comments table (home page comments) if discussion has articleId
+      if (discussion?.articleId || discussion?.article_id) {
+        const articleId = discussion.articleId || discussion.article_id;
+        try {
+          const commentResponse = await fetch(`/api/comments/post/${articleId}`);
+          if (commentResponse.ok) {
+            const commentData = await commentResponse.json();
+            const comments = commentData.comments || commentData || [];
+            
+            if (Array.isArray(comments) && comments.length > 0) {
+              // Format home page comments to match reply structure
+              const formatComment = (comment: any): any => {
+                const formatted = {
+                  id: comment.id,
+                  content: comment.content,
+                  author: comment.author || comment.user?.username || 'Anonymous',
+                  userId: comment.userId || comment.user_id || '',
+                  createdAt: comment.createdAt || comment.created_at || comment.timestamp,
+                  upvotes: comment.upvotes || 0,
+                  downvotes: comment.downvotes || 0,
+                  parent_reply_id: null, // Home page comments are top-level
+                  replies: [],
+                  user: comment.user || { 
+                    username: comment.author || 'Anonymous',
+                    politicalAffiliation: comment.user?.politicalAffiliation || 'Not Affiliated'
+                  },
+                  source: 'home' // Mark as home page comment
+                };
+                
+                // Recursively format nested replies
+                if (comment.replies && Array.isArray(comment.replies) && comment.replies.length > 0) {
+                  formatted.replies = comment.replies.map((reply: any) => formatComment(reply));
+                  formatted.replies.forEach((r: any) => {
+                    r.parent_reply_id = formatted.id; // Set parent reference
+                    r.source = 'home';
+                  });
+                }
+                
+                return formatted;
+              };
+              
+              const formattedComments = comments.map(formatComment);
+              allReplies.push(...formattedComments);
+            }
+          }
+        } catch (error) {
+          // Continue even if home page comments fail
+        }
+      }
 
-          // Build hierarchical structure
+      // 3. Build hierarchical structure from merged replies
+      if (allReplies.length > 0) {
           const buildReplyTree = (replies: any[]): any[] => {
             const replyMap = new Map();
             const rootReplies: any[] = [];
@@ -229,9 +402,15 @@ export default function UserDiscussionPage() {
                 // This is a nested reply - find its parent
                 const parent = replyMap.get(reply.parent_reply_id);
                 if (parent) {
-                  parent.replies.push(reply);
+                if (!parent.replies) {
+                  parent.replies = [];
                 }
+                parent.replies.push(reply);
               } else {
+                // Parent not found, treat as root level
+                rootReplies.push(reply);
+              }
+            } else {
                 // This is a top-level reply
                 rootReplies.push(reply);
               }
@@ -242,12 +421,12 @@ export default function UserDiscussionPage() {
 
           const hierarchicalReplies = buildReplyTree(allReplies);
           setComments(hierarchicalReplies);
-        }
+      } else {
+        setComments([]);
       }
     } catch (error) {
-      console.error('Error loading replies:', error);
     } finally {
-      setLoading(false);
+      setLoadingReplies(false);
     }
   };
 
@@ -305,7 +484,6 @@ export default function UserDiscussionPage() {
         setError('Failed to submit reply');
       }
     } catch (error) {
-      console.error('Error submitting reply:', error);
       setError('Failed to submit reply');
     } finally {
       setIsSubmittingReply(false);
@@ -318,7 +496,10 @@ export default function UserDiscussionPage() {
   };
 
   const handleReplyClick = (commentId: string) => {
-    // Set the reply textbox content for this comment
+    // Clear main reply form when replying to a comment
+    setReplyContent('');
+    setReplyingTo(null);
+    // Set the reply textbox content for this comment (this will show the nested reply form)
     setReplyTextboxes(prev => ({ ...prev, [commentId]: '' }));
     
     // Scroll to the textbox after a short delay to ensure it's rendered
@@ -333,21 +514,28 @@ export default function UserDiscussionPage() {
   };
 
   const handleCancelNestedReply = (commentId: string) => {
-    setReplyTextboxes(prev => ({ ...prev, [commentId]: '' }));
+    // Remove this comment's reply textbox
+    setReplyTextboxes(prev => {
+      const newState = { ...prev };
+      delete newState[commentId];
+      return newState;
+    });
   };
 
-  const handleDeleteReply = async (replyId: string) => {
+  const handleDeleteReply = (replyId: string) => {
     if (!isSignedIn) {
       setError('Please sign in to delete replies');
       return;
     }
+    setDeleteConfirmation({ isOpen: true, replyId });
+  };
 
-    if (!confirm('Are you sure you want to delete this reply?')) {
-      return;
-    }
-
+  const confirmDeleteReply = async () => {
+    if (!deleteConfirmation.replyId) return;
+    
+    setIsDeleting(true);
     try {
-      const response = await fetch(`/api/discussions/user-replies?replyId=${replyId}&userId=${user?.id}`, {
+      const response = await fetch(`/api/discussions/user-replies?replyId=${deleteConfirmation.replyId}&userId=${user?.id}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
@@ -357,13 +545,17 @@ export default function UserDiscussionPage() {
       if (response.ok) {
         // Reload replies to show the updated list
         loadReplies();
+        setDeleteConfirmation({ isOpen: false, replyId: null });
       } else {
         const errorData = await response.json();
         setError(errorData.error || 'Failed to delete reply');
+        setDeleteConfirmation({ isOpen: false, replyId: null });
       }
     } catch (err) {
-      console.error('Error deleting reply:', err);
       setError('Failed to delete reply');
+      setDeleteConfirmation({ isOpen: false, replyId: null });
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -416,8 +608,11 @@ export default function UserDiscussionPage() {
                     currentUserId = localStorage.getItem('anonymousId') || '';
                   }
                   
-                  // Show delete button if user IDs match
-                  const canDelete = currentUserId && nestedReply.userId === currentUserId;
+                  // Check all possible ID fields (handle different data structures)
+                  const replyUserId = nestedReply.userId || (nestedReply as any).user_id || (nestedReply.user as any)?.id || '';
+                  
+                  // Convert to strings for comparison to handle different types
+                  const canDelete = currentUserId && replyUserId && String(replyUserId) === String(currentUserId);
                   
                   return canDelete ? (
                     <button
@@ -450,7 +645,7 @@ export default function UserDiscussionPage() {
                 )}
               </div>
             </div>
-            <p className="text-gray-700 mb-3">{nestedReply.content}</p>
+            <div className="text-gray-700 mb-3 whitespace-pre-wrap">{nestedReply.content}</div>
             
             {/* Vote buttons for nested reply */}
             <UserReplyVoteButtons
@@ -509,12 +704,12 @@ export default function UserDiscussionPage() {
     );
   };
 
-  if (loading) {
+  if (loading || !discussion) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">
+          <div className="animate-spin rounded-full h-16 w-16 border-4 border-blue-600 border-t-transparent mx-auto mb-4"></div>
+          <p className="text-gray-600 text-lg">
             {retrying ? 'Discussion is being created, please wait...' : 'Loading discussion...'}
           </p>
         </div>
@@ -528,7 +723,10 @@ export default function UserDiscussionPage() {
         <div className="text-center">
           <p className="text-red-600 mb-4">{error || 'Discussion not found'}</p>
           <button
-            onClick={() => router.push('/discussions')}
+            onClick={() => {
+              // Use window.location for more reliable navigation
+              window.location.href = '/discussions';
+            }}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
             Back to Discussions
@@ -539,12 +737,16 @@ export default function UserDiscussionPage() {
   }
 
   return (
+    <>
     <div className="min-h-screen bg-gray-50">
       <div className="max-w-4xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-6">
           <button
-            onClick={() => router.push('/discussions')}
+            onClick={() => {
+              // Use window.location for more reliable navigation
+              window.location.href = '/discussions';
+            }}
             className="flex items-center text-blue-600 hover:text-blue-800 mb-4"
           >
             <ArrowLeft className="w-4 h-4 mr-2" />
@@ -555,9 +757,9 @@ export default function UserDiscussionPage() {
           <div className="flex items-center text-sm text-gray-500 mb-4">
             <span>By {discussion.author}</span>
             <span className="mx-2">•</span>
-            <span>{discussion.formattedDate || formatTimeAgo(new Date(discussion.createdAt))}</span>
+            <span>{discussion.formattedDate || formatTimeAgo((discussion as any).created_at ? new Date((discussion as any).created_at) : discussion.createdAt ? new Date(discussion.createdAt) : new Date())}</span>
             <span className="mx-2">•</span>
-            <span>{discussion.comment_count} replies</span>
+            <span>{totalReplyCount} replies</span>
           </div>
         </div>
 
@@ -565,13 +767,12 @@ export default function UserDiscussionPage() {
         <div className="bg-white rounded-lg p-6 border border-gray-200 mb-6">
           <p className="text-gray-700 leading-relaxed mb-4">{discussion.content}</p>
           
-          {/* Vote buttons for the discussion post */}
-          <div className="flex items-center justify-between">
-            <DiscussionVoteButtons
-              discussionId={discussion.id}
-              initialUpvotes={discussionVotes.upvotes}
-              initialDownvotes={discussionVotes.downvotes}
-              onVoteUpdate={(newCounts) => setDiscussionVotes(newCounts)}
+          {/* Share buttons - Votes removed from discussion page */}
+          <div className="flex items-center justify-end">
+            <SocialShareCompact
+              url={`/discussions/${discussion.id}`}
+              title={discussion.title}
+              description={discussion.content.substring(0, 100)}
             />
           </div>
         </div>
@@ -581,12 +782,12 @@ export default function UserDiscussionPage() {
           <div className="flex items-center mb-6">
             <MessageCircle className="w-5 h-5 mr-2 text-gray-600" />
             <h2 className="text-xl font-semibold text-gray-900">
-              Replies ({comments.length})
+              Replies ({totalReplyCount})
             </h2>
           </div>
 
-          {/* Reply Form */}
-          {isSignedIn && (
+          {/* Reply Form - Only show if NOT replying to a specific comment */}
+          {isSignedIn && !replyingTo && Object.keys(replyTextboxes).length === 0 && (
             <div className="mb-6 p-4 bg-gray-50 rounded-lg">
               <form onSubmit={handleSubmitReply}>
                 <textarea
@@ -598,7 +799,7 @@ export default function UserDiscussionPage() {
                       handleSubmitReply(e);
                     }
                   }}
-                  placeholder={replyingTo ? "Write your reply..." : "Add a reply to this discussion..."}
+                  placeholder="Add a reply to this discussion..."
                   className="w-full p-3 border border-gray-300 rounded-lg resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   rows={3}
                   required
@@ -612,15 +813,6 @@ export default function UserDiscussionPage() {
                     >
                       {isSubmittingReply ? 'Posting...' : 'Reply'}
                     </button>
-                    {replyingTo && (
-                      <button
-                        type="button"
-                        onClick={handleCancelReply}
-                        className="px-4 py-2 text-gray-600 hover:text-gray-800"
-                      >
-                        Cancel
-                      </button>
-                    )}
                   </div>
                 </div>
               </form>
@@ -628,7 +820,12 @@ export default function UserDiscussionPage() {
           )}
 
           {/* Replies List */}
-          {comments.length > 0 ? (
+          {loadingReplies ? (
+            <div className="text-center py-12">
+              <div className="animate-spin rounded-full h-10 w-10 border-3 border-blue-600 border-t-transparent mx-auto mb-4"></div>
+              <p className="text-gray-600">Loading replies...</p>
+            </div>
+          ) : comments.length > 0 ? (
             <div className="space-y-4">
               {comments.map((comment) => (
                 <div key={comment.id}>
@@ -640,8 +837,9 @@ export default function UserDiscussionPage() {
                           {comment.user?.username || comment.author || 'Anonymous'}
                         </span>
                         <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(comment, user, getPreference)} />
+                        <ReferralBadge referralCount={(comment.user as any)?.referralCount} />
                         <span className="text-xs text-gray-500">
-                          {formatTimeAgo(new Date(comment.createdAt))}
+                          {formatTimeAgo((comment as any).created_at ? new Date((comment as any).created_at) : comment.createdAt ? new Date(comment.createdAt) : new Date())}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -654,9 +852,54 @@ export default function UserDiscussionPage() {
                             Reply
                           </button>
                         )}
+                        {/* Delete button - only show for the author */}
+                        {(() => {
+                          // Get current user ID for comparison
+                          let currentUserId = null;
+                          if (isSignedIn && user?.id) {
+                            currentUserId = user.id;
+                          } else if (typeof window !== 'undefined') {
+                            currentUserId = localStorage.getItem('anonymousId') || '';
+                          }
+                          
+                          // Check all possible ID fields (handle different data structures)
+                          // The API returns userId from user_id, so check both
+                          const replyUserId = comment.userId || (comment as any).user_id || (comment.user as any)?.id || '';
+                          
+                          const canDelete = currentUserId && replyUserId && replyUserId !== '' && String(replyUserId) === String(currentUserId);
+                          
+                          return canDelete ? (
+                            <button
+                              onClick={() => handleDeleteReply(comment.id)}
+                              className="p-1 hover:bg-red-50 rounded transition-colors group"
+                              aria-label="Delete reply"
+                            >
+                              <Trash2 size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                            </button>
+                          ) : null;
+                        })()}
+                        {isSignedIn && (
+                          <button
+                            onClick={() => {
+                              // Redirect to report page with query parameters
+                              const params = new URLSearchParams({
+                                questionId: comment.id,
+                                username: comment.user?.username || comment.author || 'Anonymous',
+                                content: comment.content,
+                                type: 'reply'
+                              });
+                              
+                              window.location.href = `/report?${params.toString()}`;
+                            }}
+                            className="p-1 hover:bg-red-50 rounded transition-colors group"
+                            aria-label="Report reply"
+                          >
+                            <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <p className="text-gray-700 mb-3">{comment.content}</p>
+                    <div className="text-gray-700 mb-3 whitespace-pre-wrap">{comment.content}</div>
                     
                     {/* Vote buttons for comment */}
                     <UserReplyVoteButtons
@@ -721,6 +964,114 @@ export default function UserDiscussionPage() {
           )}
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={deleteConfirmation.isOpen}
+        onClose={() => setDeleteConfirmation({ isOpen: false, replyId: null })}
+        onConfirm={confirmDeleteReply}
+        title="Delete Reply"
+        message="Are you sure you want to delete this reply? This action cannot be undone."
+        confirmText="Delete Reply"
+        cancelText="Cancel"
+        variant="danger"
+        loading={isDeleting}
+      />
     </div>
+    </>
+  );
+}
+
+// Component to display article votes on discussion page
+function ArticleVoteDisplay({ 
+  articleId, 
+  initialUpvotes, 
+  initialDownvotes,
+  onVoteUpdate 
+}: { 
+  articleId: string; 
+  initialUpvotes: number; 
+  initialDownvotes: number;
+  onVoteUpdate: (newCounts: { upvotes: number; downvotes: number }) => void;
+}) {
+  const { upvotes, downvotes, loading, handleVote, userVote, voteStatusLoaded } = useVote({ 
+    postId: articleId, 
+    initialUpvotes, 
+    initialDownvotes 
+  });
+  const { isSignedIn, isLoaded } = useUser();
+  const [showSignInPrompt, setShowSignInPrompt] = useState(false);
+  const [flash, setFlash] = useState<string>('');
+
+  const handleVoteClick = async (value: 1 | -1) => {
+    if (!isSignedIn) {
+      setShowSignInPrompt(true);
+      return;
+    }
+
+    // Prevent voting while still loading user vote status or if vote is in progress
+    if (!voteStatusLoaded || loading) {
+      return;
+    }
+
+    const result = await handleVote(value);
+    if (result) {
+      onVoteUpdate({ upvotes: result.upvotes, downvotes: result.downvotes });
+    }
+    setFlash(value === 1 ? 'up' : 'down');
+    setTimeout(() => setFlash(''), 200);
+  };
+
+  return (
+    <>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={loading || !voteStatusLoaded}
+          onClick={() => handleVoteClick(1)}
+          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${
+            (loading || !voteStatusLoaded) ? 'opacity-50 cursor-not-allowed' : ''
+          } ${flash === 'up' ? 'text-green-600 scale-110' : userVote === 'upvote' ? 'text-green-600' : 'text-gray-900'}`}
+          style={{ background: 'none', transition: 'all 0.2s' }}
+        >
+          ↑ {upvotes}
+        </button>
+        <button
+          type="button"
+          disabled={loading || !voteStatusLoaded}
+          onClick={() => handleVoteClick(-1)}
+          className={`font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none ${
+            (loading || !voteStatusLoaded) ? 'opacity-50 cursor-not-allowed' : ''
+          } ${flash === 'down' ? 'text-red-600 scale-110' : userVote === 'downvote' ? 'text-red-600' : 'text-gray-900'}`}
+          style={{ background: 'none', transition: 'all 0.2s' }}
+        >
+          ↓ {downvotes}
+        </button>
+      </div>
+
+      {showSignInPrompt && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 max-w-sm">
+            <h3 className="text-lg font-semibold mb-2">Sign in to vote</h3>
+            <p className="text-gray-600 mb-4">You need to sign in to vote on articles.</p>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setShowSignInPrompt(false)}
+                className="px-4 py-2 bg-gray-200 text-gray-800 rounded hover:bg-gray-300"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => {
+                  window.location.href = '/sign-in';
+                }}
+                className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700"
+              >
+                Sign In
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

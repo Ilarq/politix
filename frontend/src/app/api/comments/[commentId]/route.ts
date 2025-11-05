@@ -17,7 +17,6 @@ export async function DELETE(
       commentId
     });
   } catch (error) {
-    console.error('Error deleting comment:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

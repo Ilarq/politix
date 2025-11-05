@@ -2,10 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 import { randomUUID } from 'crypto';
+import crypto from 'crypto';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
+
+// Convert article ID to UUID format (same as used in comments API)
+function articleIdToUUID(articleId: string): string {
+  const hash = crypto.createHash('md5').update(articleId).digest('hex');
+  return `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -49,7 +56,6 @@ export async function GET(request: NextRequest) {
     const { data: allDiscussions, error } = await query;
 
     if (error) {
-      console.error('GET API - Error fetching user discussions:', error);
       return NextResponse.json({ error: 'Failed to fetch discussions' }, { status: 500 });
     }
 
@@ -60,34 +66,104 @@ export async function GET(request: NextRequest) {
       .eq('user_id', userId);
 
     if (joinedDiscussionIds.error) {
-      console.error('Error fetching participation:', joinedDiscussionIds.error);
       return NextResponse.json({ error: 'Failed to fetch participation' }, { status: 500 });
     }
 
     const joinedIds = joinedDiscussionIds.data.map(p => p.discussion_id);
     const userDiscussions = allDiscussions.filter(d => joinedIds.includes(d.id));
 
-    console.log(`Found ${allDiscussions.length} total discussions, user has joined ${userDiscussions.length}`);
+    // Calculate actual comment counts and recalculate vote counts for each discussion
+    const discussionsWithCommentCounts = await Promise.all(
+      userDiscussions.map(async (discussion) => {
+        let updatedDiscussion = { ...discussion };
+        
+        // Recalculate vote counts from actual user votes (same logic as individual discussion endpoint)
+        try {
+          const { data: voteRows, error: votesErr } = await supabase
+            .from('discussion_votes')
+            .select('vote_value')
+            .eq('discussion_id', discussion.id);
+          
+          const actualUp = voteRows && !votesErr ? voteRows.filter(v => v.vote_value === 1).length : 0;
+          const actualDown = voteRows && !votesErr ? voteRows.filter(v => v.vote_value === -1).length : 0;
+          
+          // Use actual user votes only (no seeded votes)
+          updatedDiscussion.upvotes = actualUp;
+          updatedDiscussion.downvotes = actualDown;
+          
+          // Update stored values in database if they don't match (async, don't wait)
+          const storedUp = discussion.upvotes || 0;
+          const storedDown = discussion.downvotes || 0;
+          if (actualUp !== storedUp || actualDown !== storedDown) {
+            supabase
+              .from('user_discussions')
+              .update({ upvotes: actualUp, downvotes: actualDown })
+              .eq('id', discussion.id)
+              .then(() => {}); // Fire and forget
+          }
+        } catch (mergeErr) {
+          // If error occurs, use stored values or 0
+          updatedDiscussion.upvotes = discussion.upvotes || 0;
+          updatedDiscussion.downvotes = discussion.downvotes || 0;
+        }
+        
+        if (!discussion.article_id) {
+          return { ...updatedDiscussion, comment_count: discussion.comment_count || 0 };
+        }
+        
+        // Convert article_id to UUID format to match comments table
+        // Comments are stored with UUID format (MD5 hash), so we need to convert
+        let articleIdForQuery = discussion.article_id;
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(discussion.article_id)) {
+          // Not a UUID format, convert it
+          articleIdForQuery = articleIdToUUID(discussion.article_id);
+        }
+        
+        // Count comments for this article (try both formats to be safe)
+        const { count, error: countError } = await supabase
+          .from('comments')
+          .select('*', { count: 'exact', head: true })
+          .eq('article_id', articleIdForQuery);
+        
+        // If no results with UUID format, try the original format
+        let actualCommentCount = countError ? 0 : (count || 0);
+        if (actualCommentCount === 0 && articleIdForQuery !== discussion.article_id) {
+          const { count: countOriginal, error: errorOriginal } = await supabase
+            .from('comments')
+            .select('*', { count: 'exact', head: true })
+            .eq('article_id', discussion.article_id);
+          
+          if (!errorOriginal && countOriginal) {
+            actualCommentCount = countOriginal;
+          }
+        }
+        
+        // Fallback to stored count if we couldn't find any comments
+        if (actualCommentCount === 0) {
+          actualCommentCount = discussion.comment_count || 0;
+        }
+        
+        return {
+          ...updatedDiscussion,
+          comment_count: actualCommentCount
+        };
+      })
+    );
 
     return NextResponse.json({
       success: true,
-      discussions: userDiscussions
+      discussions: discussionsWithCommentCounts
     });
   } catch (error) {
-    console.error('=== GET DISCUSSIONS API EXCEPTION ===');
-    console.error('Error fetching user discussions:', error);
-    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace available');
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('=== POST DISCUSSIONS API DEBUG ===');
     
     // Check for Authorization header
     const authHeader = request.headers.get('authorization');
-    console.log('Authorization header:', authHeader);
     
     // Try to get user ID from Clerk, but don't fail if not available
     let userId = null;
@@ -95,10 +171,8 @@ export async function POST(request: NextRequest) {
     let authorName = 'Anonymous';
     
     try {
-      console.log('Trying to get current user...');
       // Try currentUser first
       const user = await currentUser();
-      console.log('Current user result:', !!user, user?.id);
       if (user) {
         userId = user.id;
         isAuthenticated = true;
@@ -106,12 +180,9 @@ export async function POST(request: NextRequest) {
                     user.firstName || 
                     user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                     'Anonymous';
-        console.log('User authenticated via currentUser:', userId, authorName);
       } else {
-        console.log('No current user, trying auth()...');
         // Fallback to auth() if currentUser doesn't work
         const authResult = await auth();
-        console.log('Auth result:', !!authResult, authResult?.userId);
         if (authResult?.userId) {
           userId = authResult.userId;
           isAuthenticated = true;
@@ -122,33 +193,26 @@ export async function POST(request: NextRequest) {
                         clerkUser.firstName || 
                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                         'Anonymous';
-            console.log('User authenticated via auth():', userId, authorName);
           } catch (clerkError) {
-            console.log('Clerk user lookup failed:', clerkError);
             authorName = 'Anonymous';
           }
         } else {
-          console.log('Both currentUser and auth() failed - this indicates a Clerk configuration issue');
         }
       }
     } catch (authError) {
-      console.log('Authentication error:', authError);
     }
     
-    console.log('Final auth state:', { userId, isAuthenticated, authorName });
     
     const body = await request.json();
-    const { title, content, articleId, type, persistentUserId } = body;
+    const { title, content, articleId, type, persistentUserId, articleSource } = body;
     
     // If no user ID, use the persistent user ID from frontend or create a fallback
     if (!userId) {
       if (persistentUserId) {
-        console.log('Using persistent user ID from frontend:', persistentUserId);
         userId = persistentUserId;
         authorName = 'Anonymous User';
         isAuthenticated = false;
       } else {
-        console.log('No user ID found, creating fallback temporary user');
         
         // Fallback: create a temporary user ID based on browser characteristics
         const userAgent = request.headers.get('user-agent') || '';
@@ -163,7 +227,6 @@ export async function POST(request: NextRequest) {
         authorName = 'Anonymous User';
         isAuthenticated = false;
         
-        console.log('Created fallback temporary user:', userId);
       }
     }
     
@@ -188,7 +251,7 @@ export async function POST(request: NextRequest) {
         .single();
 
       if (checkError && checkError.code !== 'PGRST116') {
-        console.error('Error checking for existing discussion:', checkError);
+        // Error checking for existing discussion - continue anyway
       }
 
       if (existingDiscussion) {
@@ -205,13 +268,22 @@ export async function POST(request: NextRequest) {
 
     // Create new discussion with user-specific fields
     // For article discussions, use type 'user' and ensure article_id is set
+    // Use article source as author if available, otherwise use user's name
+    const discussionAuthor = articleSource || authorName;
+    
+    // Do not seed votes from article votes; discussions should start at 0-0
+    const seedUpvotes = 0;
+    const seedDownvotes = 0;
+
     const newDiscussion = {
       title,
       content,
-      author: authorName,
+      author: discussionAuthor,
       user_id: userId,
       article_id: articleId || null,
-      type: articleId ? 'user' : (type === 'ARTICLE' ? 'user' : (type || 'user'))  // Convert 'ARTICLE' to 'user' for article discussions
+      type: articleId ? 'user' : (type === 'ARTICLE' ? 'user' : (type || 'user')),
+      upvotes: seedUpvotes,
+      downvotes: seedDownvotes
     };
 
 
@@ -223,7 +295,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Error saving user discussion:', error);
       return NextResponse.json({ error: 'Failed to save discussion' }, { status: 500 });
     }
 
@@ -233,18 +304,15 @@ export async function POST(request: NextRequest) {
       discussion: savedDiscussion 
     });
   } catch (error) {
-    console.error('Error creating user discussion:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: NextRequest) {
   try {
-    console.log('=== DELETE DISCUSSIONS API DEBUG ===');
     
     // Check for Authorization header
     const authHeader = request.headers.get('authorization');
-    console.log('Authorization header:', authHeader);
     
     // Try to get user ID from Clerk, but don't fail if not available
     let userId = null;
@@ -252,10 +320,8 @@ export async function DELETE(request: NextRequest) {
     let authorName = 'Anonymous';
     
     try {
-      console.log('Trying to get current user...');
       // Try currentUser first
       const user = await currentUser();
-      console.log('Current user result:', !!user, user?.id);
       if (user) {
         userId = user.id;
         isAuthenticated = true;
@@ -263,12 +329,9 @@ export async function DELETE(request: NextRequest) {
                     user.firstName || 
                     user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                     'Anonymous';
-        console.log('User authenticated via currentUser:', userId, authorName);
       } else {
-        console.log('No current user, trying auth()...');
         // Fallback to auth() if currentUser doesn't work
         const authResult = await auth();
-        console.log('Auth result:', !!authResult, authResult?.userId);
         if (authResult?.userId) {
           userId = authResult.userId;
           isAuthenticated = true;
@@ -279,18 +342,14 @@ export async function DELETE(request: NextRequest) {
                         clerkUser.firstName || 
                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                         'Anonymous';
-            console.log('User authenticated via auth():', userId, authorName);
           } catch (clerkError) {
-            console.log('Clerk user lookup failed:', clerkError);
             authorName = 'Anonymous';
           }
         }
       }
     } catch (authError) {
-      console.log('Authentication error:', authError);
     }
     
-    console.log('Final auth state:', { userId, isAuthenticated, authorName });
     
     const body = await request.json();
     const { discussionId, persistentUserId } = body;
@@ -298,12 +357,10 @@ export async function DELETE(request: NextRequest) {
     // If no user ID, use the persistent user ID from frontend or create a fallback
     if (!userId) {
       if (persistentUserId) {
-        console.log('Using persistent user ID from frontend:', persistentUserId);
         userId = persistentUserId;
         authorName = 'Anonymous User';
         isAuthenticated = false;
       } else {
-        console.log('No user ID found, creating fallback temporary user');
         
         // Fallback: create a temporary user ID based on browser characteristics
         const userAgent = request.headers.get('user-agent') || '';
@@ -318,7 +375,6 @@ export async function DELETE(request: NextRequest) {
         authorName = 'Anonymous User';
         isAuthenticated = false;
         
-        console.log('Created fallback temporary user:', userId);
       }
     }
     
@@ -350,11 +406,6 @@ export async function DELETE(request: NextRequest) {
       // For temporary users, we'll be more flexible with ownership checks
       // Since we're using temporary user IDs, we'll allow deletion if the user has any valid identifier
       if (existingDiscussion && userId !== 'auth-bypass-user') {
-        console.log('Checking ownership:', {
-          discussionUserId: existingDiscussion.user_id,
-          currentUserId: userId,
-          match: existingDiscussion.user_id === userId
-        });
         
         // For temporary users, allow deletion if:
         // 1. User IDs match exactly, OR
@@ -363,20 +414,16 @@ export async function DELETE(request: NextRequest) {
         const isDiscussionUserTemporary = existingDiscussion.user_id.startsWith('user-') || existingDiscussion.user_id.startsWith('temp-');
         
         if (existingDiscussion.user_id !== userId && !(isCurrentUserTemporary && isDiscussionUserTemporary)) {
-          console.log('Ownership check failed - user IDs do not match and not both temporary');
           return NextResponse.json({ error: 'Discussion not found or not owned by user' }, { status: 404 });
         }
         
-        console.log('Ownership check passed - allowing deletion');
       }
     } catch (dbError) {
-      console.error('DELETE API - Database error during discussion check:', dbError);
       return NextResponse.json({ error: 'Database error during discussion check' }, { status: 500 });
     }
 
 
     if (checkError && checkError.code !== 'PGRST116') {
-      console.error('DELETE API - Error checking existing discussion:', checkError);
       return NextResponse.json({ error: 'Failed to check discussion' }, { status: 500 });
     }
 
@@ -392,7 +439,6 @@ export async function DELETE(request: NextRequest) {
       .eq('discussion_id', discussionId);
 
     if (repliesCheckError) {
-      console.error('DELETE API - Error checking for replies:', repliesCheckError);
     } else {
     }
 
@@ -403,7 +449,6 @@ export async function DELETE(request: NextRequest) {
       .eq('discussion_id', discussionId);
 
     if (repliesError) {
-      console.error('DELETE API - Error deleting replies:', repliesError);
       // Continue with discussion deletion even if replies deletion fails
     } else {
     }
@@ -419,13 +464,11 @@ export async function DELETE(request: NextRequest) {
       
       deleteError = result.error;
     } catch (dbError) {
-      console.error('DELETE API - Database error during discussion deletion:', dbError);
       return NextResponse.json({ error: 'Database error during discussion deletion' }, { status: 500 });
     }
 
 
     if (deleteError) {
-      console.error('DELETE API - Error deleting user discussion:', deleteError);
       return NextResponse.json({ error: 'Failed to delete discussion' }, { status: 500 });
     }
 
@@ -435,14 +478,6 @@ export async function DELETE(request: NextRequest) {
       message: 'Discussion deleted successfully' 
     });
   } catch (error) {
-    console.error('=== DELETE API EXCEPTION ===');
-    console.error('Error deleting user discussion:', error);
-    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack trace available');
-    console.error('Error details:', {
-      message: error instanceof Error ? error.message : 'Unknown error',
-      name: error instanceof Error ? error.name : 'Unknown',
-      cause: error instanceof Error ? error.cause : undefined
-    });
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

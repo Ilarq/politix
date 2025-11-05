@@ -40,7 +40,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const response = await fetch(`/api/article-votes?articleId=${postId}`, {
+      const response = await fetch(`/api/vote/${postId}`, {
         method: 'GET',
         headers,
       });
@@ -63,22 +63,85 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     }
   }, [isLoaded, isSignedIn, postId, getToken, getPreference, setPreference]);
 
-  // Sync with initial values when they change
+  // Track if vote status has been loaded (prevents double voting)
+  const [voteStatusLoaded, setVoteStatusLoaded] = useState(false);
+
+  // Reset vote status loaded when postId changes
   useEffect(() => {
-    setUpvotes(initialUpvotes)
-    setDownvotes(initialDownvotes)
-  }, [initialUpvotes, initialDownvotes])
+    setVoteStatusLoaded(false);
+    setUserVote(null);
+  }, [postId]);
+
+  // Sync with initial values when they change AND fetch fresh votes
+  useEffect(() => {
+    // Always fetch fresh vote counts from the API when initial values change
+    // This ensures we have the latest counts matching the home page
+    const fetchFreshVotes = async () => {
+      if (!postId || !isLoaded) return;
+      
+      try {
+        const token = await getToken();
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+        };
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+
+        const response = await fetch(`/api/vote/${postId}`, {
+          method: 'GET',
+          headers,
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          setUpvotes(data.upvotes || initialUpvotes);
+          setDownvotes(data.downvotes || initialDownvotes);
+          // Convert numeric userVote to string format
+          if (data.userVote === 1) {
+            setUserVote('upvote');
+          } else if (data.userVote === -1) {
+            setUserVote('downvote');
+          } else {
+            setUserVote(null);
+          }
+          // Mark vote status as loaded to prevent double voting
+          setVoteStatusLoaded(true);
+        } else {
+          // Fallback to initial values if fetch fails
+          setUpvotes(initialUpvotes);
+          setDownvotes(initialDownvotes);
+          // Still mark as loaded to prevent indefinite blocking
+          setVoteStatusLoaded(true);
+        }
+      } catch (error) {
+        // Fallback to initial values on error
+        setUpvotes(initialUpvotes);
+        setDownvotes(initialDownvotes);
+        // Still mark as loaded to prevent indefinite blocking
+        setVoteStatusLoaded(true);
+      }
+    };
+    
+    fetchFreshVotes();
+  }, [postId, initialUpvotes, initialDownvotes, isLoaded, getToken]);
 
   // Fetch user vote when auth state changes
   useEffect(() => {
-    if (isLoaded) {
+    if (isLoaded && postId) {
       fetchUserVote();
     }
-  }, [isLoaded]); // Only depend on isLoaded, not fetchUserVote
+  }, [isLoaded, postId]); // Only depend on isLoaded and postId
 
   const handleVote = async (value: number) => {
     if (!postId) {
       toast.error('Article ID is missing. Cannot vote.')
+      return null
+    }
+    
+    // Prevent voting if vote status hasn't loaded yet (prevents double voting)
+    if (!voteStatusLoaded) {
+      toast.error('Please wait for vote status to load.')
       return null
     }
     
@@ -153,14 +216,13 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
       // Generate a consistent user ID using the centralized manager
       const userId = generateApiUserId(null, isSignedIn);
 
-      const response = await fetch('/api/article-votes', {
+      const response = await fetch(`/api/vote/${postId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          articleId: postId,
-          voteValue: value,
+          voteType: value === 1 ? 'upvote' : 'downvote',
           userId: userId,
         }),
       })
@@ -203,5 +265,6 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     loading,
     handleVote,
     userVote,
+    voteStatusLoaded, // Export this so components can check if vote status is loaded
   }
 }

@@ -80,7 +80,6 @@ export async function POST(
 
     return NextResponse.json(response);
   } catch (error) {
-    console.error('Error processing answer vote:', error);
     return NextResponse.json({ 
       error: 'Internal server error', 
       details: error instanceof Error ? error.message : String(error) 

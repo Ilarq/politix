@@ -42,25 +42,49 @@ export function ClerkWrapper({ children }: ClerkWrapperProps) {
   }
 
   // Normal Clerk provider with error boundary
+  // Clerk supports relative URLs for non-satellite setups
+  // Explicitly disable satellite mode unless explicitly enabled via environment variable
+  
+  const isSatelliteMode = process.env.NEXT_PUBLIC_CLERK_IS_SATELLITE === 'true';
+  
+  const clerkProps: any = {
+    publishableKey: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+    signInUrl: "/sign-in",
+    signUpUrl: "/sign-up",
+    afterSignInUrl: "/",
+    afterSignUpUrl: "/",
+    appearance: {
+      elements: {
+        rootBox: "w-full",
+        card: "w-full"
+      }
+    }
+  };
+
+  // Only enable satellite mode if explicitly configured AND you have a primary domain
+  // For satellite setups, signInUrl must point to the primary domain (different origin)
+  if (isSatelliteMode && domain && domain.trim()) {
+    const primaryDomain = process.env.NEXT_PUBLIC_CLERK_PRIMARY_DOMAIN;
+    if (primaryDomain && primaryDomain.trim()) {
+      // Ensure primary domain is different from current domain
+      const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+      if (primaryDomain !== currentHost) {
+        clerkProps.isSatellite = true;
+        clerkProps.domain = domain;
+        clerkProps.signInUrl = `https://${primaryDomain}/sign-in`;
+        clerkProps.signUpUrl = `https://${primaryDomain}/sign-up`;
+      }
+    }
+  } else {
+    // Explicitly disable satellite mode and do NOT pass domain prop
+    // This prevents Clerk from auto-detecting satellite mode
+    clerkProps.isSatellite = false;
+    // Do NOT set domain prop if not in satellite mode - this prevents auto-detection
+  }
+
   return (
     <ClerkErrorBoundary>
-      <ClerkProvider
-        publishableKey={process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
-        signInUrl="/sign-in"
-        signUpUrl="/sign-up"
-        afterSignInUrl="/"
-        afterSignUpUrl="/"
-        // Add retry configuration for network issues
-        appearance={{
-          elements: {
-            rootBox: "w-full",
-            card: "w-full"
-          }
-        }}
-        // Configure Clerk to handle network failures gracefully
-        isSatellite={false}
-        domain={process.env.NEXT_PUBLIC_CLERK_DOMAIN}
-      >
+      <ClerkProvider {...clerkProps}>
         {children}
       </ClerkProvider>
     </ClerkErrorBoundary>

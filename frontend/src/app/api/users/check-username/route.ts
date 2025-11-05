@@ -35,7 +35,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (commentsError) {
-      console.error('Error checking username in comments:', commentsError);
       return NextResponse.json({ 
         error: 'Failed to check username availability' 
       }, { status: 500 });
@@ -53,7 +52,6 @@ export async function POST(request: NextRequest) {
       .limit(1);
 
     if (usernameError) {
-      console.error('Error checking stored username:', usernameError);
       return NextResponse.json({ 
         error: 'Failed to check username availability' 
       }, { status: 500 });
@@ -69,7 +67,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error checking username:', error);
     return NextResponse.json({ 
       error: 'Internal server error' 
     }, { status: 500 });

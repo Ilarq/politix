@@ -24,7 +24,6 @@ export async function POST(request: Request) {
       data: debate
     });
   } catch (error) {
-    console.error('Error in debate creation API:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to create debate' 

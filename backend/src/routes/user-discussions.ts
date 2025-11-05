@@ -91,7 +91,6 @@ router.get('/questions', async (_req, res) => {
 
     return res.json({ questions: questionsWithVotes });
   } catch (error) {
-    console.error('Error fetching user questions:', error);
     return res.status(500).json({ error: 'Failed to fetch user questions' });
   }
 });
@@ -124,7 +123,6 @@ router.post('/questions', requireAuth(), async (req, res) => {
 
     return res.status(201).json({ question });
   } catch (error) {
-    console.error('Error creating user question:', error);
     return res.status(500).json({ error: 'Failed to create question' });
   }
 });
@@ -172,7 +170,6 @@ router.get('/questions/:questionId/answers', async (req, res) => {
 
     return res.json({ answers: answersWithVotes });
   } catch (error) {
-    console.error('Error fetching answers:', error);
     return res.status(500).json({ error: 'Failed to fetch answers' });
   }
 });
@@ -214,7 +211,6 @@ router.post('/questions/:questionId/answers', requireAuth(), async (req, res) =>
 
     return res.status(201).json({ answer });
   } catch (error) {
-    console.error('Error creating answer:', error);
     return res.status(500).json({ error: 'Failed to create answer' });
   }
 });
@@ -266,7 +262,6 @@ router.post('/questions/:questionId/vote', requireAuth(), async (req, res) => {
 
     return res.json({ upvotes, downvotes });
   } catch (error) {
-    console.error('Error voting on question:', error);
     return res.status(500).json({ error: 'Failed to vote on question' });
   }
 });
@@ -318,7 +313,6 @@ router.post('/answers/:answerId/vote', requireAuth(), async (req, res) => {
 
     return res.json({ upvotes, downvotes });
   } catch (error) {
-    console.error('Error voting on answer:', error);
     return res.status(500).json({ error: 'Failed to vote on answer' });
   }
 });
@@ -382,7 +376,6 @@ router.delete('/questions/:questionId', requireAuth(), async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
-    console.error('Error deleting question:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -426,7 +419,6 @@ router.delete('/answers/:answerId', requireAuth(), async (req, res) => {
 
     return res.json({ success: true });
   } catch (error) {
-    console.error('Error deleting answer:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -471,7 +463,6 @@ router.post('/answers/:answerId/reply', requireAuth(), async (req, res) => {
 
     return res.json(reply);
   } catch (error) {
-    console.error('Error creating reply:', error);
     return res.status(500).json({ error: 'Failed to create reply' });
   }
 });
@@ -499,7 +490,6 @@ router.get('/answers/:answerId/replies', async (req, res) => {
 
     return res.json(replies);
   } catch (error) {
-    console.error('Error fetching replies:', error);
     return res.status(500).json({ error: 'Failed to fetch replies' });
   }
 });

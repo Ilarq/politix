@@ -117,7 +117,6 @@ router.get('/', async (_, res) => {
           addApiCall();
           return stockData;
         } catch (error) {
-          console.error(`Error fetching data for ${symbol}:`, error);
           // Return cached data if available
           if (stockCache[symbol]) {
             return stockCache[symbol].data;
@@ -146,7 +145,6 @@ router.get('/', async (_, res) => {
     const validStocks = stocks.filter(Boolean);
     return res.json(validStocks);
   } catch (error) {
-    console.error('Error fetching stocks:', error);
     return res.status(500).json({ error: 'Failed to fetch stock data' });
   }
 });
@@ -297,7 +295,6 @@ router.get('/:symbol/news', async (req, res) => {
       addApiCall();
       return res.json(formattedNews);
     } catch (error) {
-      console.error(`Error fetching news for ${symbol}:`, error);
       
       // Generate more relevant mock data based on stock performance
       // Use fallback values if stock data is missing or invalid
@@ -345,7 +342,6 @@ router.get('/:symbol/news', async (req, res) => {
       return res.json(mockNews);
     }
   } catch (error) {
-    console.error('Error fetching stock news:', error);
     return res.status(500).json({ error: 'Failed to fetch stock news' });
   }
 });

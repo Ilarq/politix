@@ -71,7 +71,6 @@ export const requireAuth = () => {
       
       next();
     } catch (error) {
-      console.error('Auth middleware error:', error);
       (res as Response).status(401).json({ error: 'Unauthorized' });
     }
   };

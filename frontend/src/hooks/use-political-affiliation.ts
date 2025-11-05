@@ -35,7 +35,6 @@ export function usePoliticalAffiliation() {
         setAffiliation('Not Affiliated');
       }
     } catch (err) {
-      console.error('Error loading political affiliation:', err);
       setError('Failed to load affiliation');
       setAffiliation('Not Affiliated');
     } finally {
@@ -72,7 +71,6 @@ export function usePoliticalAffiliation() {
         return false;
       }
     } catch (err) {
-      console.error('Error updating political affiliation:', err);
       setError('Failed to update affiliation');
       return false;
     } finally {

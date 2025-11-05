@@ -61,17 +61,14 @@ export function useUserPreferences() {
           try {
             localStorage.setItem('user-preferences', JSON.stringify(mergedPreferences));
           } catch (error) {
-            console.error('Error updating localStorage:', error);
           }
         }
       } else {
-        console.error('Failed to fetch preferences:', response.status, response.statusText);
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         console.warn('Preferences fetch timed out');
       } else {
-        console.error('Error loading preferences:', error);
       }
     } finally {
       setLoading(false);
@@ -90,7 +87,6 @@ export function useUserPreferences() {
         try {
           localStorage.setItem('user-preferences', JSON.stringify(newPreferences));
         } catch (error) {
-          console.error('Error saving to localStorage:', error);
         }
       }
       
@@ -114,14 +110,12 @@ export function useUserPreferences() {
 
         clearTimeout(timeoutId);
         if (!response.ok) {
-          console.error('Error saving preference to server:', response.status, response.statusText);
         } else {
         }
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
           console.warn('Preference save timed out');
         } else {
-          console.error('Error saving preference:', error);
         }
       }
     } else {

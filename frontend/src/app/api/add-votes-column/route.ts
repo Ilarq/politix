@@ -36,7 +36,6 @@ ADD COLUMN IF NOT EXISTS votes TEXT DEFAULT '{}';
     }, { status: 404 });
 
   } catch (error) {
-    console.error('Error in add-votes-column:', error);
     return NextResponse.json({ 
       error: 'Internal server error', 
       details: error instanceof Error ? error.message : String(error) 

@@ -32,7 +32,6 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
-    console.log(`Archiving article permanently: ${article_id} - ${title}`);
 
     // Use the archive function to store the article with automatic keyword extraction
     const { data, error } = await supabase.rpc('archive_article_with_keywords', {
@@ -50,7 +49,6 @@ export async function POST(request: Request) {
     });
 
     if (error) {
-      console.error('Error archiving article:', error);
       return NextResponse.json({
         success: false,
         error: 'Failed to archive article',
@@ -58,7 +56,6 @@ export async function POST(request: Request) {
       }, { status: 500 });
     }
 
-    console.log(`Article archived successfully: ${data}`);
 
     return NextResponse.json({
       success: true,
@@ -69,7 +66,6 @@ export async function POST(request: Request) {
     });
 
   } catch (error) {
-    console.error('Error in archive-article API:', error);
     return NextResponse.json({
       success: false,
       error: 'Failed to archive article',
@@ -77,3 +73,16 @@ export async function POST(request: Request) {
     }, { status: 500 });
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+

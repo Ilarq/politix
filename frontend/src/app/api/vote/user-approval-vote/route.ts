@@ -54,7 +54,6 @@ export async function GET(request: Request) {
       data: userVoteData
     });
   } catch (error) {
-    console.error('Error fetching user approval vote:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to fetch user vote status' 
@@ -116,7 +115,6 @@ export async function POST(request: Request) {
         .eq('id', existingVote.id);
 
       if (error) {
-        console.error('Error updating user approval vote:', error);
         return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
       }
     } else {
@@ -130,7 +128,6 @@ export async function POST(request: Request) {
         });
 
       if (error) {
-        console.error('Error creating user approval vote:', error);
         return NextResponse.json({ error: 'Failed to create vote' }, { status: 500 });
       }
     }
@@ -145,7 +142,6 @@ export async function POST(request: Request) {
       }
     });
   } catch (error) {
-    console.error('Error in user approval vote API:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to record vote' 

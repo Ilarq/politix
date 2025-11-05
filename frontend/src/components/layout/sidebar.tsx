@@ -6,21 +6,24 @@ import { cn } from '@/lib/utils';
 import Image from 'next/image';
 import { UserButton, useUser, useClerk } from '@clerk/nextjs';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
-import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown, UserCog } from 'lucide-react';
+import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown, UserCog, Sparkles } from 'lucide-react';
 import { FeedbackModal } from './feedback-modal';
 
 const navLinks = [
   { href: '/', label: 'Home', icon: (
     <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9.5L10 4l7 5.5V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z" /><path d="M9 22V12h2v10" /></svg>
   ) },
+  { href: '/for-you', label: 'For You', icon: (
+    <Sparkles size={20} />
+  ) },
   { href: '/discussions', label: 'Discussions', icon: (
     <MessageSquare size={20} />
   ) },
-  { href: '/presidents', label: 'Presidents', icon: (
-    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="7" r="4" /><path d="M2 19a8 8 0 0 1 16 0" /></svg>
-  ) },
   { href: '/stocks', label: 'Stocks', icon: (
     <LineChart size={20} />
+  ) },
+  { href: '/presidents', label: 'Presidents', icon: (
+    <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="7" r="4" /><path d="M2 19a8 8 0 0 1 16 0" /></svg>
   ) },
 ];
 
@@ -60,7 +63,6 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
       // Redirect to welcome page after sign out
       router.push('/welcome');
     } catch (error) {
-      console.error('Error signing out:', error);
       // Fallback: redirect to welcome page
       router.push('/welcome');
     }
@@ -72,15 +74,10 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
     setIsOpen(!isOpen);
   };
 
-  const handleSettingsClick = () => {
-    setIsOpen(false);
-    router.push('/settings');
-  };
-
   const handleClerkProfileClick = () => {
     setIsOpen(false);
-    // Navigate to custom account settings page that keeps sidebar visible
-    router.push('/account-settings');
+    // Use window.location for more reliable navigation
+    window.location.href = '/account-settings';
   };
 
   if (!isClient || !isSignedIn || !user) {
@@ -127,13 +124,6 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
             >
               <UserCog className="w-4 h-4" />
               Account Settings
-            </button>
-            <button
-              onClick={handleSettingsClick}
-              className="w-full px-4 py-2 text-left text-sm hover:bg-primary/10 flex items-center gap-2"
-            >
-              <SettingsIcon className="w-4 h-4" />
-              App Settings
             </button>
             <hr className="my-1 border-border" />
             <button
@@ -189,7 +179,7 @@ export function Sidebar() {
       {/* Sidebar */}
       <aside
         className={cn(
-          'fixed top-0 left-0 z-40 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-300 ease-in-out flex flex-col gap-2 md:translate-x-0 md:static md:shadow-none md:block',
+          'fixed top-0 left-0 z-40 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-300 ease-in-out flex flex-col gap-2 md:translate-x-0 md:shadow-none md:block',
           open ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
           collapsed ? 'w-20 md:w-20 p-2' : 'w-64 md:w-64 p-6'
         )}
@@ -224,7 +214,6 @@ export function Sidebar() {
               <button
                 key={link.href}
                 onClick={() => {
-                  console.log('Sidebar link clicked:', link.href);
                   // Close mobile sidebar when link is clicked
                   setOpen(false);
                   // Use window.location for direct navigation
@@ -257,16 +246,12 @@ export function Sidebar() {
           {/* Settings link above Profile */}
           <button
             onClick={() => {
-              console.log('Settings link clicked');
-              console.log('Attempting to navigate to /settings');
               // Close mobile sidebar when link is clicked
               setOpen(false);
               // Use window.location for direct navigation
               try {
                 window.location.href = '/settings';
-                console.log('Navigation command executed');
               } catch (error) {
-                console.error('Navigation error:', error);
               }
             }}
             className={cn(
@@ -300,23 +285,17 @@ export function Sidebar() {
         ) : (
           <button
             onClick={() => {
-              console.log('Sign up button clicked, navigating to /welcome');
-              console.log('Router object:', router);
-              console.log('Current pathname:', pathname);
               
               try {
                 router.push('/welcome');
-                console.log('Router.push called successfully');
                 
                 // Fallback navigation after a short delay
                 setTimeout(() => {
                   if (window.location.pathname !== '/welcome') {
-                    console.log('Router.push failed, using window.location fallback');
                     window.location.href = '/welcome';
                   }
                 }, 100);
               } catch (error) {
-                console.error('Router.push error:', error);
                 window.location.href = '/welcome';
               }
               
@@ -340,7 +319,6 @@ export function Sidebar() {
           className="fixed left-0 bottom-0 w-64 md:w-64 p-4 bg-primary text-black font-medium flex items-center justify-center hover:bg-gray-200 transition z-50"
           style={{ borderTopLeftRadius: '1rem' }}
           onClick={() => {
-            console.log('Feedback button clicked, opening modal');
             setFeedbackOpen(true);
           }}
         >
@@ -349,7 +327,6 @@ export function Sidebar() {
         </button>
       )}
       <FeedbackModal open={feedbackOpen} onClose={() => {
-        console.log('Closing feedback modal');
         setFeedbackOpen(false);
       }} />
     </>

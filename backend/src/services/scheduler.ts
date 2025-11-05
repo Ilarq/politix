@@ -69,7 +69,6 @@ export class SchedulerService {
       // 4. Update any related systems
       
     } catch (error) {
-      console.error('Error refreshing hot topics:', error);
     }
   }
 
@@ -77,7 +76,6 @@ export class SchedulerService {
     try {
       await this.newsCacheService.updateNewsCache();
     } catch (error) {
-      console.error('Error in scheduled news cache update:', error);
     }
   }
 

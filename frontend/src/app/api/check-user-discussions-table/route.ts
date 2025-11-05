@@ -19,7 +19,6 @@ export async function GET(request: NextRequest) {
       .limit(1);
 
     if (error) {
-      console.error('Error accessing user_discussions table:', error);
       return NextResponse.json({ 
         error: 'user_discussions table error',
         details: error.message,
@@ -36,7 +35,6 @@ export async function GET(request: NextRequest) {
       tableExists: true
     });
   } catch (error) {
-    console.error('Error checking user_discussions table:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

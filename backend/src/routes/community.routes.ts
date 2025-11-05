@@ -22,7 +22,6 @@ router.get('/scheduler-status', async (_req: Request, res: Response) => {
     const status = scheduler.getStatus();
     res.json(status);
   } catch (error) {
-    console.error('Error getting scheduler status:', error);
     res.status(500).json({ error: 'Failed to get scheduler status' });
   }
 });
@@ -65,7 +64,6 @@ router.post('/simulate-activity', async (_req: Request, res: Response) => {
       discussions: testDiscussions.length
     });
   } catch (error) {
-    console.error('Error simulating activity:', error);
     res.status(500).json({ error: 'Failed to simulate activity' });
   }
 });

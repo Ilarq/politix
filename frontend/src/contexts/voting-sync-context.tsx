@@ -6,8 +6,8 @@ import { generateApiUserId } from '@/lib/user-id-manager';
 import toast from 'react-hot-toast';
 
 interface VoteState {
-  upvotes: number;
-  downvotes: number;
+  upvotes: number | undefined; // Allow undefined to trigger fallback in components
+  downvotes: number | undefined;
   userVote: 'upvote' | 'downvote' | null;
   loading: boolean;
 }
@@ -29,9 +29,15 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
 
   const getVoteState = useCallback((entityId: string, entityType: string): VoteState => {
     const key = getEntityKey(entityId, entityType);
-    return voteStates[key] || {
-      upvotes: 0,
-      downvotes: 0,
+    const state = voteStates[key];
+    // Return actual state if exists, otherwise return default with undefined values
+    // This allows components to use fallback values (like initialUpvotes)
+    if (state) {
+      return state;
+    }
+    return {
+      upvotes: undefined as any, // Use undefined to trigger fallback in components
+      downvotes: undefined as any,
       userVote: null,
       loading: false
     };
@@ -39,13 +45,21 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
 
   const updateVoteState = useCallback((entityId: string, entityType: string, newState: Partial<VoteState>) => {
     const key = getEntityKey(entityId, entityType);
-    setVoteStates(prev => ({
-      ...prev,
-      [key]: {
-        ...prev[key],
-        ...newState
-      }
-    }));
+    setVoteStates(prev => {
+      const current = prev[key] || {
+        upvotes: undefined as any,
+        downvotes: undefined as any,
+        userVote: null,
+        loading: false
+      };
+      return {
+        ...prev,
+        [key]: {
+          ...current,
+          ...newState
+        }
+      };
+    });
   }, []);
 
   const loadUserVote = useCallback(async (entityId: string, entityType: string) => {
@@ -76,12 +90,20 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
       const response = await fetch(`${endpoint}?userId=${userId}&t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
-        updateVoteState(entityId, entityType, { userVote: data.userVote || null });
+        // Also update vote counts if provided (for seeded votes)
+        if (data.upvotes !== undefined || data.downvotes !== undefined) {
+          updateVoteState(entityId, entityType, {
+            upvotes: data.upvotes ?? 0,
+            downvotes: data.downvotes ?? 0,
+            userVote: data.userVote || null
+          });
+        } else {
+          updateVoteState(entityId, entityType, { userVote: data.userVote || null });
+        }
       } else {
         updateVoteState(entityId, entityType, { userVote: null });
       }
     } catch (error) {
-      console.error('Error loading user vote:', error);
       updateVoteState(entityId, entityType, { userVote: null });
     }
   }, [isSignedIn, updateVoteState]);
@@ -96,42 +118,43 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
     
     // Prevent multiple simultaneous vote requests
     if (currentState.loading) {
-      console.log('Vote already in progress, ignoring click');
       return false;
     }
 
     // Set loading state
     updateVoteState(entityId, entityType, { loading: true });
 
-    // Store original values for rollback
-    const previousUpvotes = currentState.upvotes;
-    const previousDownvotes = currentState.downvotes;
+    // Store original values for rollback (use 0 as fallback if undefined)
+    const previousUpvotes = currentState.upvotes ?? 0;
+    const previousDownvotes = currentState.downvotes ?? 0;
     const previousUserVote = currentState.userVote;
 
     // Determine if this is a toggle-off case
     const isToggleOff = previousUserVote === voteType;
     
     if (!isToggleOff) {
-      // Calculate optimistic updates
-      let optimisticUpvotes = currentState.upvotes;
-      let optimisticDownvotes = currentState.downvotes;
+      // Calculate optimistic updates (use 0 as fallback if undefined)
+      const currentUpvotes = currentState.upvotes ?? 0;
+      const currentDownvotes = currentState.downvotes ?? 0;
+      let optimisticUpvotes = currentUpvotes;
+      let optimisticDownvotes = currentDownvotes;
       let optimisticUserVote: 'upvote' | 'downvote' | null = voteType;
 
       if (previousUserVote) {
         // Switch vote type
         if (voteType === 'upvote') {
-          optimisticUpvotes = currentState.upvotes + 1;
-          optimisticDownvotes = Math.max(0, currentState.downvotes - 1);
+          optimisticUpvotes = currentUpvotes + 1;
+          optimisticDownvotes = Math.max(0, currentDownvotes - 1);
         } else {
-          optimisticDownvotes = currentState.downvotes + 1;
-          optimisticUpvotes = Math.max(0, currentState.upvotes - 1);
+          optimisticDownvotes = currentDownvotes + 1;
+          optimisticUpvotes = Math.max(0, currentUpvotes - 1);
         }
       } else {
         // New vote
         if (voteType === 'upvote') {
-          optimisticUpvotes = currentState.upvotes + 1;
+          optimisticUpvotes = currentUpvotes + 1;
         } else {
-          optimisticDownvotes = currentState.downvotes + 1;
+          optimisticDownvotes = currentDownvotes + 1;
         }
       }
 
@@ -187,10 +210,10 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
       
       const data = await response.json();
       
-      // Update with server response
+      // Update with server response (ensure numbers, not undefined)
       updateVoteState(entityId, entityType, {
-        upvotes: data.upvotes,
-        downvotes: data.downvotes,
+        upvotes: data.upvotes ?? 0,
+        downvotes: data.downvotes ?? 0,
         userVote: data.userVote || (data.message && data.message.includes('removed') ? null : voteType)
       });
       
@@ -211,7 +234,6 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
       
       return true;
     } catch (error) {
-      console.error('Error voting:', error);
       
       // Revert to previous state on error
       if (!isToggleOff) {
@@ -265,3 +287,13 @@ export function useVotingSync() {
   }
   return context;
 }
+
+
+
+
+
+
+
+
+
+

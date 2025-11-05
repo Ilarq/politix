@@ -20,7 +20,6 @@ function sanitizeArticleHash(hash: string): string {
 export async function GET() {
   try {
     if (!supabase) {
-      console.error('Supabase not configured');
       return NextResponse.json({ 
         error: 'Database not configured' 
       }, { status: 500 });
@@ -58,7 +57,6 @@ export async function GET() {
       .select('article_id, vote_value');
 
     if (voteError) {
-      console.error('Error fetching vote data:', voteError);
       return NextResponse.json({ 
         error: 'Failed to fetch vote data' 
       }, { status: 500 });
@@ -152,7 +150,7 @@ export async function GET() {
 
     if (articlesWithoutDetails.length > 0) {
       try {
-        const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/news`);
+        const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://debatepolitix.com'}/api/news`);
         if (newsResponse.ok) {
           const newsData = await newsResponse.json();
           const newsArticles = newsData.articles || [];
@@ -212,7 +210,6 @@ export async function GET() {
           article.comments = commentCount;
         }
       } catch (error) {
-        console.error(`Error fetching comment count for article ${article.id}:`, error);
       }
     }
 
@@ -239,7 +236,6 @@ export async function GET() {
     });
 
   } catch (error) {
-    console.error('Error fetching most upvoted articles:', error);
     
     // Try to serve cached data as fallback
     try {
@@ -261,7 +257,6 @@ export async function GET() {
         }
       }
     } catch (fallbackError) {
-      console.error('Fallback cache error:', fallbackError);
     }
     
     return NextResponse.json({ 

@@ -31,7 +31,6 @@ export function UserReplyVoteButtons({
     // Debounce rapid clicks (prevent clicking faster than 1000ms)
     const now = Date.now()
     if (now - lastClickTime.current < 1000) {
-      console.log('Vote click debounced - too fast');
       return
     }
     lastClickTime.current = now

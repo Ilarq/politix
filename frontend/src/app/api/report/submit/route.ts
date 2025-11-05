@@ -8,10 +8,10 @@ const supabase = createClient(
 
 export async function POST(request: NextRequest) {
   try {
-    const { type, targetId, reason, description, email, message } = await request.json();
+    const { type, targetId, reason, email, message, forwardToFormspree, formspreeEndpoint, content, username } = await request.json();
 
     // Handle both report format and feedback format
-    if (email && message) {
+    if (email && message && !type && !targetId && !reason) {
       // This is feedback format from settings page
       const { error } = await supabase
         .from('feedback_reports')
@@ -26,7 +26,6 @@ export async function POST(request: NextRequest) {
         });
 
       if (error) {
-        console.error('Error saving feedback to database:', error);
         
         // If table doesn't exist, provide helpful error message
         if (error.code === 'PGRST205' || error.message.includes('Could not find the table')) {
@@ -60,14 +59,13 @@ export async function POST(request: NextRequest) {
         type,
         target_id: targetId,
         reason,
-        description: description || '',
+        description: message || '',
         reporter_email: email || 'anonymous',
         status: 'pending',
         created_at: new Date().toISOString()
       });
 
     if (error) {
-      console.error('Error saving report to database:', error);
       
       // If table doesn't exist, provide helpful error message
       if (error.code === 'PGRST205' || error.message.includes('Could not find the table')) {
@@ -82,6 +80,42 @@ export async function POST(request: NextRequest) {
 
     const reportId = `report-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
+    // Forward to Formspree if requested
+    if (forwardToFormspree && formspreeEndpoint) {
+      try {
+        // Create a more natural-looking message to avoid spam filters
+        const reportMessage = `Hi there,
+
+I wanted to report some inappropriate content I found on the site.
+
+The content was posted by "${username || 'unknown user'}" and I think it violates the ${reason} policy.
+
+Here's what they posted:
+"${content || 'No content provided'}"
+
+${message ? `Additional context: ${message}` : ''}
+
+Could you please take a look at this? Thanks!
+
+Reported on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`.trim();
+
+        const formData = new FormData();
+        formData.append('email', email || 'anonymous@example.com');
+        formData.append('message', reportMessage);
+
+        // Forward to Formspree from server-side to avoid CORS issues
+        const formspreeResponse = await fetch(formspreeEndpoint, {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (!formspreeResponse.ok) {
+        }
+      } catch (formspreeError) {
+        // Don't fail the request if Formspree forwarding fails
+      }
+    }
+
     return NextResponse.json({ 
       success: true, 
       message: 'Report submitted successfully.',
@@ -91,7 +125,6 @@ export async function POST(request: NextRequest) {
       reason
     });
   } catch (error) {
-    console.error('Error submitting report:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

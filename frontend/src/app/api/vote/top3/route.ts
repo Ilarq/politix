@@ -8,7 +8,6 @@ const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes in milliseconds
 export async function GET(request: Request) {
   try {
     if (!supabase) {
-      console.error('Supabase not configured');
       return NextResponse.json({ 
         error: 'Database not configured' 
       }, { status: 500 });
@@ -49,7 +48,6 @@ export async function GET(request: Request) {
     const oldVotes = oldVotesResult.data || [];
 
     if (articleVotesError && oldVotesError) {
-      console.error('Error fetching vote data from both tables:', articleVotesError, oldVotesError);
       return NextResponse.json({ 
         error: 'Failed to fetch vote data' 
       }, { status: 500 });
@@ -228,7 +226,6 @@ export async function GET(request: Request) {
     });
 
   } catch (error) {
-    console.error('Error fetching Top 3 articles:', error);
     
     // Try to serve cached data as fallback
     try {
@@ -249,7 +246,6 @@ export async function GET(request: Request) {
         }
       }
     } catch (fallbackError) {
-      console.error('Fallback cache error:', fallbackError);
     }
     
     return NextResponse.json({ 

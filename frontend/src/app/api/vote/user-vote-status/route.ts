@@ -19,7 +19,6 @@ export async function GET() {
       data: voteStatus
     });
   } catch (error) {
-    console.error('Error fetching user vote status:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to fetch vote status' 
@@ -53,7 +52,6 @@ export async function POST(request: Request) {
       data: userVoteStatus[articleId]
     });
   } catch (error) {
-    console.error('Error recording vote:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to record vote' 

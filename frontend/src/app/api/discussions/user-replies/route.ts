@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth, clerkClient, currentUser } from '@clerk/nextjs/server';
 
+export const dynamic = 'force-dynamic';
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
 );
 
 export async function POST(request: NextRequest) {
@@ -43,7 +45,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Error inserting reply:', error);
       return NextResponse.json({ error: 'Failed to save reply', details: error.message }, { status: 500 });
     }
 
@@ -64,7 +65,6 @@ export async function POST(request: NextRequest) {
         .eq('id', discussionId);
 
       if (updateError) {
-        console.error('Error updating comment count:', updateError);
       }
     }
 
@@ -91,7 +91,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, reply: formattedReply });
 
   } catch (error) {
-    console.error('Error in user-replies POST:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -113,15 +112,92 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: true });
 
     if (error) {
-      console.error('Error fetching replies:', error);
       return NextResponse.json({ error: 'Failed to fetch replies' }, { status: 500 });
     }
 
-    // Format the replies using the author field from the database (set by our simple system)
-    const formattedReplies = replies.map((reply) => {
-      // Use the author name directly from the database
-      const authorName = reply.author || 'Anonymous';
+    // Get unique user IDs from replies (only real users, skip fake users)
+    const userIds = Array.from(new Set(replies.map(reply => reply.user_id).filter(Boolean).filter(id => !id.startsWith('fake-'))));
+    
+    // Fetch referral counts for all users in one query
+    const referralMap = new Map();
+    if (userIds.length > 0 && supabase) {
+      const { data: referrals } = await supabase
+        .from('user_referrals')
+        .select('user_id, referral_count')
+        .in('user_id', userIds);
       
+      if (referrals) {
+        referrals.forEach(ref => {
+          referralMap.set(ref.user_id, ref.referral_count || 0);
+        });
+      }
+    }
+    
+    // Fetch current usernames from Clerk (only for real users)
+    const userMap = new Map();
+    for (const userId of userIds) {
+      try {
+        const clerkUser = await clerkClient.users.getUser(userId);
+        const currentUsername = clerkUser.username || 
+                              clerkUser.firstName || 
+                              clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                              'Anonymous';
+        userMap.set(userId, currentUsername);
+      } catch (error) {
+        userMap.set(userId, 'Anonymous');
+      }
+    }
+
+    // Format the replies using current usernames from Clerk (or stored name for fake users)
+    const formattedReplies = replies.map((reply) => {
+      // For fake users, always use the stored author name from the database
+      if (reply.user_id && reply.user_id.startsWith('fake-')) {
+        let authorName = reply.author || 'Anonymous';
+        // Fix undefined usernames
+        if (!authorName || authorName === 'undefined' || authorName.startsWith('undefined')) {
+          authorName = 'Anonymous';
+          // Optionally update the database (async, non-blocking)
+          Promise.resolve(supabase
+            .from('user_discussion_replies')
+            .update({ author: 'Anonymous' })
+            .eq('id', reply.id))
+        }
+        
+        return {
+          id: reply.id,
+          content: reply.content,
+          author: authorName,
+          userId: reply.user_id,
+          discussion_id: reply.discussion_id,
+          parent_reply_id: reply.parent_reply_id,
+          created_at: reply.created_at,
+          createdAt: reply.created_at,
+          timestamp: reply.created_at,
+          upvotes: reply.upvotes,
+          downvotes: reply.downvotes,
+          replies: [],
+          user: {
+            username: authorName,
+            politicalAffiliation: reply.political_affiliation || 'Not Affiliated',
+            referralCount: 0 // Fake users don't have referrals
+          }
+        };
+      }
+      
+      // Use current username from Clerk if available, otherwise use stored name
+      let authorName = reply.user_id && userMap.has(reply.user_id) 
+        ? userMap.get(reply.user_id) 
+        : (reply.author || 'Anonymous');
+      
+      // Fix undefined usernames
+      if (!authorName || authorName === 'undefined' || authorName.startsWith('undefined')) {
+        authorName = 'Anonymous';
+        // Optionally update the database (async, non-blocking)
+        Promise.resolve(supabase
+          .from('user_discussion_replies')
+          .update({ author: 'Anonymous' })
+          .eq('id', reply.id))
+      }
       
       return {
         id: reply.id,
@@ -138,7 +214,8 @@ export async function GET(request: NextRequest) {
         replies: [],
         user: {
           username: authorName,
-          politicalAffiliation: reply.political_affiliation || 'Not Affiliated'
+          politicalAffiliation: reply.political_affiliation || 'Not Affiliated',
+          referralCount: reply.user_id ? (referralMap.get(reply.user_id) || 0) : 0
         }
       };
     });
@@ -146,7 +223,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: true, replies: formattedReplies });
 
   } catch (error) {
-    console.error('Error in user-replies GET:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -184,7 +260,6 @@ export async function DELETE(request: NextRequest) {
       .eq('id', replyId);
 
     if (deleteError) {
-      console.error('Error deleting reply:', deleteError);
       return NextResponse.json({ error: 'Failed to delete reply' }, { status: 500 });
     }
 
@@ -203,14 +278,12 @@ export async function DELETE(request: NextRequest) {
         .eq('id', reply.discussion_id);
 
       if (updateError) {
-        console.error('Error updating comment count:', updateError);
       }
     }
 
     return NextResponse.json({ success: true });
 
   } catch (error) {
-    console.error('Error in user-replies DELETE:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

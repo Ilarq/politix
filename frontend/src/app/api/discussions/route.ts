@@ -11,7 +11,6 @@ export async function GET() {
       discussions 
     });
   } catch (error) {
-    console.error('Error fetching discussions:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -63,7 +62,6 @@ export async function POST(request: NextRequest) {
       discussion: newDiscussion 
     });
   } catch (error) {
-    console.error('Error creating discussion:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

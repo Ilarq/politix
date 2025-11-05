@@ -18,7 +18,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (error) {
-      console.error('Error adding political_affiliation column:', error);
       return NextResponse.json({ 
         error: 'Failed to add political_affiliation column', 
         details: error.message 
@@ -31,7 +30,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error in add-political-affiliation-column:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

@@ -21,7 +21,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (alterError) {
-      console.error('Error adding user_id column:', alterError);
       // Try alternative approach
       try {
         // Get all existing discussions
@@ -44,7 +43,6 @@ export async function POST(request: NextRequest) {
         }
 
       } catch (clearError) {
-        console.error('Error clearing existing discussions:', clearError);
         return NextResponse.json({ 
           error: 'Failed to migrate table structure',
           details: alterError.message 
@@ -71,7 +69,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error during migration:', error);
     return NextResponse.json({ 
       error: 'Migration failed',
       details: error instanceof Error ? error.message : 'Unknown error'

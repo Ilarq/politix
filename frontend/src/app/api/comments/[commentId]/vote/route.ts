@@ -72,7 +72,6 @@ export async function POST(
       .single();
 
     if (checkError && checkError.code !== 'PGRST116') { // PGRST116 means no rows found
-      console.error('Error checking existing vote:', checkError);
       return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
     }
 
@@ -88,7 +87,6 @@ export async function POST(
           .eq('user_id', userId);
 
         if (deleteError) {
-          console.error('Error removing vote:', deleteError);
           return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
         }
       } else {
@@ -100,7 +98,6 @@ export async function POST(
           .eq('user_id', userId);
 
         if (updateError) {
-          console.error('Error updating vote:', updateError);
           return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
         }
       }
@@ -115,7 +112,6 @@ export async function POST(
         });
 
       if (insertError) {
-        console.error('Error inserting vote:', insertError);
         return NextResponse.json({ error: 'Failed to insert vote' }, { status: 500 });
       }
     }
@@ -127,7 +123,6 @@ export async function POST(
       .eq('comment_id', commentId);
 
     if (countError) {
-      console.error('Error fetching vote counts:', countError);
       return NextResponse.json({ error: 'Failed to fetch vote counts' }, { status: 500 });
     }
 
@@ -156,7 +151,6 @@ export async function POST(
       votePercentage: totalVotes > 0 ? Math.round((upvotes / totalVotes) * 100) : 0
     });
   } catch (error) {
-    console.error('Error processing comment vote:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -193,7 +187,6 @@ export async function GET(
       .eq('comment_id', commentId);
 
     if (countError) {
-      console.error('Error fetching vote counts:', countError);
       return NextResponse.json({ error: 'Failed to fetch vote counts' }, { status: 500 });
     }
 
@@ -222,7 +215,6 @@ export async function GET(
       votePercentage: totalVotes > 0 ? Math.round((upvotes / totalVotes) * 100) : 0
     });
   } catch (error) {
-    console.error('Error fetching comment vote counts:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

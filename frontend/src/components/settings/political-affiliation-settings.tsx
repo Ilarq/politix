@@ -61,7 +61,6 @@ export function PoliticalAffiliationSettings({
       setUpdateMessage('Political affiliation updated successfully!');
       setTimeout(() => setUpdateMessage(null), 3000);
     } catch (error) {
-      console.error('Error updating political affiliation:', error);
       setUpdateMessage('Failed to update political affiliation. Please try again.');
     }
 

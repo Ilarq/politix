@@ -55,7 +55,6 @@ export async function GET(
       .eq('comment_id', commentId);
 
     if (error) {
-      console.error('Error fetching comment votes:', error);
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
 
@@ -87,7 +86,6 @@ export async function GET(
 
     return NextResponse.json({ success: true, data: result });
   } catch (error) {
-    console.error('Error fetching comment votes:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -123,7 +121,6 @@ export async function POST(
     }
 
     if (!supabase) {
-      console.error('Supabase not configured - v2');
       return NextResponse.json({
         error: 'Database not configured - v2'
       }, { status: 500 });
@@ -142,7 +139,6 @@ export async function POST(
 
 
     if (existingVoteError && existingVoteError.code !== 'PGRST116') {
-      console.error('Existing vote check error:', existingVoteError);
       return NextResponse.json({ 
         error: 'Failed to check existing vote', 
         details: existingVoteError,
@@ -160,7 +156,6 @@ export async function POST(
           .eq('id', existingVote.id);
       
         if (deleteError) {
-          console.error('Delete vote error:', deleteError);
           return NextResponse.json({ 
             error: 'Failed to remove vote', 
             details: deleteError,
@@ -175,7 +170,6 @@ export async function POST(
           .eq('id', existingVote.id);
       
         if (updateError) {
-          console.error('Update vote error:', updateError);
           return NextResponse.json({ 
             error: 'Failed to update vote', 
             details: updateError,
@@ -194,7 +188,6 @@ export async function POST(
         });
     
       if (insertError) {
-        console.error('Insert vote error:', insertError);
         return NextResponse.json({ 
           error: 'Failed to record vote', 
           details: insertError,
@@ -211,7 +204,6 @@ export async function POST(
       .eq('comment_id', commentId);
 
     if (fetchError) {
-      console.error('Error fetching updated votes:', fetchError);
       return NextResponse.json({ error: 'Failed to fetch updated votes', details: fetchError }, { status: 500 });
     }
 
@@ -249,7 +241,6 @@ export async function POST(
 
     return NextResponse.json(response);
   } catch (error) {
-    console.error('Error processing comment vote:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

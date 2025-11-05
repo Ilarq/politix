@@ -41,7 +41,6 @@ export async function POST() {
     });
 
   } catch (error) {
-    console.error('Migration error:', error);
     return NextResponse.json({
       success: false,
       error: 'Migration failed',

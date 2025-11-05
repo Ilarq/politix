@@ -13,7 +13,6 @@ export async function safeJsonParse(response: Response) {
       } else {
         // If it's not JSON, get the text content for debugging
         const errorText = await response.text();
-        console.error('Non-JSON error response:', errorText);
         throw new Error(`HTTP error! status: ${response.status}`);
       }
     }
@@ -24,13 +23,11 @@ export async function safeJsonParse(response: Response) {
     } else {
       // If it's not JSON, log the content and throw an error
       const textContent = await response.text();
-      console.error('Expected JSON but received:', textContent);
       throw new Error('Received non-JSON response from server');
     }
   } catch (error) {
     if (error instanceof SyntaxError) {
       // This is likely the "Unexpected token" error
-      console.error('JSON parsing error - server likely returned HTML/text instead of JSON');
       throw new Error('Server returned invalid JSON response');
     }
     throw error;

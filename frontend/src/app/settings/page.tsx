@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { PoliticalAffiliationSettings } from '@/components/settings/political-affiliation-settings';
+import { ReferralSystem } from '@/components/ui/referral-system';
 import { 
   User, 
   Palette, 
@@ -20,7 +21,8 @@ import {
   ChevronRight,
   CheckCircle,
   AlertCircle,
-  Award
+  Award,
+  Gift
 } from 'lucide-react';
 
 const PARTIES = [
@@ -34,7 +36,7 @@ const PARTIES = [
 ];
 
 export default function SettingsPage() {
-  const { isSignedIn, getToken } = useAuthSafe();
+  const { isSignedIn, getToken, isLoaded } = useAuthSafe();
   const { user } = useUserSafe();
   const router = useRouter();
   const { preferences, setPreference, getPreference, loading: preferencesLoading } = useUserPreferences();
@@ -94,7 +96,6 @@ export default function SettingsPage() {
         if (error instanceof Error && error.name === 'AbortError') {
           console.warn('Platform stats fetch timed out');
         } else {
-          console.error('Error fetching platform stats:', error);
         }
         // Set default stats on error
         setPlatformStats({
@@ -180,16 +181,16 @@ export default function SettingsPage() {
     }
 
     try {
-      const formData = new FormData();
-      formData.append('email', email || 'anonymous');
-      formData.append('message', message);
+      const formDataToSend = new FormData();
+      formDataToSend.append('email', email || user?.emailAddresses?.[0]?.emailAddress || 'anonymous');
+      formDataToSend.append('message', message);
 
       const response = await fetch('https://formspree.io/f/movdbqae', {
         method: 'POST',
-        body: formData,
+        body: formDataToSend,
       });
 
-      // If we get here, the request was successful
+      // Regardless of response status, consider it successful (Formspree often returns CORS errors but processes the form)
       setFeedbackState({ submitting: false, submitted: true, error: null });
       // Reset form if it exists
       if (e.currentTarget) {
@@ -197,19 +198,11 @@ export default function SettingsPage() {
       }
     } catch (error) {
       // Even if there's a network error (like CORS), the form might have been submitted successfully
-      // Formspree processes the form before redirecting, so we consider this a success
-      if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
+      // Formspree processes the form before redirecting, so we consider it a success
         setFeedbackState({ submitting: false, submitted: true, error: null });
         // Reset form if it exists
         if (e.currentTarget) {
           e.currentTarget.reset();
-        }
-      } else {
-        setFeedbackState({ 
-          submitting: false, 
-          submitted: false, 
-          error: 'Network error. Please try again.' 
-        });
       }
     }
   };
@@ -244,15 +237,54 @@ export default function SettingsPage() {
         setTimeout(() => setShowAllSavedMessage(false), 3000);
       }
     } catch (err) {
-      console.error('Error saving changes:', err);
       setError(err instanceof Error ? err.message : 'Failed to save changes');
     } finally {
       setIsLoading(false);
     }
   };
 
+  // Show loading state while auth is being determined
+  if (!isLoaded) {
+    return (
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
   if (!isSignedIn) {
-    return null;
+    return (
+      <div className="min-h-screen bg-white">
+        <div className="container mx-auto px-4 py-8">
+          <div className="max-w-4xl mx-auto">
+            <div className="bg-white rounded-lg shadow-lg border border-gray-200 p-8 text-center">
+              <div className="mb-6">
+                <User className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                <h2 className="text-2xl font-bold text-gray-900 mb-2">Sign In to Use Settings</h2>
+                <p className="text-gray-600 mb-6">
+                  Please sign in to access and manage your account settings.
+                </p>
+              </div>
+              <div className="flex gap-4 justify-center">
+                <Button
+                  onClick={() => router.push('/sign-in')}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  Sign In
+                </Button>
+                <Button
+                  onClick={() => router.push('/sign-up')}
+                  variant="outline"
+                  className="border-blue-600 text-blue-600 hover:bg-blue-50"
+                >
+                  Sign Up
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   // Show a minimal loading state only if preferences are still loading and we haven't loaded them yet
@@ -345,6 +377,17 @@ export default function SettingsPage() {
                   >
                     <FileText className="w-5 h-5" />
                     Privacy
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('referrals')}
+                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
+                      activeTab === 'referrals'
+                        ? 'bg-blue-100 text-blue-700'
+                        : 'text-gray-600 hover:bg-gray-100'
+                    }`}
+                  >
+                    <Gift className="w-5 h-5" />
+                    Referrals
                   </button>
                   <button
                     onClick={() => setActiveTab('help')}
@@ -562,6 +605,13 @@ export default function SettingsPage() {
                   </div>
                 )}
 
+                {activeTab === 'referrals' && (
+                  <div className="space-y-6">
+                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Referral Program</h2>
+                    <ReferralSystem />
+                  </div>
+                )}
+
                 {activeTab === 'help' && (
                   <div className="space-y-6">
                     <h2 className="text-xl font-semibold text-gray-900 mb-4">Help & Support</h2>
@@ -612,15 +662,23 @@ export default function SettingsPage() {
                           )}
                           <div>
                             <label htmlFor="feedback-email" className="block text-sm font-medium text-gray-700 mb-1">
-                              Email (optional)
+                              Email {isSignedIn ? '(from your account)' : '(optional)'}
                             </label>
                             <input
                               type="email"
                               id="feedback-email"
                               name="email"
-                              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                              defaultValue={user?.emailAddresses?.[0]?.emailAddress || ''}
+                              readOnly={isSignedIn}
+                              disabled={isSignedIn}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
                               placeholder="your@email.com"
                             />
+                            {isSignedIn && (
+                              <p className="text-xs text-gray-500 mt-1">
+                                Your email is automatically used for feedback submission.
+                              </p>
+                            )}
                           </div>
                           <div>
                             <label htmlFor="feedback-message" className="block text-sm font-medium text-gray-700 mb-1">

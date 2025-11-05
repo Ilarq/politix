@@ -23,7 +23,6 @@ export async function GET(request: NextRequest) {
       .limit(1);
 
     if (error) {
-      console.error('Error fetching preferred username:', error);
       return NextResponse.json({ 
         success: false,
         error: 'Failed to fetch preferred username' 
@@ -41,7 +40,6 @@ export async function GET(request: NextRequest) {
       hasPreferredUsername: !!preferredUsername
     });
   } catch (error) {
-    console.error('Error fetching preferred username:', error);
     return NextResponse.json({ 
       success: false,
       error: 'Internal server error' 

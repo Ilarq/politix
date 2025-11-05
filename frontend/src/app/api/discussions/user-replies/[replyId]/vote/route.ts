@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
+// Route segment config - required for Next.js App Router
+export const dynamic = 'force-dynamic';
+export const dynamicParams = true;
+export const runtime = 'nodejs';
+
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -12,6 +17,8 @@ export async function POST(
 ) {
   try {
     const { replyId } = params;
+    
+    
     const body = await request.json();
     const { voteType, userId } = body; // 'upvote' or 'downvote'
     
@@ -36,6 +43,19 @@ export async function POST(
       return NextResponse.json({ error: 'Reply not found' }, { status: 404 });
     }
 
+    // Get actual vote counts from the votes table
+    const { data: allVotes, error: votesFetchError } = await supabase
+      .from('user_discussion_reply_votes')
+      .select('vote_type')
+      .eq('reply_id', replyId);
+
+    const actualUpvotes = allVotes?.filter(v => v.vote_type === 'upvote').length || 0;
+    const actualDownvotes = allVotes?.filter(v => v.vote_type === 'downvote').length || 0;
+
+    // Calculate fake votes (the seed votes we added)
+    const fakeUpvotes = reply.upvotes - actualUpvotes;
+    const fakeDownvotes = reply.downvotes - actualDownvotes;
+
     // Check if user has already voted on this reply
     const { data: existingVote, error: voteCheckError } = await supabase
       .from('user_discussion_reply_votes')
@@ -48,8 +68,6 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
     }
 
-    let newUpvotes = reply.upvotes;
-    let newDownvotes = reply.downvotes;
     let message = '';
 
     if (existingVote) {
@@ -65,13 +83,6 @@ export async function POST(
         if (deleteError) {
           return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
         }
-
-        // Adjust vote counts
-        if (voteType === 'upvote') {
-          newUpvotes = Math.max(0, reply.upvotes - 1);
-        } else {
-          newDownvotes = Math.max(0, reply.downvotes - 1);
-        }
         message = 'Vote removed successfully.';
       } else {
         // Different vote, so update it
@@ -83,15 +94,6 @@ export async function POST(
 
         if (updateError) {
           return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
-        }
-
-        // Adjust vote counts
-        if (voteType === 'upvote') {
-          newUpvotes = reply.upvotes + 1;
-          newDownvotes = Math.max(0, reply.downvotes - 1);
-        } else {
-          newDownvotes = reply.downvotes + 1;
-          newUpvotes = Math.max(0, reply.upvotes - 1);
         }
         message = 'Vote updated successfully.';
       }
@@ -111,15 +113,21 @@ export async function POST(
           details: insertError 
         }, { status: 500 });
       }
-
-      // Adjust vote counts
-      if (voteType === 'upvote') {
-        newUpvotes = reply.upvotes + 1;
-      } else {
-        newDownvotes = reply.downvotes + 1;
-      }
       message = 'Vote recorded successfully.';
     }
+
+    // Recalculate vote counts from the votes table
+    const { data: updatedVotes, error: updatedVotesError } = await supabase
+      .from('user_discussion_reply_votes')
+      .select('vote_type')
+      .eq('reply_id', replyId);
+
+    const newActualUpvotes = updatedVotes?.filter(v => v.vote_type === 'upvote').length || 0;
+    const newActualDownvotes = updatedVotes?.filter(v => v.vote_type === 'downvote').length || 0;
+
+    // Total = fake votes (seed) + actual votes
+    const newUpvotes = fakeUpvotes + newActualUpvotes;
+    const newDownvotes = fakeDownvotes + newActualDownvotes;
 
     // Update the reply with new vote counts
     const { data: updatedReply, error: updateReplyError } = await supabase
@@ -145,7 +153,6 @@ export async function POST(
     });
 
   } catch (error) {
-    console.error('Error in user reply vote POST:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -156,6 +163,8 @@ export async function GET(
 ) {
   try {
     const { replyId } = params;
+    
+    
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
 
@@ -194,7 +203,6 @@ export async function GET(
     });
 
   } catch (error) {
-    console.error('Error in user reply vote GET:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

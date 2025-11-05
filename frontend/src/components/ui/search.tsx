@@ -47,16 +47,23 @@ export function SearchModal({ onClose }: SearchProps) {
     setError(null);
 
     try {
-      console.log('Searching for:', searchQuery);
       const response = await fetch(`/api/search?q=${encodeURIComponent(searchQuery)}`);
-      console.log('Search response status:', response.status);
       
       if (!response.ok) {
         throw new Error(`Search failed with status ${response.status}`);
       }
       
       const data = await response.json();
-      console.log('Search response data:', data);
+      
+      // Check if rate limited - show friendly message instead of error
+      if (data.rateLimited && data.message) {
+        setError(null);
+        // Don't set results, will show the rate limit message instead
+        setResults([]);
+        // Store the rate limit message in error state (we'll display it differently)
+        setError(data.message);
+        return;
+      }
       
       // Transform the API response to match our interface
       const transformedResults = (data.results || []).map((result: any) => ({
@@ -73,10 +80,8 @@ export function SearchModal({ onClose }: SearchProps) {
         downvotes: result.downvotes || 0
       }));
       
-      console.log('Transformed results:', transformedResults);
       setResults(transformedResults);
     } catch (err) {
-      console.error('Search error:', err);
       setError('Failed to search articles');
       setResults([]);
     } finally {
@@ -167,8 +172,15 @@ export function SearchModal({ onClose }: SearchProps) {
           )}
 
           {error && (
-            <div className="p-8 text-center text-red-500">
-              {error}
+            <div className={`p-8 text-center ${error.includes('being fetched') || error.includes('check back') ? 'text-blue-600' : 'text-red-500'}`}>
+              {error.includes('being fetched') || error.includes('check back') ? (
+                <div className="space-y-2">
+                  <div className="text-lg font-medium">{error}</div>
+                  <div className="text-sm text-muted-foreground">Our news service is temporarily updating. Fresh articles will be available shortly.</div>
+                </div>
+              ) : (
+                error
+              )}
             </div>
           )}
 
@@ -189,27 +201,19 @@ export function SearchModal({ onClose }: SearchProps) {
               key={article.id} 
               className="m-4 p-4 hover:bg-muted/50 transition-colors cursor-pointer"
               onClick={() => {
-                console.log('Article card clicked:', article.title, article.id);
                 const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
-                console.log('Navigating to:', url);
-                console.log('Current URL before navigation:', window.location.href);
                 
                 // Try router.push first
                 try {
                   router.push(url);
-                  console.log('Router.push called');
                   
                   // Check if navigation worked after a short delay
                   setTimeout(() => {
-                    console.log('URL after 100ms delay:', window.location.href);
                     if (window.location.href === 'https://www.debatepolitix.com/') {
-                      console.log('Router.push failed, using window.location fallback');
                       window.location.href = url;
                     }
                   }, 100);
                 } catch (error) {
-                  console.error('Router.push error:', error);
-                  console.log('Using window.location fallback due to error');
                   window.location.href = url;
                 }
                 
@@ -268,26 +272,19 @@ export function SearchModal({ onClose }: SearchProps) {
                     variant="outline"
                     onClick={(e) => {
                       e.stopPropagation();
-                      console.log('View Discussion button clicked:', article.title, article.id);
                       const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
-                      console.log('Navigating to:', url);
                       
                       // Try router.push first
                       try {
                         router.push(url);
-                        console.log('Router.push called');
                         
                         // Check if navigation worked after a short delay
                         setTimeout(() => {
-                          console.log('URL after 100ms delay:', window.location.href);
                           if (window.location.href === 'https://www.debatepolitix.com/') {
-                            console.log('Router.push failed, using window.location fallback');
                             window.location.href = url;
                           }
                         }, 100);
                       } catch (error) {
-                        console.error('Router.push error:', error);
-                        console.log('Using window.location fallback due to error');
                         window.location.href = url;
                       }
                       

@@ -97,10 +97,8 @@ export const getPresidentialNews = async (_: Request, res: Response): Promise<vo
     res.json({ ...response.data, articles: articlesWithIds });
   } catch (error) {
     if (error instanceof AxiosError) {
-    console.error('Error fetching news:', error.message);
     res.status(500).json({ error: 'Failed to fetch news' });
     } else {
-      console.error('Unexpected error:', error);
       res.status(500).json({ error: 'An unexpected error occurred' });
     }
   }

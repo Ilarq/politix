@@ -46,7 +46,6 @@ export async function POST(request: NextRequest) {
         sql: 'ALTER TABLE articles ALTER COLUMN id TYPE TEXT;'
       });
     } catch (error) {
-      console.error('Error changing articles.id type:', error);
       return NextResponse.json({ 
         error: 'Failed to change articles.id type', 
         details: error 
@@ -60,7 +59,6 @@ export async function POST(request: NextRequest) {
         sql: 'ALTER TABLE votes ADD CONSTRAINT votes_article_id_fkey FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE;'
       });
     } catch (error) {
-      console.error('Error recreating votes constraint:', error);
     }
     
     try {
@@ -68,7 +66,6 @@ export async function POST(request: NextRequest) {
         sql: 'ALTER TABLE comments ADD CONSTRAINT comments_article_id_fkey FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE;'
       });
     } catch (error) {
-      console.error('Error recreating comments constraint:', error);
     }
     
     // Step 5: Recreate the article_vote_totals view
@@ -95,7 +92,6 @@ export async function POST(request: NextRequest) {
         `
       });
     } catch (error) {
-      console.error('Error recreating view:', error);
       return NextResponse.json({ 
         error: 'Failed to recreate view', 
         details: error 
@@ -119,7 +115,6 @@ export async function POST(request: NextRequest) {
         .upsert(testArticle);
       
       if (error) {
-        console.error('Error inserting test article:', error);
         return NextResponse.json({ 
           error: 'Failed to insert test article', 
           details: error 
@@ -135,7 +130,6 @@ export async function POST(request: NextRequest) {
       
       
     } catch (error) {
-      console.error('Error testing the fix:', error);
       return NextResponse.json({ 
         error: 'Failed to test the fix', 
         details: error 
@@ -148,7 +142,6 @@ export async function POST(request: NextRequest) {
     });
     
   } catch (error) {
-    console.error('Error in articles schema fix:', error);
     return NextResponse.json({ 
       error: 'Failed to fix articles schema', 
       details: error 

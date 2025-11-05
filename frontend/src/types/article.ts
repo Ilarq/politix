@@ -9,4 +9,5 @@ export interface Article {
   upvotes?: number;
   downvotes?: number;
   commentCount?: number;
+  imageUrl?: string;
 } 

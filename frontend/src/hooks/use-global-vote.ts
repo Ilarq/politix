@@ -62,7 +62,7 @@ export function useGlobalVote({
           endpoint = `/api/discussions/user-questions/${entityId}/vote`;
           break;
         case 'user-reply':
-          endpoint = `/api/discussions/user-replies/${entityId}/vote`;
+          endpoint = `/api/user-reply-votes/${entityId}`;
           break;
         default:
           return;
@@ -87,7 +87,6 @@ export function useGlobalVote({
         hasLoadedRef.current = true;
       }
     } catch (error) {
-      console.error('Error loading vote state from server:', error);
     } finally {
       isLoadingRef.current = false;
     }

@@ -68,7 +68,6 @@ export default function StocksPage() {
         setStockNews(prev => ({ ...prev, [symbol]: news }));
       }
     } catch (error) {
-      console.error(`Error fetching news for ${symbol}:`, error);
     } finally {
       setLoadingNews(prev => {
         const newSet = new Set(prev);

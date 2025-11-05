@@ -159,7 +159,6 @@ export async function POST() {
     });
 
   } catch (error) {
-    console.error('Error fixing articles table schema:', error);
     return NextResponse.json({ 
       error: 'Failed to fix articles table schema',
       details: error instanceof Error ? error.message : 'Unknown error'

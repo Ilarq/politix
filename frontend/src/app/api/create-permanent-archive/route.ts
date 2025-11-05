@@ -10,7 +10,6 @@ export async function POST() {
       }, { status: 500 });
     }
 
-    console.log('Creating permanent article archive system...');
 
     // SQL content for creating the permanent archive system
     const sqlContent = `
@@ -284,7 +283,6 @@ $$ LANGUAGE plpgsql;
 `;
 
     // Create tables using Supabase client directly
-    console.log('Creating permanent_articles table...');
     
     // Create permanent_articles table
     const { error: articlesError } = await supabase
@@ -320,7 +318,6 @@ $$ LANGUAGE plpgsql;
       });
       
       if (createArticlesError) {
-        console.error('Error creating permanent_articles table:', createArticlesError);
       }
     }
 
@@ -346,7 +343,6 @@ $$ LANGUAGE plpgsql;
       });
       
       if (createInteractionsError) {
-        console.error('Error creating article_interactions table:', createInteractionsError);
       }
     }
 
@@ -374,11 +370,9 @@ $$ LANGUAGE plpgsql;
       });
       
       if (createHistoryError) {
-        console.error('Error creating user_article_history table:', createHistoryError);
       }
     }
 
-    console.log('Permanent archive system created successfully');
 
     return NextResponse.json({
       success: true,
@@ -395,7 +389,6 @@ $$ LANGUAGE plpgsql;
     });
 
   } catch (error) {
-    console.error('Error in create-permanent-archive API:', error);
     return NextResponse.json({
       success: false,
       error: 'Failed to create permanent archive system',

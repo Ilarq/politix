@@ -19,7 +19,6 @@ export async function POST(request: NextRequest) {
       .not('type', 'is', null);
 
     if (beforeError) {
-      console.error('Error fetching before counts:', beforeError);
       return NextResponse.json({ error: 'Failed to fetch before counts' }, { status: 500 });
     }
 
@@ -37,7 +36,6 @@ export async function POST(request: NextRequest) {
       .or('type.is.null,type.eq.general,type.eq.');
 
     if (updateUserError) {
-      console.error('Error updating user discussions:', updateUserError);
       return NextResponse.json({ error: 'Failed to update user discussions' }, { status: 500 });
     }
 
@@ -49,7 +47,6 @@ export async function POST(request: NextRequest) {
       .or('type.is.null,type.eq.general,type.eq.');
 
     if (updateQuestionError) {
-      console.error('Error updating user questions:', updateQuestionError);
       return NextResponse.json({ error: 'Failed to update user questions' }, { status: 500 });
     }
 
@@ -60,7 +57,6 @@ export async function POST(request: NextRequest) {
       .is('type', null);
 
     if (updateNullError) {
-      console.error('Error updating null types:', updateNullError);
       return NextResponse.json({ error: 'Failed to update null types' }, { status: 500 });
     }
 
@@ -70,7 +66,6 @@ export async function POST(request: NextRequest) {
       .select('type');
 
     if (afterError) {
-      console.error('Error fetching after counts:', afterError);
       return NextResponse.json({ error: 'Failed to fetch after counts' }, { status: 500 });
     }
 
@@ -88,7 +83,6 @@ export async function POST(request: NextRequest) {
       totalDiscussions: afterCounts?.length || 0
     });
   } catch (error) {
-    console.error('Error in migration:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

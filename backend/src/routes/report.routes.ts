@@ -31,7 +31,6 @@ router.post('/submit', async (req, res) => {
       return res.status(500).json({ error: 'Failed to submit report to Formspree' });
     }
   } catch (error) {
-    console.error('Error submitting report:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

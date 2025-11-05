@@ -40,7 +40,6 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
         setUserVote(null)
       }
     } catch (error) {
-      console.error('Error loading user vote:', error)
       setUserVote(null)
     }
   }
@@ -53,7 +52,6 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
 
     // Prevent multiple simultaneous vote requests - set processing state immediately
     if (loading || isProcessing) {
-      console.log('Vote already in progress, ignoring click');
       return null;
     }
 
@@ -164,7 +162,6 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
         downvotes: data.downvotes 
       }
     } catch (error) {
-      console.error('Error voting on discussion:', error)
       
       // Revert to previous state on error (only if we used optimistic updates)
       if (!isToggleOff) {

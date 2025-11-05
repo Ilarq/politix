@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { clerkClient } from '@clerk/nextjs/server';
 import crypto from 'crypto';
 
 export async function GET(
@@ -26,20 +27,46 @@ export async function GET(
       .eq('article_id', uuidArticleId)
       .order('created_at', { ascending: true });
 
+    // Also verify votes from comment_votes table match the stored counts
+    // This ensures seeded votes are properly displayed
+    if (comments && comments.length > 0) {
+      for (const comment of comments) {
+        const { data: voteData } = await supabase
+          .from('comment_votes')
+          .select('vote_type')
+          .eq('comment_id', comment.id);
+        
+        if (voteData) {
+          const actualUpvotes = voteData.filter(v => v.vote_type === 1).length;
+          const actualDownvotes = voteData.filter(v => v.vote_type === -1).length;
+          
+          // If stored counts don't match actual votes, update them
+          if (comment.upvotes !== actualUpvotes || comment.downvotes !== actualDownvotes) {
+            await supabase
+              .from('comments')
+              .update({ upvotes: actualUpvotes, downvotes: actualDownvotes })
+              .eq('id', comment.id);
+            
+            // Update the comment object for this response
+            comment.upvotes = actualUpvotes;
+            comment.downvotes = actualDownvotes;
+          }
+        }
+      }
+    }
+
     if (error) {
-      console.error('Error fetching comments:', error);
       return NextResponse.json({ error: 'Failed to fetch comments' }, { status: 500 });
     }
 
     // Structure comments with nested replies
-    const structuredComments = structureCommentsWithReplies(comments || []);
+    const structuredComments = await structureCommentsWithReplies(comments || []);
     
     return NextResponse.json({ 
       success: true, 
       comments: structuredComments 
     });
   } catch (error) {
-    console.error('Error fetching comments for post:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -84,7 +111,6 @@ export async function POST(
       });
 
     if (upsertError) {
-      console.error('Error upserting article:', upsertError);
     }
 
     // Generate UUID for the comment
@@ -106,7 +132,6 @@ export async function POST(
       .single();
     
     if (insertError) {
-      console.error('Error creating comment:', insertError);
       return NextResponse.json({ error: 'Failed to create comment' }, { status: 500 });
     }
     
@@ -129,15 +154,48 @@ export async function POST(
       }
     });
   } catch (error) {
-    console.error('Error posting comment:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
 
 // Helper function to structure comments with nested replies
-function structureCommentsWithReplies(comments: any[]): any[] {
+async function structureCommentsWithReplies(comments: any[]): Promise<any[]> {
   // Create a map of all comments by ID
   const commentMap = new Map();
+  
+  // Get unique user IDs from comments
+  const userIds = Array.from(new Set(comments.map(comment => comment.user_id).filter(Boolean)));
+  
+  // Fetch referral counts for all users in one query
+  const referralMap = new Map();
+  if (userIds.length > 0 && supabase) {
+    const { data: referrals } = await supabase
+      .from('user_referrals')
+      .select('user_id, referral_count')
+      .in('user_id', userIds);
+    
+    if (referrals) {
+      referrals.forEach(ref => {
+        referralMap.set(ref.user_id, ref.referral_count || 0);
+      });
+    }
+  }
+  
+  // Fetch current usernames from Clerk
+  const userMap = new Map();
+  for (const userId of userIds) {
+    try {
+      const clerkUser = await clerkClient.users.getUser(userId);
+      const currentUsername = clerkUser.username || 
+                            clerkUser.firstName || 
+                            clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                            'Anonymous';
+      userMap.set(userId, currentUsername);
+    } catch (error) {
+      userMap.set(userId, 'Anonymous');
+    }
+  }
+  
   comments.forEach(comment => {
     // Parse author field to extract political affiliation
     const authorParts = comment.author.split('|');
@@ -147,11 +205,16 @@ function structureCommentsWithReplies(comments: any[]): any[] {
     // Clean up author name - remove any trailing "|none" or similar
     const cleanAuthorName = authorName.replace(/\|\w+$/, '');
     
+    // Use current username from Clerk if available, otherwise use stored name
+    const displayName = comment.user_id && userMap.has(comment.user_id) 
+      ? userMap.get(comment.user_id) 
+      : cleanAuthorName;
+    
     commentMap.set(comment.id, {
       id: comment.id,
       article_id: comment.article_id,
       content: comment.content,
-      author: cleanAuthorName, // Use cleaned author name
+      author: displayName, // Use current username from Clerk
       upvotes: comment.upvotes,
       downvotes: comment.downvotes,
       created_at: comment.created_at,
@@ -161,7 +224,8 @@ function structureCommentsWithReplies(comments: any[]): any[] {
       parent_id: comment.parent_id,
       userId: comment.user_id || null, // Add user_id for delete functionality
       user: {
-        politicalAffiliation: politicalAffiliation
+        politicalAffiliation: politicalAffiliation,
+        referralCount: comment.user_id ? (referralMap.get(comment.user_id) || 0) : 0
       }
     });
   });

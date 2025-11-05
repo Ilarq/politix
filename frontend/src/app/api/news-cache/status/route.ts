@@ -17,7 +17,6 @@ export async function GET() {
 
     return NextResponse.json(status);
   } catch (error) {
-    console.error('Error in news cache status API:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to fetch cache status' 

@@ -119,7 +119,6 @@ export class NewsCacheService {
         const newsApiArticles = await this.fetchFromNewsAPI();
         allArticles.push(...newsApiArticles);
       } catch (error) {
-        console.error('Error fetching from NewsAPI:', error);
       }
 
       // Fetch from GNews
@@ -127,7 +126,6 @@ export class NewsCacheService {
         const gNewsArticles = await this.fetchFromGNews();
         allArticles.push(...gNewsArticles);
       } catch (error) {
-        console.error('Error fetching from GNews:', error);
       }
 
       // Fetch from RSS feeds
@@ -135,7 +133,6 @@ export class NewsCacheService {
         const rssArticles = await this.fetchFromRSSFeeds();
         allArticles.push(...rssArticles);
       } catch (error) {
-        console.error('Error fetching from RSS feeds:', error);
       }
 
       if (allArticles.length === 0) {
@@ -151,7 +148,6 @@ export class NewsCacheService {
       await this.cleanupOldArticles();
 
     } catch (error) {
-      console.error('Error updating news cache:', error);
     } finally {
       this.isUpdating = false;
     }
@@ -193,7 +189,6 @@ export class NewsCacheService {
           category: 'politics'
         })));
     } catch (error) {
-      console.error('Error fetching political news from NewsAPI:', error);
     }
 
     // Fetch cultural/art news
@@ -221,7 +216,6 @@ export class NewsCacheService {
           category: 'culture'
         })));
     } catch (error) {
-      console.error('Error fetching cultural news from NewsAPI:', error);
     }
 
     return allArticles;
@@ -263,7 +257,6 @@ export class NewsCacheService {
           category: 'politics'
         })));
     } catch (error) {
-      console.error('Error fetching political news from GNews:', error);
     }
 
     // Fetch cultural/art news
@@ -291,7 +284,6 @@ export class NewsCacheService {
           category: 'culture'
         })));
     } catch (error) {
-      console.error('Error fetching cultural news from GNews:', error);
     }
 
     return allArticles;
@@ -321,7 +313,6 @@ export class NewsCacheService {
 
         allRssArticles.push(...articles);
       } catch (error) {
-        console.error(`Error fetching RSS feed ${feed.source}:`, error);
       }
     }
 
@@ -421,7 +412,6 @@ export class NewsCacheService {
           updatedCount++;
         }
       } catch (error) {
-        console.error(`Error saving article "${article.title}":`, error);
       }
     }
 
@@ -456,7 +446,6 @@ export class NewsCacheService {
 
       }
     } catch (error) {
-      console.error('Error cleaning up old articles:', error);
     }
   }
 
@@ -506,7 +495,6 @@ export class NewsCacheService {
         total
       };
     } catch (error) {
-      console.error('Error fetching cached articles:', error);
       throw new Error('Failed to fetch cached articles');
     }
   }
@@ -561,7 +549,6 @@ export class NewsCacheService {
         lastUpdate: lastUpdate?.updatedAt || null
       };
     } catch (error) {
-      console.error('Error fetching cache stats:', error);
       throw new Error('Failed to fetch cache statistics');
     }
   }
@@ -571,7 +558,6 @@ export class NewsCacheService {
    */
   private async archiveArticlesPermanently(articles: NewsArticle[]): Promise<void> {
     try {
-      console.log(`Archiving ${articles.length} articles permanently...`);
       
       for (const article of articles) {
         try {
@@ -596,14 +582,11 @@ export class NewsCacheService {
           `;
           
         } catch (error) {
-          console.error(`Error archiving article "${article.title}":`, error);
           // Continue with other articles even if one fails
         }
       }
       
-      console.log(`Successfully archived ${articles.length} articles permanently`);
     } catch (error) {
-      console.error('Error in permanent archiving:', error);
       // Don't throw - this shouldn't break the main cache update process
     }
   }
@@ -625,7 +608,6 @@ export class NewsCacheService {
     try {
       await prisma.newsCache.deleteMany({});
     } catch (error) {
-      console.error('Error clearing cache:', error);
       throw new Error('Failed to clear cache');
     }
   }

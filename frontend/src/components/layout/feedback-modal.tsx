@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
+import { useUserSafe, useAuthSafe } from '@/hooks/use-auth-safe';
 
 export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { isSignedIn } = useAuthSafe();
+  const { user } = useUserSafe();
   const [state, setState] = useState({
     submitting: false,
     submitted: false,
@@ -92,14 +95,22 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
                 {state.error}
               </div>
             )}
-            <label htmlFor="email" className="text-sm font-medium">Email Address</label>
+            <label htmlFor="email" className="text-sm font-medium">Email Address {isSignedIn && '(from your account)'}</label>
             <input
               id="email"
               type="email"
               name="email"
-              className="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary bg-white"
+              defaultValue={user?.emailAddresses?.[0]?.emailAddress || ''}
+              readOnly={isSignedIn}
+              disabled={isSignedIn}
+              aria-disabled={isSignedIn}
+              title={isSignedIn ? 'Email comes from your account' : undefined}
+              className="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary bg-white disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
               placeholder="you@example.com"
             />
+            {isSignedIn && (
+              <p className="text-xs text-gray-500 -mt-1">Your email is automatically used for feedback submission.</p>
+            )}
             <label htmlFor="message" className="text-sm font-medium">Message</label>
             <textarea
               id="message"

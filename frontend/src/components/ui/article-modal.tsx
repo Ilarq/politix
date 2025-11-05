@@ -358,7 +358,6 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
           : comment
       ));
     } catch (error) {
-      console.error('Error voting on comment:', error);
       toast.error('Failed to vote. Please try again.');
     } finally {
       setCommentVoting(false);
@@ -536,7 +535,6 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
         toast.error(errorData.error || 'Failed to delete reply');
       }
     } catch (err) {
-      console.error('Error deleting reply:', err);
       toast.error('Failed to delete reply');
     }
   };

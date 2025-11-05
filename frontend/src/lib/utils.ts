@@ -111,4 +111,15 @@ export function safeRender(value: any): string {
   }
   
   return String(value)
+}
+
+// Capitalize first letter of each word for author names (e.g., "fox sports" -> "Fox Sports")
+export function capitalizeAuthorName(name: string | null | undefined): string {
+  if (!name) return '';
+  
+  const str = String(name);
+  return str
+    .split(' ')
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
 } 

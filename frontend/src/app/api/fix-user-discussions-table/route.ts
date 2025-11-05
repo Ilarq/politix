@@ -18,7 +18,6 @@ export async function GET(request: NextRequest) {
       .select('*');
 
     if (fetchError) {
-      console.error('Error fetching existing discussions:', fetchError);
       return NextResponse.json({ error: 'Failed to fetch existing discussions' }, { status: 500 });
     }
 
@@ -36,7 +35,6 @@ export async function GET(request: NextRequest) {
           .is('user_id', null);
 
         if (updateError) {
-          console.error('Error updating discussions with user_id:', updateError);
           return NextResponse.json({ error: 'Failed to update existing discussions' }, { status: 500 });
         }
 
@@ -66,7 +64,6 @@ export async function GET(request: NextRequest) {
       .single();
 
     if (insertError) {
-      console.error('Error creating test discussion:', insertError);
       return NextResponse.json({ 
         error: 'Failed to create test discussion',
         details: insertError.message,
@@ -82,7 +79,6 @@ export async function GET(request: NextRequest) {
       .eq('id', testDiscussion.id);
 
     if (deleteError) {
-      console.error('Error cleaning up test discussion:', deleteError);
     }
 
     return NextResponse.json({ 
@@ -91,7 +87,6 @@ export async function GET(request: NextRequest) {
       testDiscussion: savedDiscussion
     });
   } catch (error) {
-    console.error('Error during user discussions table fix:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

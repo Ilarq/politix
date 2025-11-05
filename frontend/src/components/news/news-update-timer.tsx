@@ -24,7 +24,6 @@ export const NewsUpdateTimer: React.FC = () => {
         setStatus(data.data);
       }
     } catch (error) {
-      console.error('Error fetching news update status:', error);
     } finally {
       setIsLoading(false);
     }

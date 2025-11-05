@@ -20,7 +20,6 @@ export class VoteController {
   async createVote(req: Request, res: Response) {
     try {
       if (!req.user) {
-        console.error('Vote error: No user on request. Headers:', req.headers, 'Body:', req.body);
         return (res as any).status(401).json({ error: 'Unauthorized' });
       }
 
@@ -28,14 +27,12 @@ export class VoteController {
       try {
         ({ postId, value } = voteSchema.parse(req.body));
       } catch (parseError) {
-        console.error('Vote error: Invalid request body', req.body, 'Error:', parseError);
         return (res as any).status(400).json({ error: 'Invalid request body', details: parseError });
       }
 
       // Check if post exists
       const post = await prisma.post.findUnique({ where: { id: postId } });
       if (!post) {
-        console.error('Vote error: Post not found', postId);
         return (res as any).status(404).json({ error: 'Post not found' });
       }
 
@@ -77,10 +74,8 @@ export class VoteController {
       (res as any).json({ upvotes, downvotes });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        console.error('Vote error: Zod validation failed', error.errors, 'Body:', req.body);
         return (res as any).status(400).json({ error: error.errors });
       }
-      console.error('Vote creation error:', error, 'Request body:', req.body, 'User:', req.user);
       (res as any).status(500).json({ error: 'Failed to create vote', details: error instanceof Error ? error.message : error });
     }
   }
@@ -109,7 +104,6 @@ export class VoteController {
 
       (res as any).json({ upvotes, downvotes });
     } catch (error) {
-      console.error('Get votes error:', error);
       (res as any).status(500).json({ error: 'Failed to get votes' });
     }
   }
@@ -148,7 +142,6 @@ export class VoteController {
         total 
       });
     } catch (error) {
-      console.error('Get approval rating error:', error);
       (res as any).status(500).json({ error: 'Failed to get approval rating' });
     }
   }
@@ -227,7 +220,6 @@ export class VoteController {
         total 
       });
     } catch (error) {
-      console.error('Vote approval rating error:', error);
       (res as any).status(500).json({ error: 'Failed to vote on approval rating' });
     }
   }
@@ -283,7 +275,6 @@ export class VoteController {
 
       (res as any).json({ hotTopic });
     } catch (error) {
-      console.error('Get hot topic error:', error);
       (res as any).status(500).json({ error: 'Failed to get hot topic' });
     }
   }
@@ -328,7 +319,6 @@ export class VoteController {
 
       (res as any).json({ articles: formattedArticles });
     } catch (error) {
-      console.error('Get top 3 articles error:', error);
       (res as any).status(500).json({ error: 'Failed to get top 3 articles' });
     }
   }
@@ -368,7 +358,6 @@ export class VoteController {
 
       (res as any).json({ vote: userVote?.value || null });
     } catch (error) {
-      console.error('Get user approval vote error:', error);
       (res as any).status(500).json({ error: 'Failed to get user approval vote' });
     }
   }

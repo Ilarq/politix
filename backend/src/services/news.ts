@@ -51,7 +51,6 @@ export class NewsService {
         publishedAt: article.publishedAt,
       }));
     } catch (error) {
-      console.error('Error fetching news:', error);
       throw new Error('Failed to fetch news');
     }
   }
@@ -70,7 +69,6 @@ export class NewsService {
         });
       }
     } catch (error) {
-      console.error('Error saving news to database:', error);
       throw new Error('Failed to save news to database');
     }
   }
@@ -80,7 +78,6 @@ export class NewsService {
       const articles = await this.fetchPoliticalNews();
       await this.saveNewsToDatabase(articles);
     } catch (error) {
-      console.error('Error updating news feed:', error);
       throw error;
     }
   }

@@ -66,7 +66,6 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setVoteStateInternal(parsed);
         }
       } catch (error) {
-        console.error('Error loading saved vote state:', error);
       }
     }
   }, []);
@@ -86,9 +85,7 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
       // This would need to be implemented as a bulk endpoint
       // For now, we'll rely on individual components to load their states
-      console.log('User signed in, vote states will be loaded by individual components');
     } catch (error) {
-      console.error('Error loading user vote states:', error);
     }
   }, [isSignedIn, getToken]);
   
@@ -98,7 +95,6 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       try {
         localStorage.setItem('global-vote-state', JSON.stringify(voteState));
       } catch (error) {
-        console.error('Error saving vote state:', error);
       }
     }
   }, [voteState]);
@@ -200,7 +196,7 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           requestBody = { voteType, userId };
           break;
         case 'user-reply':
-          endpoint = `/api/discussions/user-replies/${entityId}/vote`;
+          endpoint = `/api/user-reply-votes/${entityId}`;
           requestBody = { voteType, userId };
           break;
         default:
@@ -257,11 +253,9 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         
         return true;
       } else {
-        console.error('Vote failed:', response.status, response.statusText);
         return false;
       }
     } catch (error) {
-      console.error('Error voting:', error);
       return false;
     } finally {
       setLoading(entityId, false);

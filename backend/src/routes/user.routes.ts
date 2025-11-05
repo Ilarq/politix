@@ -63,7 +63,6 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
     const { username, politicalAffiliation } = req.body;
     const clerkUserId = req.auth?.userId;
     
-    console.log('Profile creation request:', {
       username,
       politicalAffiliation,
       clerkUserId,
@@ -71,12 +70,10 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
     });
 
     if (!clerkUserId) {
-      console.error('No clerkUserId found in request');
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
     if (!username) {
-      console.error('No username provided');
       return res.status(400).json({ error: 'Username is required' });
     }
 
@@ -95,7 +92,6 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
     });
 
     if (existingUserWithUsername) {
-      console.error('Username already taken by another user');
       return res.status(400).json({ error: 'Username already taken' });
     }
 
@@ -129,7 +125,6 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
       return res.json(newUser);
     }
   } catch (error) {
-    console.error('Profile creation error details:', {
       error,
       message: error instanceof Error ? error.message : 'Unknown error',
       stack: error instanceof Error ? error.stack : undefined,
@@ -160,7 +155,6 @@ router.get('/profile', requireAuth(), async (req: Request, res: Response) => {
 
     return res.json(user);
   } catch (error) {
-    console.error('Get profile error:', error);
     return res.status(500).json({ error: 'Failed to get profile' });
   }
 });

@@ -16,7 +16,6 @@ export async function POST(request: NextRequest) {
       .gte('created_at', '1900-01-01'); // Delete all rows
     
     if (discussionsError) {
-      console.error('Error clearing user_discussions:', discussionsError);
       return NextResponse.json({ 
         success: false, 
         error: 'Failed to clear user_discussions',
@@ -51,7 +50,6 @@ export async function POST(request: NextRequest) {
     });
     
   } catch (error) {
-    console.error('Error clearing discussions:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to clear discussions',

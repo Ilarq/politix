@@ -19,7 +19,6 @@ export async function GET(request: NextRequest) {
     
     return NextResponse.json(userData);
   } catch (error) {
-    console.error('Error fetching user profile:', error);
     return NextResponse.json({ 
       success: false,
       error: 'Internal server error' 

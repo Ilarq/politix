@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
+import { clerkClient } from '@clerk/nextjs/server';
 
 export async function GET() {
   try {
@@ -45,60 +46,99 @@ export async function GET() {
       supabase.from('votes').select('*', { count: 'exact', head: true }).gte('created_at', yesterday.toISOString())
     ]);
 
-    // Estimate active users (unique users who voted or commented in last hour)
-    const oneHourAgo = new Date();
-    oneHourAgo.setHours(oneHourAgo.getHours() - 1);
+    // Estimate active users (unique users who voted or commented in last 2 hours)
+    const twoHoursAgo = new Date();
+    twoHoursAgo.setHours(twoHoursAgo.getHours() - 2);
 
     const [
       { data: recentVoters },
-      { data: recentCommenters }
+      { data: recentCommenters },
+      { data: recentViewers }
     ] = await Promise.all([
       supabase
         .from('votes')
         .select('user_id')
-        .gte('created_at', oneHourAgo.toISOString()),
+        .gte('created_at', twoHoursAgo.toISOString()),
       supabase
         .from('comments')
         .select('author')
-        .gte('created_at', oneHourAgo.toISOString())
+        .gte('created_at', twoHoursAgo.toISOString()),
+      // Try to get recent viewers from article interactions if the table exists
+      supabase
+        .from('article_interactions')
+        .select('user_id')
+        .eq('interaction_type', 'view')
+        .gte('created_at', twoHoursAgo.toISOString())
+        .limit(200) // Limit to avoid performance issues
     ]);
 
     const allUsers = [
       ...(recentVoters?.map(u => u.user_id) || []),
-      ...(recentCommenters?.map(u => u.author) || [])
+      ...(recentCommenters?.map(u => u.author) || []),
+      ...(recentViewers?.map(u => u.user_id) || [])
     ];
     const activeUsers = new Set(allUsers).size;
 
     // Get top commenter (user with most comments) - exclude Anonymous
-    const { data: topCommenterData } = await supabase
+    // Check both comments and discussion replies
+    const [commentsData, repliesData] = await Promise.all([
+      supabase
       .from('comments')
-      .select('author')
+        .select('author, user_id')
+        .not('author', 'is', null)
+        .not('author', 'eq', '')
+        .not('author', 'eq', 'Anonymous'),
+      supabase
+        .from('user_discussion_replies')
+        .select('author, user_id')
       .not('author', 'is', null)
       .not('author', 'eq', '')
-      .not('author', 'eq', 'Anonymous');
+        .not('author', 'eq', 'Anonymous')
+    ]);
+
+    const topCommenterData = [...(commentsData.data || []), ...(repliesData.data || [])];
 
 
     let topCommenter = null;
     if (topCommenterData && topCommenterData.length > 0) {
-      // Count comments per author
+      // Count comments per user_id (more reliable than author names)
       const commentCounts = topCommenterData.reduce((acc: Record<string, number>, comment: any) => {
-        if (comment.author) {
-          acc[comment.author] = (acc[comment.author] || 0) + 1;
+        if (comment.user_id) {
+          acc[comment.user_id] = (acc[comment.user_id] || 0) + 1;
         }
         return acc;
       }, {});
 
 
-      // Find the author with most comments
-      const sortedAuthors = Object.entries(commentCounts)
+      // Find the user with most comments
+      const sortedUsers = Object.entries(commentCounts)
         .sort(([,a], [,b]) => b - a);
       
       
-      if (sortedAuthors.length > 0) {
+      if (sortedUsers.length > 0) {
+        const topUserId = sortedUsers[0][0];
+        const commentCount = sortedUsers[0][1];
+        
+        // Fetch current username from Clerk
+        try {
+          const clerkUser = await clerkClient.users.getUser(topUserId);
+          const currentUsername = clerkUser.username || 
+                                clerkUser.firstName || 
+                                clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                                'Anonymous';
+          
+          topCommenter = {
+            username: currentUsername,
+            commentCount: commentCount
+          };
+        } catch (error) {
+          // Fallback to stored author name
+          const fallbackComment = topCommenterData.find(c => c.user_id === topUserId);
         topCommenter = {
-          username: sortedAuthors[0][0],
-          commentCount: sortedAuthors[0][1]
+            username: fallbackComment?.author || 'Anonymous',
+            commentCount: commentCount
         };
+        }
       }
     } else {
     }
@@ -119,7 +159,6 @@ export async function GET() {
       topCommenter: topCommenter,
     });
   } catch (error) {
-    console.error('Error in platform stats API:', error);
     return NextResponse.json(
       { error: 'Failed to fetch platform statistics' },
       { status: 500 }

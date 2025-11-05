@@ -28,7 +28,6 @@ export async function POST(request: NextRequest) {
       comment: newComment 
     });
   } catch (error) {
-    console.error('Error creating comment:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

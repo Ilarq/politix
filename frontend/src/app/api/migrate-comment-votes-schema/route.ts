@@ -20,7 +20,6 @@ export async function POST(request: NextRequest) {
       .order('ordinal_position');
 
     if (tableError) {
-      console.error('Error fetching table info:', tableError);
       return NextResponse.json({
         error: 'Failed to fetch table info',
         details: tableError.message
@@ -77,7 +76,6 @@ export async function POST(request: NextRequest) {
         .select();
 
       if (voteError) {
-        console.error('Vote insert test failed:', voteError);
         return NextResponse.json({
           error: 'Vote insert test failed',
           details: voteError.message,
@@ -101,7 +99,6 @@ export async function POST(request: NextRequest) {
       if (duplicateError) {
         if (duplicateError.code === '23505') {
         } else {
-          console.error('Unexpected duplicate error:', duplicateError);
         }
       } else {
       }
@@ -127,7 +124,6 @@ export async function POST(request: NextRequest) {
       });
 
     } catch (testError) {
-      console.error('Test error:', testError);
       return NextResponse.json({
         error: 'Test failed',
         details: testError instanceof Error ? testError.message : String(testError),
@@ -137,7 +133,6 @@ export async function POST(request: NextRequest) {
     }
 
   } catch (error) {
-    console.error('Migration error:', error);
     return NextResponse.json({
       error: 'Internal server error',
       details: error instanceof Error ? error.message : String(error)

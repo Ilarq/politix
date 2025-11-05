@@ -36,14 +36,12 @@ export function DiscussionVoteButtons({
     
     // Prevent multiple simultaneous vote requests
     if (loading) {
-      console.log('Vote already in progress, ignoring click');
       return
     }
     
     // Debounce rapid clicks (prevent clicking faster than 1000ms)
     const now = Date.now()
     if (now - lastClickTime.current < 1000) {
-      console.log('Vote click debounced - too fast');
       return
     }
     lastClickTime.current = now

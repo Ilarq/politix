@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { NewsFeed } from '@/components/news/news-feed'
 import { SearchModal } from '@/components/ui/search'
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { formatDistanceToNow, format } from 'date-fns';
 import { Article } from '@/types/article';
 import { useVote } from '@/hooks/use-vote';
@@ -12,7 +12,6 @@ import { SignupRedirect } from '@/components/auth/signup-redirect';
 import toast from 'react-hot-toast';
 import { Search, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { NewsUpdateTimer } from '@/components/news/news-update-timer';
 import { safeRender } from '@/lib/utils';
 import { AnimatedSection } from '@/components/ui/animated-section';
 import { useRouter } from 'next/navigation';
@@ -48,6 +47,7 @@ export default function Home() {
   const [hotTopic, setHotTopic] = useState<Article | null>(null);
   const [newsLoading, setNewsLoading] = useState(true);
   const [newsError, setNewsError] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [approvalRating, setApprovalRating] = useState({ approve: 0, disapprove: 0, percentage: 0 });
   const [approvalLoading, setApprovalLoading] = useState(true);
   const [approvalVoting, setApprovalVoting] = useState(false);
@@ -70,6 +70,8 @@ export default function Home() {
   } | null>(null);
   const [nextRefresh, setNextRefresh] = useState<Date | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [lastFetchTime, setLastFetchTime] = useState<string | null>(null);
+  const [nextFetchTime, setNextFetchTime] = useState<string | null>(null);
   const [isUpdatingMetrics, setIsUpdatingMetrics] = useState(false);
   const [top3Articles, setTop3Articles] = useState<Article[]>([]);
   const [selectedArticle, setSelectedArticle] = useState<Article | null>(null);
@@ -124,13 +126,48 @@ export default function Home() {
           };
           setLivePollData(transformedData);
         } else {
-          console.error('fetchLivePollData: Expected JSON but received non-JSON response');
         }
       }
     } catch (error) {
-      console.error('Error fetching live poll data:', error);
     }
   };
+
+  // Check for referral code in URL and store it
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const refCode = urlParams.get('ref');
+      if (refCode) {
+        // Store referral code in localStorage (will be used when user signs up)
+        localStorage.setItem('pendingReferralCode', refCode);
+        // Clean up URL (optional - removes ?ref=... from URL)
+        const newUrl = window.location.pathname;
+        window.history.replaceState({}, '', newUrl);
+      }
+    }
+  }, []);
+
+  // Track referral when user signs up
+  useEffect(() => {
+    if (isSignedIn && isLoaded && clerkUserId) {
+      const pendingRefCode = localStorage.getItem('pendingReferralCode');
+      if (pendingRefCode) {
+        // Track the referral
+        fetch('/api/referrals/track', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ referralCode: pendingRefCode }),
+        }).then(() => {
+          // Clear the pending referral code
+          localStorage.removeItem('pendingReferralCode');
+        }).catch((error) => {
+          // Silently fail - don't interrupt user flow
+        });
+      }
+    }
+  }, [isSignedIn, isLoaded, clerkUserId]);
 
   // Check if user is first-time and show profile notification
   useEffect(() => {
@@ -144,84 +181,230 @@ export default function Home() {
     }
   }, [isSignedIn, isLoaded, clerkUserId, getPreference]);
 
-  // All useEffect hooks must be called before any conditional returns
-  useEffect(() => {
-    // Immediately fetch live poll data
-    fetchLivePollData();
-    // Fetch platform statistics
-    fetchPlatformStats();
-    // Fetch approval rating
-    fetchApprovalRating();
-    // Fetch user's approval vote
-    fetchUserApprovalVote();
-    
+  // Function to fetch news articles (to be reused)
+  const fetchNewsArticles = useCallback(async () => {
     setNewsLoading(true);
     setNewsError(null);
-    fetch('/api/news-cache/cached')
-      .then(async (res) => {
-        if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
+    
+    try {
+      const res = await fetch('/api/news-cache/cached');
+      
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+      
+      const contentType = res.headers.get('content-type');
+      if (!contentType || !contentType.includes('application/json')) {
+        const textContent = await res.text();
+        throw new Error('Server returned non-JSON response');
+      }
+      
+      const data = await res.json();
+      
+      // Store last fetch time and next fetch time for timer (global timestamps from database)
+      if (data.lastFetchTime || data.lastUpdated) {
+        setLastFetchTime(data.lastFetchTime || data.lastUpdated);
+      }
+      if (data.nextFetchTime || data.nextUpdate) {
+        setNextFetchTime(data.nextFetchTime || data.nextUpdate);
+      }
+      
+      // Handle the news API response format
+      const articles = data.data?.articles || data.articles || [];
+      
+      // If we have articles, stop loading immediately (before sorting/processing)
+      if (articles.length > 0) {
+        setNewsLoading(false);
+      }
+      
+      const sorted = articles.sort(
+        (a: Article, b: Article) => {
+          const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+          const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+          return dateB - dateA;
         }
-        const contentType = res.headers.get('content-type');
-        if (contentType && contentType.includes('application/json')) {
-          return res.json();
-        } else {
-          const textContent = await res.text();
-          console.error('Expected JSON but received:', textContent);
-          throw new Error('Server returned non-JSON response');
-        }
-      })
-      .then(async (data) => {
-        // Handle the new API response format
-        const articles = data.data?.articles || data.articles || [];
-        const sorted = articles.sort(
-          (a: Article, b: Article) => {
-            const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
-            const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
-            return dateB - dateA;
-          }
-        );
-        setNewsArticles(sorted);
-        setLatestNews(sorted.slice(0, 2)); // Show the 2 most recent
-        // Get top 3 articles for voting
-        await getTop3Articles();
-        // Check user vote status
-        await checkUserVote();
+      );
+      
+      // Merge new articles with existing ones, avoiding duplicates
+      setNewsArticles(prevArticles => {
+        const existingIds = new Set(prevArticles.map((a: Article) => a.id));
+        const newArticles = sorted.filter((a: Article) => !existingIds.has(a.id));
+        const merged = [...newArticles, ...prevArticles];
         
-        // Check Supabase preferences for existing vote status (fallback)
-        const storedVote = getPreference('userVotedFor', '');
-        if (storedVote && !userVotedFor) {
-          setUserVotedFor(storedVote);
-        }
-        // Fetch live poll data
-        try {
-          const livePollResponse = await fetch('/api/vote/top3');
-          if (livePollResponse.ok) {
-            const livePollDataResult = await livePollResponse.json();
-            // Transform the data to match the expected format
-            const articles = livePollDataResult.articles || [];
-            const transformedData = {
-              articles: articles.map((article: any) => ({
-                id: article.id,
-                title: article.title,
-                votes: article.upvotes || 0,
-                url: article.url || '#',
-                source: typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown',
-                voters: [] // We don't have voter info from top3 endpoint
-              })),
-              totalVoters: articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
-            };
-            setLivePollData(transformedData);
+        // Re-sort by date to keep newest at top
+        return merged.sort((a: Article, b: Article) => {
+          const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+          const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+          return dateB - dateA;
+        });
+      });
+      
+      setLatestNews(sorted.slice(0, 2)); // Show the 2 most recent
+      
+      // Check Supabase preferences for existing vote status (fallback)
+      const storedVote = getPreference('userVotedFor', '');
+      if (storedVote && !userVotedFor) {
+        setUserVotedFor(storedVote);
+      }
+      
+      // Fetch these in parallel without blocking the UI
+      Promise.all([
+        getTop3Articles().catch(() => {}),
+        checkUserVote().catch(() => {}),
+        fetch('/api/vote/top3')
+          .then(res => res.ok ? res.json() : null)
+          .then(livePollDataResult => {
+            if (livePollDataResult) {
+              const articles = livePollDataResult.articles || [];
+              const transformedData = {
+                articles: articles.map((article: any) => ({
+                  id: article.id,
+                  title: article.title,
+                  votes: article.upvotes || 0,
+                  url: article.url || '#',
+                  source: typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown',
+                  voters: []
+                })),
+                totalVoters: articles.reduce((sum: number, article: any) => sum + (article.upvotes || 0), 0)
+              };
+              setLivePollData(transformedData);
+            }
+          })
+          .catch(() => {})
+      ]).catch(() => {});
+    } catch (err: any) {
+      // Fallback to regular news API if comprehensive news fails
+      try {
+        const fallbackResponse = await fetch('/api/news');
+        if (fallbackResponse.ok) {
+          const fallbackData = await fallbackResponse.json();
+          const articles = fallbackData.data?.articles || fallbackData.articles || [];
+          
+          // Stop loading immediately if we have articles
+          if (articles.length > 0) {
+            setNewsLoading(false);
           }
-        } catch (error) {
-          console.error('Error fetching live poll data:', error);
+          
+          const sorted = articles.sort(
+            (a: Article, b: Article) => {
+              const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+              const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+              return dateB - dateA;
+            }
+          );
+          
+          // Merge with existing articles (fallback case)
+          setNewsArticles(prevArticles => {
+            const existingIds = new Set(prevArticles.map((a: Article) => a.id));
+            const newArticles = sorted.filter((a: Article) => !existingIds.has(a.id));
+            const merged = [...newArticles, ...prevArticles];
+            
+            return merged.sort((a: Article, b: Article) => {
+              const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+              const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+              return dateB - dateA;
+            });
+          });
+          
+          setLatestNews(sorted.slice(0, 2));
+          
+          // Fetch these in parallel without blocking
+          Promise.all([
+            getTop3Articles().catch(() => {}),
+            checkUserVote().catch(() => {})
+          ]).catch(() => {});
+          
+          // Store fetch times from fallback response too
+          if (fallbackData.lastFetchTime || fallbackData.lastUpdated) {
+            setLastFetchTime(fallbackData.lastFetchTime || fallbackData.lastUpdated);
+          }
+          if (fallbackData.nextFetchTime || fallbackData.nextUpdate) {
+            setNextFetchTime(fallbackData.nextFetchTime || fallbackData.nextUpdate);
+          }
+          
+          setNewsError(null); // Clear error since fallback worked
+          return;
         }
-      })
-      .catch((err) => {
-        setNewsError(err.message || 'Failed to fetch news');
-      })
-      .finally(() => setNewsLoading(false));
-  }, []);
+      } catch (fallbackErr) {
+        // Fallback also failed
+      }
+      
+      // Only show error if we have no articles at all
+      setNewsArticles(prevArticles => {
+        if (prevArticles.length === 0) {
+          setNewsError(err.message || 'Failed to fetch news');
+        }
+        return prevArticles; // Return unchanged
+      });
+      setNewsLoading(false);
+    }
+  }, [getPreference, userVotedFor]);
+
+  // Initial fetch on component mount - prioritize news articles, fetch others in parallel
+  useEffect(() => {
+    // Fetch news articles first (most important)
+    fetchNewsArticles();
+    
+    // Fetch other data in parallel without blocking news loading
+    Promise.all([
+      fetchLivePollData().catch(() => {}),
+      fetchPlatformStats().catch(() => {}),
+      fetchApprovalRating().catch(() => {}),
+      fetchUserApprovalVote().catch(() => {})
+    ]).catch(() => {});
+  }, [fetchNewsArticles]);
+
+  // Set up scheduled refresh every 12 hours at 6am and 6pm
+  useEffect(() => {
+    const scheduleRefresh = () => {
+      const now = new Date();
+      const currentHour = now.getHours();
+      
+      // Calculate milliseconds until next refresh
+      let msUntilRefresh = 0;
+      
+      if (currentHour < 6) {
+        // If before 6am, schedule for 6am today
+        const targetTime = new Date(now);
+        targetTime.setHours(6, 0, 0, 0);
+        msUntilRefresh = targetTime.getTime() - now.getTime();
+      } else if (currentHour < 18) {
+        // If before 6pm, schedule for 6pm today
+        const targetTime = new Date(now);
+        targetTime.setHours(18, 0, 0, 0);
+        msUntilRefresh = targetTime.getTime() - now.getTime();
+      } else {
+        // If after 6pm, schedule for 6am tomorrow
+        const targetTime = new Date(now);
+        targetTime.setDate(now.getDate() + 1);
+        targetTime.setHours(6, 0, 0, 0);
+        msUntilRefresh = targetTime.getTime() - now.getTime();
+      }
+      
+      // Set up the refresh timer
+      const timeoutId = setTimeout(() => {
+        fetchNewsArticles();
+        
+        // Schedule the next refresh 12 hours later
+        const nextRefreshTime = new Date(Date.now() + 12 * 60 * 60 * 1000);
+        
+        const intervalId = setInterval(() => {
+          fetchNewsArticles();
+        }, 12 * 60 * 60 * 1000); // 12 hours in milliseconds
+        
+        // Clean up on unmount
+        return () => clearInterval(intervalId);
+      }, msUntilRefresh);
+      
+      return () => clearTimeout(timeoutId);
+    };
+    
+    const cleanup = scheduleRefresh();
+    
+    return () => {
+      if (cleanup) cleanup();
+    };
+  }, [fetchNewsArticles]);
 
   // Track approval rating loading state to prevent multiple simultaneous calls
   const approvalLoadingRef = useRef(false);
@@ -242,35 +425,10 @@ export default function Home() {
         const data = await response.json();
         setApprovalRating(data.data);
       } else {
-        // Fallback: calculate from all articles' votes
-        const allVotes = { approve: 0, disapprove: 0 };
-        for (const article of newsArticles) {
-          if (article.id) {
-            try {
-              const voteResponse = await fetch(`/api/vote/${article.id}`);
-              if (voteResponse.ok) {
-                const contentType = voteResponse.headers.get('content-type');
-                if (contentType && contentType.includes('application/json')) {
-                  const voteData = await voteResponse.json();
-                  allVotes.approve += voteData.upvotes || 0;
-                  allVotes.disapprove += voteData.downvotes || 0;
-                } else {
-                  console.error('Non-JSON response for article vote:', article.id);
-                }
-              } else {
-                console.error('Failed to fetch votes for article:', article.id, voteResponse.status);
-              }
-            } catch (error) {
-              console.error('Error fetching votes for article:', article.id, error);
-            }
-          }
-        }
-        const total = allVotes.approve + allVotes.disapprove;
-        const percentage = total > 0 ? Math.round((allVotes.approve / total) * 100) : 0;
-        setApprovalRating({ ...allVotes, percentage });
+        // Skip slow fallback that loops through articles - just set default
+        setApprovalRating({ approve: 0, disapprove: 0, percentage: 0 });
       }
     } catch (error) {
-      console.error('Error fetching approval rating:', error);
       setApprovalRating({ approve: 0, disapprove: 0, percentage: 0 });
     } finally {
       setApprovalLoading(false);
@@ -325,10 +483,8 @@ export default function Home() {
           setUserApprovalVote(null);
         }
       } else {
-        console.error('Failed to fetch user approval vote:', response.status, response.statusText);
       }
     } catch (error) {
-      console.error('Error fetching user approval vote:', error);
     }
   };
 
@@ -366,7 +522,6 @@ export default function Home() {
         return newArticles;
       }
     } catch (error) {
-      console.error('Error fetching top 3 most upvoted articles:', error);
     }
     return [];
   };
@@ -390,7 +545,6 @@ export default function Home() {
         }
       }
     } catch (error) {
-      console.error('Error checking user vote:', error);
     }
   };
 
@@ -403,9 +557,41 @@ export default function Home() {
         const data = await response.json();
         setPlatformStats(data);
         setLastUpdated(new Date());
+      } else {
+        // Set default stats if API fails
+        setPlatformStats({
+          activeUsers: 0,
+          totalDiscussions: 0,
+          totalComments: 0,
+          totalVotes: 0,
+          totalDebates: 0,
+          recentActivity: {
+            newUsers: 0,
+            newComments: 0,
+            newVotes: 0,
+          },
+          topUsers: [],
+          politicalDistribution: [],
+          topCommenter: null,
+        });
       }
     } catch (error) {
-      console.error('Error fetching platform stats:', error);
+      // Set default stats on error
+      setPlatformStats({
+        activeUsers: 0,
+        totalDiscussions: 0,
+        totalComments: 0,
+        totalVotes: 0,
+        totalDebates: 0,
+        recentActivity: {
+          newUsers: 0,
+          newComments: 0,
+          newVotes: 0,
+        },
+        topUsers: [],
+        politicalDistribution: [],
+        topCommenter: null,
+      });
     } finally {
       setIsUpdatingMetrics(false);
     }
@@ -450,7 +636,6 @@ export default function Home() {
       // Refresh live poll data to show updated vote counts
       fetchLivePollData();
     } catch (error) {
-      console.error('Error voting:', error);
       const errorMessage = error instanceof Error ? error.message : 'Failed to vote. Please try again.';
       toast.error(errorMessage);
       
@@ -504,12 +689,10 @@ export default function Home() {
         return true;
       } else {
         const errorData = await response.json();
-        console.error('Failed to create debate:', response.status, errorData);
         toast.error(`Failed to create debate: ${errorData.error || 'Unknown error'}`);
         return false;
       }
     } catch (error) {
-      console.error('Error creating debate:', error);
       toast.error('Error creating debate. Please try again.');
       return false;
     }
@@ -538,7 +721,7 @@ export default function Home() {
         fetchApprovalRating();
       }
       fetchPlatformStats();
-    }, 60000); // Refresh every minute
+    }, 30000); // Refresh every 30 seconds for more real-time feel
 
     return () => clearInterval(interval);
   }, [newsArticles]);
@@ -558,20 +741,37 @@ export default function Home() {
 
     const heartbeat = async () => {
       try {
-        // Make a simple request to keep user active
+        // Record user activity to track live users
+        await fetch('/api/record-interaction', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            article_id: 'homepage',
+            user_id: session?.user?.id || 'anonymous',
+            interaction_type: 'view',
+            interaction_data: {
+              page: 'home',
+              timestamp: new Date().toISOString()
+            }
+          })
+        });
+        
+        // Also fetch live metrics to keep the connection active
         await fetch('/api/community/live-metrics');
       } catch (error) {
       }
     };
 
-    // Send heartbeat every 30 seconds
-    const interval = setInterval(heartbeat, 30000);
+    // Send heartbeat every 90 seconds for more frequent tracking
+    const interval = setInterval(heartbeat, 90 * 1000);
     
     // Send initial heartbeat
     heartbeat();
 
     return () => clearInterval(interval);
-  }, [isSignedIn]);
+  }, [isSignedIn, session]);
 
   // Refresh live poll data periodically to stay in sync with backend
   useEffect(() => {
@@ -669,7 +869,6 @@ export default function Home() {
         // Timer reached 0, trigger refresh
         getTop3Articles().then(() => {
         }).catch((error) => {
-          console.error('Refresh failed:', error);
         });
         // Clear the timer since we're refreshing
         if (timerRef.current) {
@@ -714,37 +913,51 @@ export default function Home() {
         } else {
         }
       } else {
-        console.error('Failed to fetch hot topic:', response.status, response.statusText);
       }
     } catch (error) {
-      console.error('Error fetching hot topic:', error);
     }
     return null;
   };
 
   // Handle approval rating vote
   const handleApprovalVote = async (value: number) => {
-    // Check if user is signed in first
+    
+    // Check if user is signed in first - wait for auth to be loaded
+    if (!isLoaded) {
+      toast.error('Please wait while we verify your authentication...');
+      return;
+    }
+    
     if (!isSignedIn) {
       toast.error('You need to be signed in to vote on presidential approval');
       return;
     }
 
+    // Check if this is a toggle off (clicking the same vote again)
+    const isToggleOff = userApprovalVote === value;
+    
     // Update UI immediately to prevent brief appearance of unselected state
-    setUserApprovalVote(value);
+    setUserApprovalVote(isToggleOff ? null : value);
     setApprovalVoting(true);
     
     try {
       const token = await session?.getToken();
       
+      if (!token) {
+        toast.error('Authentication token not available. Please try signing in again.');
+        return;
+      }
+      
       const response = await fetch('/api/vote/approval-rating', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ 
-          vote: value === 1 ? 'approve' : 'disapprove'
+          vote: isToggleOff ? null : (value === 1 ? 'approve' : 'disapprove'),
+          userId: clerkUserId,
+          isToggleOff: isToggleOff
         }),
       });
 
@@ -761,7 +974,6 @@ export default function Home() {
       setApprovalRating(data.data);
       toast.success('Presidential approval vote recorded!');
     } catch (error) {
-      console.error('Error voting on approval:', error);
       toast.error('Failed to vote. Please try again.');
       // Revert the UI state on error
       setUserApprovalVote(null);
@@ -1104,8 +1316,8 @@ export default function Home() {
                               <div className="text-xs text-yellow-600">Most active contributor</div>
                             </div>
                           </div>
-                          <div className="text-right">
-                            <div className="text-lg font-bold text-yellow-800">
+                          <div className="text-right max-w-[40%]">
+                            <div className="text-sm font-bold text-yellow-800 truncate">
                               {safeRender(platformStats.topCommenter?.username)}
                             </div>
                             <div className="text-xs text-yellow-600 font-medium">
@@ -1166,16 +1378,68 @@ export default function Home() {
             </AnimatedSection>
         </div>
         
-        {/* News Update Timer */}
+        {/* Category Tabs */}
         <AnimatedSection delay={200}>
-          <div className="w-full max-w-6xl mx-auto">
-            <NewsUpdateTimer />
+          <div className="w-full max-w-6xl mx-auto px-4 py-6">
+            <div className="flex gap-2 border-b border-gray-200 justify-center">
+              {(['all', 'news', 'politics', 'sports'] as const).map((category) => (
+                <button
+                  key={category}
+                  onClick={() => setSelectedCategory(category)}
+                  className={`px-6 py-3 font-medium text-sm transition-colors border-b-2 ${
+                    selectedCategory === category
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300'
+                  }`}
+                >
+                  {category.charAt(0).toUpperCase() + category.slice(1)}
+                </button>
+              ))}
+            </div>
           </div>
         </AnimatedSection>
         
         <AnimatedSection delay={300}>
           <div className="w-full max-w-6xl mx-auto">
-            <NewsFeed articles={newsArticles} loading={newsLoading} error={newsError} />
+            <NewsFeed 
+              nextFetchTime={nextFetchTime}
+              articles={newsArticles.filter(article => {
+                if (selectedCategory === 'all') return true;
+                
+                // Try to determine category from title/description
+                const text = `${article.title} ${article.description}`.toLowerCase();
+                
+                if (selectedCategory === 'politics') {
+                  return text.includes('politics') || text.includes('politician') || 
+                         text.includes('congress') || text.includes('senate') || 
+                         text.includes('election') || text.includes('campaign') ||
+                         text.includes('government') || text.includes('president') ||
+                         text.includes('biden') || text.includes('trump');
+                }
+                
+                if (selectedCategory === 'sports') {
+                  return text.includes('sport') || text.includes('game') || 
+                         text.includes('team') || text.includes('athlete') ||
+                         text.includes('nfl') || text.includes('nba') || 
+                         text.includes('mlb') || text.includes('soccer') ||
+                         text.includes('football') || text.includes('basketball') ||
+                         text.includes('baseball') || text.includes('player');
+                }
+                
+                if (selectedCategory === 'news') {
+                  // For news, show articles that don't clearly fall into politics or sports
+                  const isPolitics = text.includes('politics') || text.includes('congress') || 
+                                    text.includes('senate') || text.includes('election');
+                  const isSports = text.includes('sport') || text.includes('game') || 
+                                  text.includes('team') || text.includes('athlete');
+                  return !isPolitics && !isSports;
+                }
+                
+                return true;
+              })} 
+              loading={newsLoading} 
+              error={newsError} 
+            />
           </div>
         </AnimatedSection>
       </div>
@@ -1235,11 +1499,9 @@ export default function Home() {
                         // Redirect to debate page
                         window.location.href = '/debate';
                       } else {
-                        console.error('Failed to create debate');
                         toast.error('Failed to create debate. Please try again.');
                       }
                     } catch (error) {
-                      console.error('Error creating debate:', error);
                       toast.error('Error creating debate. Please try again.');
                     }
                   }}
@@ -1263,7 +1525,6 @@ export default function Home() {
                         toast.error('Failed to create debate. Please try again.');
                       }
                     } catch (error) {
-                      console.error('Error creating debate:', error);
                       toast.error('Error creating debate. Please try again.');
                     }
                   }}

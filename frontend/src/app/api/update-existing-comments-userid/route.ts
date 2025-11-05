@@ -17,7 +17,6 @@ export async function POST(request: NextRequest) {
       .limit(10);
 
     if (fetchError) {
-      console.error('Error fetching null comments:', fetchError);
       return NextResponse.json({ error: 'Failed to fetch comments' }, { status: 500 });
     }
 
@@ -30,7 +29,6 @@ export async function POST(request: NextRequest) {
       .eq('author', 'buntiy');
 
     if (buntiyError) {
-      console.error('Error updating buntiy comments:', buntiyError);
     } else {
     }
 
@@ -42,7 +40,6 @@ export async function POST(request: NextRequest) {
       .eq('author', 'daniel');
 
     if (danielError) {
-      console.error('Error updating daniel comments:', danielError);
     } else {
     }
 
@@ -54,7 +51,6 @@ export async function POST(request: NextRequest) {
       .like('author', 'buntiy%');
 
     if (buntiySuffixError) {
-      console.error('Error updating buntiy suffix comments:', buntiySuffixError);
     } else {
     }
 
@@ -65,7 +61,6 @@ export async function POST(request: NextRequest) {
       .like('author', 'daniel%');
 
     if (danielSuffixError) {
-      console.error('Error updating daniel suffix comments:', danielSuffixError);
     } else {
     }
 
@@ -77,7 +72,6 @@ export async function POST(request: NextRequest) {
       .like('author', 'biden%');
 
     if (bidenError) {
-      console.error('Error updating biden comments:', bidenError);
     } else {
     }
 
@@ -88,7 +82,6 @@ export async function POST(request: NextRequest) {
       .like('author', 'Test User%');
 
     if (testUserError) {
-      console.error('Error updating test user comments:', testUserError);
     } else {
     }
 
@@ -101,7 +94,6 @@ export async function POST(request: NextRequest) {
       .limit(10);
 
     if (checkError) {
-      console.error('Error checking updated comments:', checkError);
     } else {
     }
 
@@ -112,7 +104,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error updating comments:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

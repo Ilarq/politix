@@ -20,7 +20,6 @@ export async function POST(request: NextRequest) {
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      // console.log('Auth error in discussions/participants POST:', authError);
     }
 
     const persistentUserId = request.headers.get('x-persistent-user-id');
@@ -41,7 +40,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (checkError && checkError.code !== 'PGRST116') { // PGRST116 means no rows found
-      console.error('Error checking existing participation:', checkError);
       return NextResponse.json({ error: 'Failed to check participation' }, { status: 500 });
     }
 
@@ -61,14 +59,12 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (insertError) {
-      console.error('Error recording participation:', insertError);
       return NextResponse.json({ error: 'Failed to record participation' }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, participation: newParticipation });
 
   } catch (error) {
-    console.error('Error in discussions/participants POST:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -87,7 +83,6 @@ export async function GET(request: NextRequest) {
       const authResult = await auth();
       userId = authResult?.userId;
     } catch (authError) {
-      // console.log('Auth error in discussions/participants GET:', authError);
     }
 
     const persistentUserId = request.headers.get('x-persistent-user-id');
@@ -107,14 +102,12 @@ export async function GET(request: NextRequest) {
       .single();
 
     if (error && error.code !== 'PGRST116') { // PGRST116 means no rows found
-      console.error('Error fetching participation status:', error);
       return NextResponse.json({ error: 'Failed to fetch participation status' }, { status: 500 });
     }
 
     return NextResponse.json({ hasJoined: !!data, joinedAt: data?.joined_at || null });
 
   } catch (error) {
-    console.error('Error in discussions/participants GET:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

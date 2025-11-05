@@ -52,7 +52,6 @@ export class NewsCacheController {
         }
       });
     } catch (error) {
-      console.error('Error fetching cached news:', error);
       res.status(500).json({ 
         error: 'Failed to fetch cached news',
         success: false 
@@ -73,7 +72,6 @@ export class NewsCacheController {
         data: stats
       });
     } catch (error) {
-      console.error('Error fetching cache stats:', error);
       res.status(500).json({ 
         error: 'Failed to fetch cache statistics',
         success: false 
@@ -108,7 +106,6 @@ export class NewsCacheController {
         }
       });
     } catch (error) {
-      console.error('Error getting update status:', error);
       res.status(500).json({ 
         error: 'Failed to get update status',
         success: false 
@@ -124,7 +121,6 @@ export class NewsCacheController {
     try {
       // Start the update process asynchronously
       this.newsCacheService.updateNewsCache().catch(error => {
-        console.error('Background news cache update failed:', error);
       });
 
       res.json({
@@ -132,7 +128,6 @@ export class NewsCacheController {
         message: 'News cache update started'
       });
     } catch (error) {
-      console.error('Error starting cache update:', error);
       res.status(500).json({ 
         error: 'Failed to start cache update',
         success: false 
@@ -153,7 +148,6 @@ export class NewsCacheController {
         message: 'News cache cleared successfully'
       });
     } catch (error) {
-      console.error('Error clearing cache:', error);
       res.status(500).json({ 
         error: 'Failed to clear cache',
         success: false 
@@ -189,7 +183,6 @@ export class NewsCacheController {
         data: result.articles
       });
     } catch (error) {
-      console.error('Error fetching latest news:', error);
       res.status(500).json({ 
         error: 'Failed to fetch latest news',
         success: false 
@@ -250,7 +243,6 @@ export class NewsCacheController {
         }
       });
     } catch (error) {
-      console.error('Error fetching news by category:', error);
       res.status(500).json({ 
         error: 'Failed to fetch news by category',
         success: false 

@@ -24,16 +24,11 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo)
     
     // Check if this is React error #31 (Objects are not valid as a React child)
     if (error.message.includes('Objects are not valid as a React child') || 
         error.message.includes('Minified React error #31')) {
-      console.error('React Error #31 detected - Object rendering issue:', {
-        error: error.message,
-        stack: error.stack,
-        componentStack: errorInfo?.componentStack || 'No component stack available'
-      })
+      // Handle React error #31 silently
     }
     
     this.setState({ error, errorInfo })

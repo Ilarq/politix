@@ -37,13 +37,11 @@ export function ConditionalLayout({ children }: ConditionalLayoutProps) {
   
   // Default layout with sidebar for all other pages
   return (
-    <div className="flex flex-col min-h-screen w-full">
-      <main className="flex-1 flex w-full">
-        <Sidebar />
-        <div className="flex-1 w-full overflow-y-auto">
-          {children}
-        </div>
-      </main>
+    <div className="flex w-full">
+      <Sidebar />
+      <div className="flex-1 w-full overflow-y-auto pl-64">
+        {children}
+      </div>
     </div>
   );
 }

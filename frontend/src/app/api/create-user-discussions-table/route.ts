@@ -34,7 +34,6 @@ export async function GET(request: NextRequest) {
     const { error: createError } = await supabase.rpc('exec_sql', { sql: createTableSQL });
 
     if (createError) {
-      console.error('Error creating user_discussions table:', createError);
       return NextResponse.json({ 
         error: 'Failed to create user_discussions table',
         details: createError.message,
@@ -53,7 +52,6 @@ export async function GET(request: NextRequest) {
     const { error: indexError } = await supabase.rpc('exec_sql', { sql: createIndexesSQL });
 
     if (indexError) {
-      console.error('Error creating indexes:', indexError);
       // Don't fail the request for index errors
     }
 
@@ -67,7 +65,6 @@ export async function GET(request: NextRequest) {
     const { error: rlsError } = await supabase.rpc('exec_sql', { sql: enableRLSSQL });
 
     if (rlsError) {
-      console.error('Error enabling RLS:', rlsError);
       // Don't fail the request for RLS errors
     }
 
@@ -94,7 +91,6 @@ export async function GET(request: NextRequest) {
       .single();
 
     if (insertError) {
-      console.error('Error inserting test discussion:', insertError);
       return NextResponse.json({ 
         error: 'Failed to insert test discussion',
         details: insertError.message,
@@ -110,7 +106,6 @@ export async function GET(request: NextRequest) {
       .eq('id', testDiscussion.id);
 
     if (deleteError) {
-      console.error('Error cleaning up test discussion:', deleteError);
     }
 
     return NextResponse.json({ 
@@ -119,7 +114,6 @@ export async function GET(request: NextRequest) {
       testDiscussion: insertedData
     });
   } catch (error) {
-    console.error('Error creating user_discussions table:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

@@ -71,14 +71,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON user_sessions TO anon;
     }
 
     if (createTableError) {
-      console.error('Error checking user_preferences table:', createTableError);
       return NextResponse.json({ error: 'Failed to check table', details: createTableError }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, message: 'Table exists and is working' });
 
   } catch (error) {
-    console.error('Error in setup-user-preferences API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

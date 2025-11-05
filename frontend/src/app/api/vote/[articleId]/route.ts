@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { voteStorage } from '@/lib/vote-storage';
+import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
 
@@ -28,7 +29,44 @@ export async function GET(
     }
     
     // Get vote data from storage with user context
-    const voteData = await voteStorage.get(articleId, userId);
+    let voteData = await voteStorage.get(articleId, userId);
+
+    // If no votes exist, seed default fake votes once to ensure baseline counts
+    // TEMPORARILY DISABLED: Auto-seeding fake votes for articles
+    // Articles will now appear with 0-0 votes
+    // if (voteData.totalVotes === 0 && articleId) {
+    //   try {
+    //     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    //     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+    //     const supabase = createClient(supabaseUrl, supabaseKey);
+
+    //     const upvotesToSeed = Math.floor(Math.random() * 21) + 10; // 10-30
+    //     const downvotesToSeed = Math.floor(Math.random() * 11); // 0-10
+
+    //     const upvoteRows = Array.from({ length: upvotesToSeed }, (_, i) => ({
+    //       article_id: articleId,
+    //       user_id: `fake-auto-${articleId.substring(0, 8)}-u-${i}`,
+    //       vote_value: 1
+    //     }));
+    //     const downvoteRows = Array.from({ length: downvotesToSeed }, (_, i) => ({
+    //       article_id: articleId,
+    //       user_id: `fake-auto-${articleId.substring(0, 8)}-d-${i}`,
+    //       vote_value: -1
+    //     }));
+
+    //     if (upvoteRows.length > 0) {
+    //       await supabase.from('article_votes').insert(upvoteRows);
+    //     }
+    //     if (downvoteRows.length > 0) {
+    //       await supabase.from('article_votes').insert(downvoteRows);
+    //     }
+
+    //     // Re-fetch after seeding
+    //     voteData = await voteStorage.get(articleId, userId);
+    //   } catch (seedError) {
+    //     // If seeding fails, continue returning zero instead of erroring out
+    //   }
+    // }
     
     const voteCounts = {
       upvotes: voteData.upvotes,

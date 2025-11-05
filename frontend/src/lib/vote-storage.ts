@@ -57,11 +57,9 @@ export const voteStorage = {
         });
       
       if (error) {
-        console.error('Error storing article details:', error);
       } else {
       }
     } catch (error) {
-      console.error('Exception storing article details:', error);
     }
   },
 
@@ -92,7 +90,6 @@ export const voteStorage = {
           return { upvotes, downvotes, userVote, netScore, totalVotes };
         }
       } catch (error) {
-        console.error('Error loading votes from Supabase:', error);
       }
     }
 

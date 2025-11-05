@@ -127,7 +127,6 @@ export class DebateWebSocketService {
         });
       }
     } catch (error) {
-      console.error('Error sending debate state:', error);
     }
   }
 
@@ -194,7 +193,6 @@ export class DebateWebSocketService {
 
       this.io.to(socket.id).emit('submission-success', submission);
     } catch (error) {
-      console.error('Error handling submit hook:', error);
       this.io.to(socket.id).emit('submission-error', { error: 'Failed to submit hook' });
     }
   }
@@ -272,7 +270,6 @@ export class DebateWebSocketService {
 
       this.io.to(socket.id).emit('vote-success', { submissionId, voteCount });
     } catch (error) {
-      console.error('Error handling vote submission:', error);
       this.io.to(socket.id).emit('vote-error', { error: 'Failed to vote on submission' });
     }
   }
@@ -346,7 +343,6 @@ export class DebateWebSocketService {
 
       this.io.to(socket.id).emit('message-success', message);
     } catch (error) {
-      console.error('Error handling submit message:', error);
       this.io.to(socket.id).emit('message-error', { error: 'Failed to submit message' });
     }
   }
@@ -430,7 +426,6 @@ export class DebateWebSocketService {
 
       this.io.to(socket.id).emit('vote-success', { keepVotes, swapVotes });
     } catch (error) {
-      console.error('Error handling vote keep/swap:', error);
       this.io.to(socket.id).emit('vote-error', { error: 'Failed to vote keep/swap' });
     }
   }
@@ -514,7 +509,6 @@ export class DebateWebSocketService {
 
       this.io.to(socket.id).emit('reaction-success', { messageId, reactions });
     } catch (error) {
-      console.error('Error handling add reaction:', error);
       this.io.to(socket.id).emit('reaction-error', { error: 'Failed to add reaction' });
     }
   }
@@ -543,7 +537,6 @@ export class DebateWebSocketService {
         this.debateTimers.delete(debateId);
       }
     } catch (error) {
-      console.error('Error ending debate:', error);
     }
   }
 
@@ -556,7 +549,6 @@ export class DebateWebSocketService {
 
       this.io.to(`debate-${debateId}`).emit('debate-state-changed', { state });
     } catch (error) {
-      console.error('Error updating debate state:', error);
     }
   }
 

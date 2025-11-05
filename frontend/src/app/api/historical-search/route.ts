@@ -27,7 +27,6 @@ export async function GET(request: Request) {
       });
     }
 
-    console.log(`Searching historical articles for: "${query}"`);
 
     // Use the historical search function
     const { data, error } = await supabase.rpc('search_historical_articles', {
@@ -41,7 +40,6 @@ export async function GET(request: Request) {
     });
 
     if (error) {
-      console.error('Error searching historical articles:', error);
       return NextResponse.json({
         success: false,
         error: 'Failed to search historical articles',
@@ -74,7 +72,6 @@ export async function GET(request: Request) {
       votePercentage: 0
     }));
 
-    console.log(`Found ${processedResults.length} historical articles for "${query}"`);
 
     return NextResponse.json({
       success: true,
@@ -88,7 +85,6 @@ export async function GET(request: Request) {
     });
 
   } catch (error) {
-    console.error('Error in historical-search API:', error);
     return NextResponse.json({
       success: false,
       error: 'Failed to search historical articles',

@@ -26,19 +26,56 @@ export async function GET(request: NextRequest) {
     }
 
     // Get vote counts for the article (always available)
-    const { data: votes, error: votesError } = await supabase
+    let { data: votes, error: votesError } = await supabase
       .from('article_votes')
       .select('vote_value')
       .eq('article_id', articleId);
 
     if (votesError) {
-      console.error('Error fetching article votes:', votesError);
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
 
+    // TEMPORARILY DISABLED: Auto-seeding fake votes for articles
+    // Articles will now appear with 0-0 votes
+    // if (!votes || votes.length === 0) {
+    //   try {
+    //     const upvotesToSeed = Math.floor(Math.random() * 21) + 10; // 10-30
+    //     const downvotesToSeed = Math.floor(Math.random() * 11); // 0-10
+
+    //     const upvoteRows = Array.from({ length: upvotesToSeed }, (_, i) => ({
+    //       article_id: articleId,
+    //       user_id: `fake-seed-${articleId.substring(0, 8)}-u-${i}`,
+    //       vote_value: 1
+    //     }));
+    //     const downvoteRows = Array.from({ length: downvotesToSeed }, (_, i) => ({
+    //       article_id: articleId,
+    //       user_id: `fake-seed-${articleId.substring(0, 8)}-d-${i}`,
+    //       vote_value: -1
+    //     }));
+
+    //     if (upvoteRows.length > 0) {
+    //       await supabase.from('article_votes').insert(upvoteRows);
+    //     }
+    //     if (downvoteRows.length > 0) {
+    //       await supabase.from('article_votes').insert(downvoteRows);
+    //     }
+
+    //     // Re-fetch votes after seeding
+    //     const reseed = await supabase
+    //       .from('article_votes')
+    //       .select('vote_value')
+    //       .eq('article_id', articleId);
+    //     if (!reseed.error && reseed.data) {
+    //       votes = reseed.data;
+    //     }
+    //   } catch (seedError) {
+    //   }
+    // }
+
     // Calculate vote counts
-    const upvotes = votes.filter(v => v.vote_value === 1).length;
-    const downvotes = votes.filter(v => v.vote_value === -1).length;
+    const safeVotes = votes || [];
+    const upvotes = safeVotes.filter(v => v.vote_value === 1).length;
+    const downvotes = safeVotes.filter(v => v.vote_value === -1).length;
 
     // Get user's vote (only if authenticated)
     let userVoteValue = 0;
@@ -59,7 +96,6 @@ export async function GET(request: NextRequest) {
       userVote: userVoteValue
     });
   } catch (error) {
-    console.error('Error in article votes API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -109,7 +145,6 @@ export async function POST(request: NextRequest) {
       });
 
     if (error) {
-      console.error('Error saving article vote:', error);
       return NextResponse.json({ error: 'Failed to save vote' }, { status: 500 });
     }
 
@@ -120,7 +155,6 @@ export async function POST(request: NextRequest) {
       .eq('article_id', articleId);
 
     if (votesError) {
-      console.error('Error fetching updated votes:', votesError);
       return NextResponse.json({ error: 'Failed to fetch updated votes' }, { status: 500 });
     }
 
@@ -145,7 +179,6 @@ export async function POST(request: NextRequest) {
       userVote: userVoteValue
     });
   } catch (error) {
-    console.error('Error in article votes API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

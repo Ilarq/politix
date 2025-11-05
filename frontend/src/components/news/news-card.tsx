@@ -7,13 +7,15 @@ import { useUserPreferences } from '@/hooks/use-user-preferences'
 import { generateApiUserId } from '@/lib/user-id-manager'
 import toast from 'react-hot-toast'
 import { useState, useEffect } from 'react'
-import { Send, Pencil, Trash2, X, Check, Flag, Reply } from 'lucide-react'
+import { Send, Pencil, Trash2, X, Check, Flag, Reply, ThumbsUp, ThumbsDown } from 'lucide-react'
+import { SocialShareCompact } from '@/components/ui/social-share'
 import { useCommentVote } from '@/hooks/use-comment-vote'
 import Link from 'next/link'
 import { SignInPrompt } from '@/components/ui/signin-prompt'
 import { useAuthNotification } from '@/hooks/use-auth-notification'
 import { DiscussionPrompt } from '@/components/ui/discussion-prompt'
 import { ConfirmationModal } from '@/components/ui/confirmation-modal'
+import { ReferralBadge } from '@/components/ui/referral-badge'
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -121,6 +123,7 @@ function NewsReplyComponent({
             {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
           </span>
           {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
+          <ReferralBadge referralCount={(reply.user as any)?.referralCount} />
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-1">
               replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
@@ -260,6 +263,7 @@ interface NewsCardProps {
   upvotes: number
   downvotes: number
   id?: string
+  imageUrl?: string
   onVoteUpdate: (postId: string, newCounts: { upvotes: number; downvotes: number }) => void
 }
 
@@ -272,6 +276,7 @@ export function NewsCard({
   upvotes: initialUpvotes,
   downvotes: initialDownvotes,
   id,
+  imageUrl,
   onVoteUpdate,
 }: NewsCardProps) {
   // UI State for comments and interactions
@@ -306,6 +311,8 @@ export function NewsCard({
   const [replyContent, setReplyContent] = useState('')
   const [isSubmittingReply, setIsSubmittingReply] = useState(false)
   const [newComment, setNewComment] = useState('')
+  const [isInterested, setIsInterested] = useState<boolean | null>(null)
+  const [interestLoading, setInterestLoading] = useState(false)
   const { isSignedIn, getToken } = useAuthSafe()
   const { user } = useUserSafe()
   const { session } = useClerkSafe()
@@ -333,6 +340,14 @@ export function NewsCard({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showComments, id]);
+
+  // Load user interest status
+  useEffect(() => {
+    if (id && isSignedIn && user?.id) {
+      loadInterestStatus();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isSignedIn, user?.id]);
 
   // Load user preference for discussion prompt
   useEffect(() => {
@@ -545,18 +560,12 @@ export function NewsCard({
     }
     
     try {
-      console.log('=== JOIN DISCUSSION DEBUG ===');
-      console.log('isSignedIn:', isSignedIn);
-      console.log('user:', user);
       
       const token = await getToken()
-      console.log('Token obtained:', !!token);
 
-      console.log('Joining discussion for article:', title, 'with ID:', id);
       
       // Use centralized user ID manager for consistent user identification
       const persistentUserId = generateApiUserId(user?.id, isSignedIn);
-      console.log('Using consistent user ID:', persistentUserId);
       
       // First, try to create or get the global discussion for this article
       const discussionResponse = await fetch(`/api/discussions/user`, {
@@ -571,19 +580,17 @@ export function NewsCard({
           content: `Discussion about: ${title}`,
           type: 'ARTICLE',
           articleId: id,
-          persistentUserId: persistentUserId
+          persistentUserId: persistentUserId,
+          articleSource: source // Pass the source as the author
         }),
       })
 
-      console.log('Discussion response status:', discussionResponse.status);
-      console.log('Discussion response ok:', discussionResponse.ok);
 
       let discussionId = null;
 
       if (discussionResponse.ok) {
         const discussionData = await discussionResponse.json();
         discussionId = discussionData.discussion?.id || discussionData.id;
-        console.log('Discussion ID:', discussionId);
         
         // Now join the discussion as a participant
         const joinResponse = await fetch(`/api/discussions/participants`, {
@@ -599,17 +606,13 @@ export function NewsCard({
         });
         
         if (joinResponse.ok) {
-          console.log('Successfully joined discussion');
         } else {
-          console.error('Failed to join discussion:', await joinResponse.text());
         }
       } else {
         const errorText = await discussionResponse.text();
-        console.error('Failed to create/get discussion:', discussionResponse.status, errorText);
       }
 
       // Navigate to the specific discussion page
-      console.log('Navigating to discussion page');
       if (discussionId) {
         window.location.href = `/discussions/${discussionId}`
       } else {
@@ -617,7 +620,6 @@ export function NewsCard({
         window.location.href = `/discussions?id=${id}&article=${encodeURIComponent(title)}`
       }
     } catch (error) {
-      console.error('Error handling discussion:', error)
       // Fallback: just navigate
       window.location.href = `/discussions?id=${id}&article=${encodeURIComponent(title)}`
     }
@@ -627,6 +629,64 @@ export function NewsCard({
     setDontShowDiscussionPrompt(true);
     setPreference('dontShowDiscussionPrompt', 'true');
     setShowDiscussionPrompt(false);
+  }
+
+  const loadInterestStatus = async () => {
+    if (!id) return;
+    
+    try {
+      const userId = generateApiUserId(user?.id, isSignedIn);
+      const response = await fetch(`/api/user-interests?userId=${userId}`);
+      if (response.ok) {
+        const data = await response.json();
+        const interest = data.interests?.find((i: any) => i.article_id === id);
+        setIsInterested(interest?.interested ?? null);
+      }
+    } catch (error) {
+    }
+  }
+
+  const handleInterestClick = async (interested: boolean) => {
+    if (!id || interestLoading) return;
+    
+    // Require sign-in for interest tracking
+    if (!isSignedIn) {
+      handleAuthAction('interact', () => handleInterestClick(interested));
+      return;
+    }
+
+    setInterestLoading(true);
+    const previousInterest = isInterested;
+    
+    // Optimistic update
+    setIsInterested(interested);
+
+    try {
+      const userId = generateApiUserId(user?.id, isSignedIn);
+      const response = await fetch('/api/user-interests', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          articleId: id,
+          interested: interested,
+          userId: userId
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to save interest');
+      }
+
+      toast.success(interested ? 'Added to your interests!' : 'Removed from interests');
+    } catch (error) {
+      // Revert optimistic update
+      setIsInterested(previousInterest);
+      toast.error('Failed to save interest. Please try again.');
+    } finally {
+      setInterestLoading(false);
+    }
   }
 
   const handleReply = (commentId: string) => {
@@ -729,7 +789,6 @@ export function NewsCard({
         throw new Error('Failed to post reply');
       }
     } catch (error) {
-      console.error('Error posting reply:', error);
       
       // Remove optimistic reply on error
       setComments(prev => prev.map(comment => {
@@ -834,11 +893,34 @@ export function NewsCard({
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-card rounded-lg shadow-lg p-6 space-y-4"
+        className="bg-card rounded-lg shadow-lg overflow-hidden"
       >
+      {/* Image Preview - temporarily removed */}
+      {/* {imageUrl && imageUrl !== 'null' && imageUrl.trim() !== '' && (
+        <div className="w-full overflow-hidden rounded-t-lg">
+          <img 
+            src={imageUrl} 
+            alt={title}
+            className="w-full h-48 object-cover hover:scale-105 transition-transform duration-300 cursor-pointer"
+            onClick={() => window.open(url, '_blank')}
+            onError={(e) => {
+              // Hide image if it fails to load
+              e.currentTarget.style.display = 'none';
+            }}
+            onLoad={() => {
+              // Image loaded successfully
+            }}
+          />
+        </div>
+      )} */}
+      
+      <div className="p-6 space-y-4">
       <div className="flex items-start justify-between">
         <div className="space-y-3 flex-1">
           <h3 className="text-2xl font-bold leading-tight">{title}</h3>
+          {content && content.trim() && (
+            <p className="text-gray-600 text-sm leading-relaxed line-clamp-3">{content}</p>
+          )}
           <div className="flex items-center space-x-2">
             <div className="w-6 h-6 bg-muted rounded-full flex items-center justify-center text-xs font-bold">
               {source.charAt(0)}
@@ -909,10 +991,10 @@ export function NewsCard({
           </Button>
         </div>
       </div>
-      <p className="text-muted-foreground">{content}</p>
-      {/* Top Comment Preview (moved here) */}
-      {topComment && (commentVotes[topComment.id]?.upvotes || 0) > 0 && (
-        <div className="mb-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+      
+        {/* Top Comment Preview (moved here) */}
+        {topComment && (commentVotes[topComment.id]?.upvotes || 0) > 0 && (
+          <div className="mb-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
           <div className="flex items-center mb-1">
             <span className="font-semibold text-xs text-gray-700 mr-2">
               {safeRender(topComment.author || topComment.user?.username || 'Anonymous')}
@@ -963,16 +1045,16 @@ export function NewsCard({
             </div>
           </div>
         </div>
-      )}
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-primary hover:underline inline-block"
-      >
-        Read more →
-      </a>
-      {/* Comments Section */}
+        )}
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary hover:underline inline-block"
+        >
+          Read more →
+        </a>
+        {/* Comments Section */}
       {id && (
         <>
           {/* Inline Comment Input */}
@@ -1010,7 +1092,7 @@ export function NewsCard({
         <div className="mt-4">
           {/* Recent Comments section temporarily removed */}
 
-          <div className="flex gap-2 mb-2">
+          <div className="flex gap-2 mb-2 items-center">
             <Button
               variant="outline"
               size="sm"
@@ -1025,6 +1107,41 @@ export function NewsCard({
             >
               Join Discussion
             </Button>
+            <SocialShareCompact
+              url={`/discussions?id=${id}&article=${encodeURIComponent(title)}`}
+              title={title}
+              description={content.substring(0, 100)}
+            />
+          </div>
+          {/* Interested? Button - Compact, below other buttons */}
+          <div className="flex items-center gap-2 mb-4 mt-4 pt-3 border-t border-gray-200">
+            <span className="text-xs font-medium text-muted-foreground">Interested?</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => handleInterestClick(true)}
+                disabled={interestLoading}
+                className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-all ${
+                  isInterested === true
+                    ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+                title={isInterested === true ? 'You\'re interested' : 'Mark as interested'}
+              >
+                <ThumbsUp size={14} className={isInterested === true ? 'fill-current' : ''} />
+              </button>
+              <button
+                onClick={() => handleInterestClick(false)}
+                disabled={interestLoading}
+                className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-all ${
+                  isInterested === false
+                    ? 'bg-red-100 text-red-700 hover:bg-red-200'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+                title={isInterested === false ? 'You\'re not interested' : 'Mark as not interested'}
+              >
+                <ThumbsDown size={14} className={isInterested === false ? 'fill-current' : ''} />
+              </button>
+            </div>
           </div>
           <AnimatePresence>
             {showComments && (
@@ -1051,6 +1168,7 @@ export function NewsCard({
                                     {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                                   </span>
                                   {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
+                                  <ReferralBadge referralCount={(comment.user as any)?.referralCount} />
                                   <span className="text-xs text-gray-500 ml-2">
                                     {formatTimeAgo(comment.createdAt)}
                                   </span>
@@ -1194,7 +1312,8 @@ export function NewsCard({
           </AnimatePresence>
         </div>
         </>
-      )}
+        )}
+      </div>
       </motion.div>
       
       <DiscussionPrompt

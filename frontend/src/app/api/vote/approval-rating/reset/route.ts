@@ -22,7 +22,6 @@ export async function POST() {
       .eq('article_id', uuidArticleId);
 
     if (error) {
-      console.error('Error resetting votes:', error);
       return NextResponse.json({
         success: false,
         error: 'Failed to reset votes'
@@ -41,7 +40,6 @@ export async function POST() {
       }
     });
   } catch (error) {
-    console.error('Error resetting approval votes:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to reset votes' 

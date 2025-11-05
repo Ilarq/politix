@@ -65,7 +65,6 @@ CREATE POLICY IF NOT EXISTS "Users can delete their own reply votes" ON user_dis
     });
 
   } catch (error) {
-    console.error('Error in setup user reply votes table:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Internal server error',

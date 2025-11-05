@@ -18,7 +18,6 @@ export async function GET(
       answers: questionAnswers 
     });
   } catch (error) {
-    console.error('Error fetching answers:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -66,7 +65,6 @@ export async function POST(
       answer: newAnswer 
     });
   } catch (error) {
-    console.error('Error creating answer:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

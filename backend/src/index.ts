@@ -10,7 +10,6 @@ dotenv.config();
 
 // Verify Clerk environment variables
 if (!process.env.CLERK_SECRET_KEY) {
-  console.error('Missing CLERK_SECRET_KEY environment variable');
   process.exit(1);
 }
 
@@ -28,7 +27,6 @@ scheduler.start();
 // Initialize news cache with initial data
 const newsCache = NewsCacheService.getInstance();
 newsCache.updateNewsCache().catch(error => {
-  console.error('Failed to initialize news cache:', error);
 });
 
 // Start server

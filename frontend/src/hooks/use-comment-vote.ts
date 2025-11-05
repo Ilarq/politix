@@ -103,7 +103,6 @@ export function useCommentVote(commentId: string, initialUpvotes: number, initia
       };
       return result;
     } catch (error) {
-      console.error('Vote error:', error);
       
       // Revert optimistic update on error
       setUpvotes(previousUpvotes)

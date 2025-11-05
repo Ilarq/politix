@@ -24,7 +24,6 @@ export async function GET(request: Request) {
     const gnewsApiKey = process.env.GNEWS_API_KEY;
     
     if (!gnewsApiKey) {
-      console.error('GNews API key not configured');
       return NextResponse.json({ 
         error: 'News service not configured',
         debug: {
@@ -36,44 +35,16 @@ export async function GET(request: Request) {
     }
 
     if (!supabase) {
-      console.error('Supabase not configured');
       return NextResponse.json({ 
         error: 'Database not configured' 
       }, { status: 500 });
     }
 
-    // Check for cached news articles first (unless force refresh)
-    let cachedData = null;
-    if (!forceRefresh) {
-      const { data, error: cacheError } = await supabase
-        .from('articles')
-        .select('*')
-        .eq('title', 'NEWS_CACHE')
-        .single();
+    // TEMPORARILY DISABLED CACHING - Always fetch fresh articles
+    // Skip cache check and always fetch from API
 
-      if (!cacheError && data) {
-        cachedData = data;
-        const cacheAge = Date.now() - new Date(cachedData.published_at).getTime();
-        
-        if (cacheAge < CACHE_DURATION) {
-          const cachedArticles = JSON.parse(cachedData.content || '[]');
-          return NextResponse.json({
-            status: 'ok',
-            totalResults: cachedArticles.length,
-            articles: cachedArticles,
-            source: 'Cached GNews API',
-            cached: true,
-            cacheAge: Math.round(cacheAge / 1000 / 60)
-          });
-        } else {
-        }
-      } else {
-      }
-    } else {
-    }
-
-    // Fetch new articles from GNews API (25 articles every 10 minutes)
-    const gnewsUrl = `https://gnews.io/api/v4/top-headlines?category=politics&lang=en&country=us&max=25&apikey=${gnewsApiKey}`;
+    // Fetch new articles from GNews API (TEMPORARILY INCREASED TO GET MORE ARTICLES)
+    const gnewsUrl = `https://gnews.io/api/v4/top-headlines?category=politics&lang=en&country=us&max=100&apikey=${gnewsApiKey}`;
     
     const response = await fetch(gnewsUrl, {
       headers: {
@@ -83,24 +54,8 @@ export async function GET(request: Request) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`GNews API error: ${response.status} ${response.statusText}`, errorText);
-      console.error('GNews API URL:', gnewsUrl.replace(gnewsApiKey, 'HIDDEN_KEY'));
       
-      // If we have cached data (even if expired), serve it as fallback
-      if (cachedData) {
-        const cachedArticles = JSON.parse(cachedData.content || '[]');
-        return NextResponse.json({
-          status: 'ok',
-          totalResults: cachedArticles.length,
-          articles: cachedArticles,
-          source: 'Cached GNews API (Fallback)',
-          cached: true,
-          fallback: true,
-          error: `GNews API error: ${response.status} ${response.statusText}`,
-          cacheAge: Math.round((Date.now() - new Date(cachedData.published_at).getTime()) / 1000 / 60)
-        });
-      }
-      
+      // TEMPORARILY DISABLED CACHING - Return error directly
       return NextResponse.json({ 
         error: `GNews API error: ${response.status} ${response.statusText}`,
         details: errorText
@@ -110,20 +65,7 @@ export async function GET(request: Request) {
     const data = await response.json();
 
     if (!data.articles || data.articles.length === 0) {
-      
-      // If we have cached data (even if expired), serve it as fallback
-      if (cachedData) {
-        const cachedArticles = JSON.parse(cachedData.content || '[]');
-        return NextResponse.json({
-          status: 'ok',
-          totalResults: cachedArticles.length,
-          articles: cachedArticles,
-          source: 'Cached GNews API (Fallback)',
-          cached: true,
-          fallback: true
-        });
-      }
-      
+      // TEMPORARILY DISABLED CACHING - Return empty result directly
       return NextResponse.json({ 
         error: 'No articles available' 
       }, { status: 404 });
@@ -163,6 +105,7 @@ export async function GET(request: Request) {
     // Store articles in database for caching and individual access
     for (const article of processedArticles) {
       try {
+        // Store in regular articles table for caching
         await supabase
           .from('articles')
           .upsert({
@@ -179,8 +122,29 @@ export async function GET(request: Request) {
             downvotes: article.downvotes,
             comments: article.comments
           });
+
+        // ALSO store in permanent archive for historical search
+        try {
+          const { error: archiveError } = await supabase.rpc('archive_article_with_keywords', {
+            p_article_id: article.id,
+            p_title: article.title,
+            p_description: article.description,
+            p_content: article.description,
+            p_url: article.url,
+            p_source_name: article.source.name,
+            p_source_url: article.url,
+            p_published_at: article.publishedAt,
+            p_image_url: article.imageUrl,
+            p_category: article.category,
+            p_tags: null
+          });
+
+          if (archiveError) {
+          } else {
+          }
+        } catch (archiveError) {
+        }
       } catch (error) {
-        console.error(`Error storing article ${article.id}:`, error);
       }
     }
 
@@ -208,34 +172,8 @@ export async function GET(request: Request) {
     });
 
   } catch (error) {
-    console.error('Error fetching news:', error);
     
-    // Try to serve cached data as fallback
-    try {
-      if (supabase) {
-        const { data: cachedData } = await supabase
-          .from('articles')
-          .select('content')
-          .eq('title', 'NEWS_CACHE')
-          .single();
-        
-        if (cachedData) {
-          const cachedArticles = JSON.parse(cachedData.content || '[]');
-          return NextResponse.json({
-            status: 'ok',
-            totalResults: cachedArticles.length,
-            articles: cachedArticles,
-            source: 'Cached GNews API (Error Fallback)',
-            cached: true,
-            fallback: true,
-            error: `API error: ${error instanceof Error ? error.message : 'Unknown error'}`
-          });
-        }
-      }
-    } catch (fallbackError) {
-      console.error('Fallback cache error:', fallbackError);
-    }
-    
+    // TEMPORARILY DISABLED CACHING - Return error directly
     return NextResponse.json({ 
       error: 'Failed to fetch news articles' 
     }, { status: 500 });

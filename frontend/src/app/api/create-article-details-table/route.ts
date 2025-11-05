@@ -41,7 +41,6 @@ export async function POST() {
     });
 
     if (createError) {
-      console.error('Error creating article_details table:', createError);
       return NextResponse.json({
         success: false,
         error: 'Failed to create article_details table',
@@ -56,7 +55,6 @@ export async function POST() {
     });
 
   } catch (error) {
-    console.error('Error in create-article-details-table API:', error);
     return NextResponse.json({
       success: false,
       error: 'Internal server error',

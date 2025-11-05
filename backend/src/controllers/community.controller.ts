@@ -78,7 +78,6 @@ export class CommunityController {
       });
 
     } catch (error) {
-      console.error('Error fetching live metrics:', error);
       res.status(500).json({ error: 'Failed to fetch live metrics' });
     }
   }
@@ -98,7 +97,6 @@ export class CommunityController {
         totalDebates
       });
     } catch (error) {
-      console.error('Error fetching community stats:', error);
       res.status(500).json({ error: 'Failed to fetch community stats' });
     }
   }

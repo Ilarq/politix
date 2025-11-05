@@ -4,7 +4,7 @@ import './globals.css'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata = {
-  title: 'Politix - Political Engagement Platform',
+  title: 'Politix',
   description: 'Discuss, vote, and track presidential approval ratings in real-time',
   icons: {
     icon: '/favicon2.png',

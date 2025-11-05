@@ -45,7 +45,6 @@ export async function GET(request: NextRequest) {
       .eq('comment_id', commentId);
 
     if (votesError) {
-      console.error('Error fetching comment votes:', votesError);
       return NextResponse.json({ error: 'Failed to fetch votes' }, { status: 500 });
     }
 
@@ -74,7 +73,6 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(result);
   } catch (error) {
-    console.error('Error in comment votes API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -169,7 +167,6 @@ export async function POST(request: NextRequest) {
     
     return NextResponse.json(result);
   } catch (error) {
-    console.error('Error in comment votes API:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

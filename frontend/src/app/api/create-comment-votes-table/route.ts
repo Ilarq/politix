@@ -37,7 +37,6 @@ export async function POST(request: NextRequest) {
     });
 
     if (createError) {
-      console.error('Error creating comment_votes table:', createError);
       return NextResponse.json({
         error: 'Failed to create table',
         details: createError.message
@@ -50,7 +49,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error:', error);
     return NextResponse.json({
       error: 'Internal server error',
       details: error instanceof Error ? error.message : String(error)

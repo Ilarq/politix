@@ -57,7 +57,6 @@ export async function PATCH(request: NextRequest) {
       .select();
 
     if (error) {
-      console.error('Error storing political affiliation:', error);
       return NextResponse.json({ 
         error: 'Failed to save political affiliation' 
       }, { status: 500 });
@@ -70,7 +69,6 @@ export async function PATCH(request: NextRequest) {
       politicalAffiliation 
     });
   } catch (error) {
-    console.error('Error updating political affiliation:', error);
     return NextResponse.json({ 
       error: 'Internal server error' 
     }, { status: 500 });
@@ -92,7 +90,6 @@ export async function GET(request: NextRequest) {
       politicalAffiliation: 'Not Affiliated'
     });
   } catch (error) {
-    console.error('Error fetching political affiliation:', error);
     return NextResponse.json({ 
       error: 'Internal server error' 
     }, { status: 500 });

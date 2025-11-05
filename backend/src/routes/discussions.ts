@@ -156,7 +156,6 @@ router.get('/user', requireAuth(), async (req, res) => {
 
     return res.json(transformedDiscussions);
   } catch (error) {
-    console.error('Error fetching user discussions:', error);
     return res.status(500).json({ error: 'Failed to fetch discussions' });
   }
 });
@@ -224,7 +223,6 @@ router.post('/', requireAuth(), async (req, res) => {
     
     return res.status(201).json(response);
   } catch (error) {
-    console.error('Error creating discussion:', error);
     return res.status(500).json({ error: 'Failed to create discussion' });
   }
 });
@@ -272,7 +270,6 @@ router.post('/:id/join', requireAuth(), async (req, res) => {
 
     return res.status(201).json({ message: 'Successfully joined discussion' });
   } catch (error) {
-    console.error('Error joining discussion:', error);
     return res.status(500).json({ error: 'Failed to join discussion' });
   }
 });
@@ -309,7 +306,6 @@ router.get('/:id', async (req, res) => {
       commentCount: discussion._count.comments
     });
   } catch (error) {
-    console.error('Error fetching discussion:', error);
     return res.status(500).json({ error: 'Failed to fetch discussion' });
   }
 });
@@ -359,7 +355,6 @@ router.delete('/:id', requireAuth(), async (req, res) => {
 
     return res.json({ message: 'Discussion left successfully' });
   } catch (error) {
-    console.error('Error leaving discussion:', error);
     return res.status(500).json({ error: 'Failed to leave discussion' });
   }
 });
@@ -398,7 +393,6 @@ router.delete('/:id/delete', requireAuth(), async (req, res) => {
 
     return res.json({ message: 'Discussion deleted successfully' });
   } catch (error) {
-    console.error('Error deleting discussion:', error);
     return res.status(500).json({ error: 'Failed to delete discussion' });
   }
 });
@@ -434,7 +428,6 @@ router.patch('/:discussionId/pin', requireAuth(), async (req, res) => {
 
     return res.json(updatedDiscussion);
   } catch (error) {
-    console.error('Error pinning discussion:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 });

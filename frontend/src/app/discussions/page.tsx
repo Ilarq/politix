@@ -3089,33 +3089,35 @@ function UserQuestionCard({
     fetchActualReplyCount();
   }, [question.id]);
   const [answerFilter, setAnswerFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
-  const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
-
-  // Check global vote state first - ALWAYS prioritize global state over API/initial values
+  
+  // Check global vote state FIRST - before initializing state
   const { getVoteState, updateVoteState } = useVotingSync();
   const globalQuestionVoteState = getVoteState(question.id, 'user-question');
   
-  // Initialize from global state if available (preserves votes after navigation)
-  // This runs on every render to ensure we always use global state if available
+  // Initialize state from global state if available, otherwise from question props
+  // NEVER use 0-0 as initial value if global state exists
+  const initialVotes = globalQuestionVoteState.upvotes !== undefined && globalQuestionVoteState.downvotes !== undefined
+    ? { upvotes: globalQuestionVoteState.upvotes, downvotes: globalQuestionVoteState.downvotes }
+    : (question.upvotes !== 0 || question.downvotes !== 0)
+      ? { upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 }
+      : { upvotes: 0, downvotes: 0 };
+  
+  const [questionVotes, setQuestionVotes] = useState(initialVotes);
+  
+  // ALWAYS sync with global state - this ensures votes persist after navigation
   useEffect(() => {
     if (globalQuestionVoteState.upvotes !== undefined && globalQuestionVoteState.downvotes !== undefined) {
-      // ALWAYS use global state if it has values (from previous navigation or voting)
-      // This prevents API responses or stale 0-0 values from overwriting correct vote counts
+      // Global state has values - ALWAYS use them (prevents 0-0 reset)
       setQuestionVotes({
         upvotes: globalQuestionVoteState.upvotes,
         downvotes: globalQuestionVoteState.downvotes
       });
-      return; // Don't proceed with initial values if we have global state
-    }
-    
-    // Only use initial values if global state is empty AND they're not 0-0
-    // Never overwrite global state with 0-0 values (they might be stale)
-    if (question.upvotes !== 0 || question.downvotes !== 0) {
+    } else if (question.upvotes !== 0 || question.downvotes !== 0) {
+      // No global state, but we have non-zero initial values - use them and store in global state
       setQuestionVotes({
         upvotes: question.upvotes || 0,
         downvotes: question.downvotes || 0
       });
-      // Only update global state if we have non-zero values
       updateVoteState(question.id, 'user-question', {
         upvotes: question.upvotes || 0,
         downvotes: question.downvotes || 0,
@@ -3123,26 +3125,21 @@ function UserQuestionCard({
         loading: false
       });
     }
-    // If initial values are 0-0, don't update anything - wait for fresh fetch
+    // If both are 0-0, wait for fetch
   }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, question.upvotes, question.downvotes, updateVoteState]);
   
-  // Only fetch fresh votes ONCE when component first mounts and global state is empty
-  // Don't refetch on remounts - trust global state
-  const hasInitializedRef = useRef(false);
-  const lastQuestionIdRef = useRef<string | null>(null);
+  // Fetch fresh votes ONCE per question - only if global state is empty
+  const hasFetchedRef = useRef<string | null>(null);
   
   useEffect(() => {
-    // Reset flag if question ID changes
-    if (lastQuestionIdRef.current !== question.id) {
-      hasInitializedRef.current = false;
-      lastQuestionIdRef.current = question.id;
+    // Skip if we already fetched for this question
+    if (hasFetchedRef.current === question.id) {
+      return;
     }
     
-    // Only fetch if we haven't initialized yet AND global state is empty
-    if (!hasInitializedRef.current && 
-        (globalQuestionVoteState.upvotes === undefined || globalQuestionVoteState.downvotes === undefined)) {
-      
-      hasInitializedRef.current = true;
+    // Only fetch if global state is empty
+    if (globalQuestionVoteState.upvotes === undefined || globalQuestionVoteState.downvotes === undefined) {
+      hasFetchedRef.current = question.id;
       
       const fetchFreshVotes = async () => {
         try {
@@ -3153,7 +3150,7 @@ function UserQuestionCard({
               const freshUpvotes = data.upvotes ?? 0;
               const freshDownvotes = data.downvotes ?? 0;
               
-              // Update global state with fresh values
+              // Update global state - this will persist across navigation
               updateVoteState(question.id, 'user-question', {
                 upvotes: freshUpvotes,
                 downvotes: freshDownvotes,
@@ -3169,11 +3166,14 @@ function UserQuestionCard({
             }
           }
         } catch (error) {
-          // Silently fail - component will use initial values
+          // Silently fail
         }
       };
 
       fetchFreshVotes();
+    } else {
+      // Global state exists - mark as fetched so we don't refetch
+      hasFetchedRef.current = question.id;
     }
   }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, updateVoteState]);
   const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});

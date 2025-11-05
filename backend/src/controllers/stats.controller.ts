@@ -106,7 +106,6 @@ export const getPlatformStats = async (_req: Request, res: Response) => {
 
     res.json(stats);
   } catch (error) {
-    console.error('Error fetching platform stats:', error);
     res.status(500).json({ error: 'Failed to fetch platform statistics' });
   }
 };

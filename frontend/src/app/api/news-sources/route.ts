@@ -51,7 +51,6 @@ export async function GET() {
     const newsResponse = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'https://politix-mnra4ekhg-daniels-projects-38bcbc88.vercel.app'}/api/news`);
     
     if (!newsResponse.ok) {
-      console.error('Error fetching news:', newsResponse.status);
       return NextResponse.json({ 
         error: 'Failed to fetch news data' 
       }, { status: 500 });
@@ -138,7 +137,6 @@ export async function GET() {
     });
 
   } catch (error) {
-    console.error('Error analyzing news sources:', error);
     return NextResponse.json({ 
       error: 'Failed to analyze news sources' 
     }, { status: 500 });

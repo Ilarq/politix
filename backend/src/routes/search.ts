@@ -75,7 +75,6 @@ router.get('/', async (req, res) => {
 
     return res.json({ results });
   } catch (error) {
-    console.error('Search error:', error);
     return res.status(500).json({ error: 'Internal server error', details: error.message });
   }
 });

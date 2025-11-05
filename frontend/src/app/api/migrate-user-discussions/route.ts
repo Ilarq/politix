@@ -35,7 +35,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Migration error:', error);
       return NextResponse.json({ 
         error: 'Migration failed', 
         details: error.message 
@@ -49,7 +48,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Migration error:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

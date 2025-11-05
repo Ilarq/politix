@@ -51,7 +51,6 @@ export async function GET(request: NextRequest) {
     const createError = testError;
 
     if (createError) {
-      console.error('Error creating user_discussion_replies table:', createError);
       return NextResponse.json({ 
         error: 'Failed to create user_discussion_replies table',
         details: createError.message,
@@ -71,7 +70,6 @@ export async function GET(request: NextRequest) {
     const { error: indexError } = await supabase.rpc('exec_sql', { sql: createIndexesSQL });
 
     if (indexError) {
-      console.error('Error creating indexes:', indexError);
       return NextResponse.json({ 
         error: 'Failed to create indexes',
         details: indexError.message,
@@ -88,7 +86,6 @@ export async function GET(request: NextRequest) {
     const { error: rlsError } = await supabase.rpc('exec_sql', { sql: enableRLSSQL });
 
     if (rlsError) {
-      console.error('Error enabling RLS:', rlsError);
       return NextResponse.json({ 
         error: 'Failed to enable RLS',
         details: rlsError.message,
@@ -106,7 +103,6 @@ export async function GET(request: NextRequest) {
     const { error: policyError } = await supabase.rpc('exec_sql', { sql: createPolicySQL });
 
     if (policyError) {
-      console.error('Error creating policy:', policyError);
       // Don't fail if policy already exists
       if (policyError.code !== '42P07') {
         return NextResponse.json({ 
@@ -123,7 +119,6 @@ export async function GET(request: NextRequest) {
       message: 'user_discussion_replies table created successfully' 
     });
   } catch (error) {
-    console.error('Error setting up user_discussion_replies table:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

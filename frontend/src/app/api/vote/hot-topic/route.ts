@@ -56,7 +56,6 @@ export async function GET() {
       }, { status: 404 });
     }
   } catch (error) {
-    console.error('Error fetching hot topic:', error);
     return NextResponse.json({ 
       success: false, 
       error: 'Failed to fetch hot topic' 
