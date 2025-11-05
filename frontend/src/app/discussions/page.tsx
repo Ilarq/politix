@@ -3091,41 +3091,79 @@ function UserQuestionCard({
   const [answerFilter, setAnswerFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
   const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
 
-  // Fetch fresh vote counts when component mounts or question changes
-  // Use ref to prevent duplicate fetches
-  const isFetchingVotesRef = useRef(false);
-  const lastQuestionFetchRef = useRef<string | null>(null);
+  // Check global vote state first - don't fetch if we already have correct values
+  const { getVoteState } = useVotingSync();
+  const globalQuestionVoteState = getVoteState(question.id, 'user-question');
   
+  // Initialize from global state if available (preserves votes after navigation)
   useEffect(() => {
-    // Skip if we're already fetching or if we just fetched this question
-    if (isFetchingVotesRef.current || lastQuestionFetchRef.current === question.id) {
-      return;
+    if (globalQuestionVoteState.upvotes !== undefined && globalQuestionVoteState.downvotes !== undefined) {
+      // Use global state if it has values (from previous navigation)
+      setQuestionVotes({
+        upvotes: globalQuestionVoteState.upvotes,
+        downvotes: globalQuestionVoteState.downvotes
+      });
+      return; // Don't fetch if we have global state
     }
     
-    const fetchFreshVotes = async () => {
-      isFetchingVotesRef.current = true;
-      lastQuestionFetchRef.current = question.id;
+    // Only fetch if global state is empty AND initial values are not 0-0
+    // If initial values are 0-0, they might be stale, so don't use them
+    if (question.upvotes !== 0 || question.downvotes !== 0) {
+      setQuestionVotes({
+        upvotes: question.upvotes || 0,
+        downvotes: question.downvotes || 0
+      });
+    }
+  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, question.upvotes, question.downvotes]);
+  
+  // Only fetch fresh votes if global state is empty (first time loading)
+  // Don't fetch on every remount - let global state handle persistence
+  const hasFetchedForThisQuestion = useRef(false);
+  const lastQuestionIdRef = useRef<string | null>(null);
+  
+  useEffect(() => {
+    // Reset fetch flag if question ID changes
+    if (lastQuestionIdRef.current !== question.id) {
+      hasFetchedForThisQuestion.current = false;
+      lastQuestionIdRef.current = question.id;
+    }
+    
+    // Only fetch if:
+    // 1. Global state is empty (no previous data)
+    // 2. We haven't fetched for this question yet
+    // 3. Initial values are not 0-0 (might be stale)
+    if (!hasFetchedForThisQuestion.current && 
+        (globalQuestionVoteState.upvotes === undefined || globalQuestionVoteState.downvotes === undefined) &&
+        (question.upvotes !== 0 || question.downvotes !== 0)) {
       
-      try {
-        const response = await fetch(`/api/discussions/user-questions/${question.id}/vote?t=${Date.now()}`);
-        if (response.ok) {
-          const data = await response.json();
-          if (data.upvotes !== undefined || data.downvotes !== undefined) {
-            setQuestionVotes({ 
-              upvotes: data.upvotes ?? 0, 
-              downvotes: data.downvotes ?? 0 
-            });
+      hasFetchedForThisQuestion.current = true;
+      
+      const fetchFreshVotes = async () => {
+        try {
+          const response = await fetch(`/api/discussions/user-questions/${question.id}/vote?t=${Date.now()}`);
+          if (response.ok) {
+            const data = await response.json();
+            if (data.upvotes !== undefined || data.downvotes !== undefined) {
+              const freshUpvotes = data.upvotes ?? 0;
+              const freshDownvotes = data.downvotes ?? 0;
+              
+              // Only update if we got non-zero values (avoid overwriting with stale 0-0)
+              if (freshUpvotes !== 0 || freshDownvotes !== 0) {
+                setQuestionVotes({ 
+                  upvotes: freshUpvotes, 
+                  downvotes: freshDownvotes 
+                });
+              }
+            }
           }
+        } catch (error) {
+          // Silently fail - component will use initial values
         }
-      } catch (error) {
-        // Silently fail - component will use initial values
-      } finally {
-        isFetchingVotesRef.current = false;
-      }
-    };
+      };
 
-    fetchFreshVotes();
-  }, [question.id]);
+      fetchFreshVotes();
+    }
+  }, [question.id, question.upvotes, question.downvotes, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes]);
   const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});
   const [nestedReplies, setNestedReplies] = useState<{ [answerId: string]: any[] }>({});
   const [newNestedReply, setNewNestedReply] = useState<{ [answerId: string]: string }>({});
@@ -3678,53 +3716,25 @@ function UserQuestionVoteButtons({
     }
   }, [questionId, initialUpvotes, initialDownvotes, getVoteState, updateVoteState]);
 
-  // Fetch fresh votes and load user vote on mount - ONLY ONCE
+  // Fetch fresh votes and load user vote on mount - ONLY if global state is empty
   useEffect(() => {
-    // Only fetch once on mount or when questionId changes
-    fetchFreshVotes();
+    // Only fetch if global state doesn't have vote counts (first time loading)
+    // If global state already has values (from previous navigation), trust them
+    const currentState = getVoteState(questionId, 'user-question');
+    if (currentState.upvotes === undefined || currentState.downvotes === undefined) {
+      // Global state is empty, so fetch fresh votes
+      fetchFreshVotes();
+    }
+    
     if (isSignedIn) {
       loadUserVote(questionId, 'user-question');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionId]); // Only depend on questionId, not the callback functions
 
-  // Refresh votes when page becomes visible (user navigates back) or on focus
-  // This is separate from the mount effect to avoid duplicate calls
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        // Debounced refresh when page becomes visible
-        setTimeout(() => {
-          fetchFreshVotes();
-        }, 300);
-      }
-    };
-
-    const handleFocus = () => {
-      // Debounced refresh when window regains focus
-      setTimeout(() => {
-        fetchFreshVotes();
-      }, 300);
-    };
-
-    // Use popstate to detect browser back/forward navigation
-    const handlePopState = () => {
-      setTimeout(() => {
-        fetchFreshVotes();
-      }, 300);
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('focus', handleFocus);
-    window.addEventListener('popstate', handlePopState);
-    
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('focus', handleFocus);
-      window.removeEventListener('popstate', handlePopState);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Empty deps - only set up listeners once
+  // REMOVED: Event listeners that were causing votes to reset when returning from discussion page
+  // The global vote state already persists, so we don't need to refresh on visibility/focus changes
+  // This prevents the 0-0 reset issue when navigating back from a discussion
 
   // Sync vote state changes to parent component (for optimistic UI updates)
   // Use a ref to prevent infinite loops from onVoteUpdate changing
