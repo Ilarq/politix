@@ -210,6 +210,10 @@ export async function GET(request: NextRequest) {
                 .select('preference_key, preference_value')
                 .eq('user_id', question.user_id);
               
+              if (prefError) {
+                console.error(`Supabase pref error for user ${question.user_id}:`, prefError);
+              }
+              
               if (!prefError && preferences && preferences.length > 0) {
                 const politicalPref = preferences.find(p => p.preference_key === 'politicalAffiliation');
                 if (politicalPref?.preference_value) {
@@ -220,8 +224,15 @@ export async function GET(request: NextRequest) {
                 }
               }
             } catch (prefError) {
-              // Silently fail - will continue without affiliation
+              console.error(`Error fetching preferences for user ${question.user_id}:`, prefError);
             }
+          }
+          
+          // Log for debugging - remove after confirming it works
+          if (question.user_id && !politicalAffiliation) {
+            console.log(`No affiliation found for user ${question.user_id} (author: ${authorName})`);
+          } else if (politicalAffiliation) {
+            console.log(`Found affiliation for user ${question.user_id}: ${politicalAffiliation}`);
           }
           
           // Return question with separate politicalAffiliation field
