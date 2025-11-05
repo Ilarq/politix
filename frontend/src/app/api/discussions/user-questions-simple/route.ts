@@ -9,24 +9,19 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function POST(request: NextRequest) {
   try {
-    console.log('=== POST USER QUESTIONS API DEBUG ===');
     
     const body = await request.json();
     const { title, content, username } = body;
     
-    console.log('Request body:', { title, content, username });
-    console.log('Username from request:', username);
     
     // Try to get user ID from Clerk authentication
     let userId = null;
     let authorName = username || 'Anonymous'; // Use username from request body first
     
-    console.log('Initial authorName:', authorName);
     
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('Auth result:', !!authResult, authResult?.userId);
       
       if (userId) {
         // Get user info from Clerk
@@ -36,15 +31,12 @@ export async function POST(request: NextRequest) {
                     clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                     username || 
                     'Anonymous';
-        console.log('Authenticated user:', userId, 'Author name:', authorName);
       }
     } catch (authError) {
-      console.log('Auth error, using username from request:', username);
       // Keep the username from request body if auth fails
       authorName = username || 'Anonymous';
     }
     
-    console.log('Final authorName before saving:', authorName);
 
 
     if (!title || !content) {
@@ -59,7 +51,6 @@ export async function POST(request: NextRequest) {
       userId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
       // Use the username from request body if available, otherwise Anonymous
       authorName = username || 'Anonymous';
-      console.log('No authenticated user, using fallback ID:', userId, 'with author:', authorName);
     }
 
 
@@ -78,13 +69,6 @@ export async function POST(request: NextRequest) {
       top_comment: null
     };
 
-    console.log('Saving question to database:', {
-      title: newQuestion.title,
-      author: newQuestion.author,
-      user_id: newQuestion.user_id
-    });
-
-
     const { data, error } = await supabase
       .from('user_discussions')
       .insert([newQuestion])
@@ -92,7 +76,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Error saving user question:', error);
       return NextResponse.json({ 
         error: 'Failed to save user question',
         details: error.message 
@@ -106,7 +89,6 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Error in user questions API:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'
@@ -116,19 +98,15 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    console.log('=== GET USER QUESTIONS API DEBUG ===');
     
     // Try to get user ID from Clerk authentication, but don't fail if not available
     let userId = null;
     try {
       const authResult = await auth();
       userId = authResult?.userId;
-      console.log('Auth result:', !!authResult, authResult?.userId);
     } catch (authError) {
-      console.log('Auth error in GET:', authError);
     }
     
-    console.log('User ID for GET:', userId);
     
     const { data: questions, error } = await supabase
       .from('user_discussions')
@@ -137,20 +115,92 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Error fetching user questions:', error);
       return NextResponse.json({ 
         error: 'Failed to fetch user questions',
         details: error.message 
       }, { status: 500 });
     }
 
+    // Fetch user information for each question to get correct author names and political affiliation
+    const questionsWithUserInfo = await Promise.all(
+      (questions || []).map(async (question) => {
+        try {
+          // Skip Clerk lookup for temporary users (they start with 'temp-user')
+          if (question.user_id && question.user_id.startsWith('temp-user')) {
+            // Check if stored author has affiliation
+            const storedAuthor = question.author || 'Anonymous';
+            return {
+              ...question,
+              author: storedAuthor
+            };
+          }
+
+          // Try to get user info from Clerk for real users
+          if (question.user_id) {
+            const clerkUser = await clerkClient.users.getUser(question.user_id);
+            const authorName = clerkUser.username || 
+                             clerkUser.firstName || 
+                             clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                             'Anonymous';
+            
+            // Try to get political affiliation from Clerk public metadata or user preferences
+            let politicalAffiliation = null;
+            try {
+              // Check Clerk public metadata
+              if (clerkUser.publicMetadata?.politicalAffiliation) {
+                politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
+              } else {
+                // Fallback to user_preferences table in Supabase
+                const { data: preferences } = await supabase
+                  .from('user_preferences')
+                  .select('political_affiliation')
+                  .eq('user_id', question.user_id)
+                  .single();
+                
+                if (preferences?.political_affiliation) {
+                  politicalAffiliation = preferences.political_affiliation;
+                }
+              }
+            } catch (prefError) {
+              // Silently fail - affiliation will be null
+            }
+            
+            // Format author with affiliation if available
+            const authorWithAffiliation = politicalAffiliation && 
+                                          politicalAffiliation !== 'Not Affiliated' && 
+                                          politicalAffiliation !== 'none'
+              ? `${authorName}|${politicalAffiliation}`
+              : authorName;
+            
+            return {
+              ...question,
+              author: authorWithAffiliation
+            };
+          }
+          
+          // If no user_id, check if stored author has affiliation
+          const storedAuthor = question.author || 'Anonymous';
+          return {
+            ...question,
+            author: storedAuthor
+          };
+        } catch (error) {
+          // If Clerk can't find the user, use stored author or Anonymous
+          const storedAuthor = question.author || 'Anonymous';
+          return {
+            ...question,
+            author: storedAuthor
+          };
+        }
+      })
+    );
+
     return NextResponse.json({ 
       success: true, 
-      questions: questions || [] 
+      questions: questionsWithUserInfo || [] 
     });
 
   } catch (error) {
-    console.error('Error in user questions GET:', error);
     return NextResponse.json({ 
       error: 'Internal server error',
       details: error instanceof Error ? error.message : 'Unknown error'

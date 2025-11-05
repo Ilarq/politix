@@ -3091,52 +3091,58 @@ function UserQuestionCard({
   const [answerFilter, setAnswerFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
   const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
 
-  // Check global vote state first - don't fetch if we already have correct values
-  const { getVoteState } = useVotingSync();
+  // Check global vote state first - ALWAYS prioritize global state over API/initial values
+  const { getVoteState, updateVoteState } = useVotingSync();
   const globalQuestionVoteState = getVoteState(question.id, 'user-question');
   
   // Initialize from global state if available (preserves votes after navigation)
+  // This runs on every render to ensure we always use global state if available
   useEffect(() => {
     if (globalQuestionVoteState.upvotes !== undefined && globalQuestionVoteState.downvotes !== undefined) {
-      // Use global state if it has values (from previous navigation)
+      // ALWAYS use global state if it has values (from previous navigation or voting)
+      // This prevents API responses or stale 0-0 values from overwriting correct vote counts
       setQuestionVotes({
         upvotes: globalQuestionVoteState.upvotes,
         downvotes: globalQuestionVoteState.downvotes
       });
-      return; // Don't fetch if we have global state
+      return; // Don't proceed with initial values if we have global state
     }
     
-    // Only fetch if global state is empty AND initial values are not 0-0
-    // If initial values are 0-0, they might be stale, so don't use them
+    // Only use initial values if global state is empty AND they're not 0-0
+    // Never overwrite global state with 0-0 values (they might be stale)
     if (question.upvotes !== 0 || question.downvotes !== 0) {
       setQuestionVotes({
         upvotes: question.upvotes || 0,
         downvotes: question.downvotes || 0
       });
+      // Only update global state if we have non-zero values
+      updateVoteState(question.id, 'user-question', {
+        upvotes: question.upvotes || 0,
+        downvotes: question.downvotes || 0,
+        userVote: null,
+        loading: false
+      });
     }
-  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, question.upvotes, question.downvotes]);
+    // If initial values are 0-0, don't update anything - wait for fresh fetch
+  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, question.upvotes, question.downvotes, updateVoteState]);
   
-  // Only fetch fresh votes if global state is empty (first time loading)
-  // Don't fetch on every remount - let global state handle persistence
-  const hasFetchedForThisQuestion = useRef(false);
+  // Only fetch fresh votes ONCE when component first mounts and global state is empty
+  // Don't refetch on remounts - trust global state
+  const hasInitializedRef = useRef(false);
   const lastQuestionIdRef = useRef<string | null>(null);
   
   useEffect(() => {
-    // Reset fetch flag if question ID changes
+    // Reset flag if question ID changes
     if (lastQuestionIdRef.current !== question.id) {
-      hasFetchedForThisQuestion.current = false;
+      hasInitializedRef.current = false;
       lastQuestionIdRef.current = question.id;
     }
     
-    // Only fetch if:
-    // 1. Global state is empty (no previous data)
-    // 2. We haven't fetched for this question yet
-    // 3. Initial values are not 0-0 (might be stale)
-    if (!hasFetchedForThisQuestion.current && 
-        (globalQuestionVoteState.upvotes === undefined || globalQuestionVoteState.downvotes === undefined) &&
-        (question.upvotes !== 0 || question.downvotes !== 0)) {
+    // Only fetch if we haven't initialized yet AND global state is empty
+    if (!hasInitializedRef.current && 
+        (globalQuestionVoteState.upvotes === undefined || globalQuestionVoteState.downvotes === undefined)) {
       
-      hasFetchedForThisQuestion.current = true;
+      hasInitializedRef.current = true;
       
       const fetchFreshVotes = async () => {
         try {
@@ -3147,13 +3153,19 @@ function UserQuestionCard({
               const freshUpvotes = data.upvotes ?? 0;
               const freshDownvotes = data.downvotes ?? 0;
               
-              // Only update if we got non-zero values (avoid overwriting with stale 0-0)
-              if (freshUpvotes !== 0 || freshDownvotes !== 0) {
-                setQuestionVotes({ 
-                  upvotes: freshUpvotes, 
-                  downvotes: freshDownvotes 
-                });
-              }
+              // Update global state with fresh values
+              updateVoteState(question.id, 'user-question', {
+                upvotes: freshUpvotes,
+                downvotes: freshDownvotes,
+                userVote: data.userVote || null,
+                loading: false
+              });
+              
+              // Update local state
+              setQuestionVotes({ 
+                upvotes: freshUpvotes, 
+                downvotes: freshDownvotes 
+              });
             }
           }
         } catch (error) {
@@ -3163,7 +3175,7 @@ function UserQuestionCard({
 
       fetchFreshVotes();
     }
-  }, [question.id, question.upvotes, question.downvotes, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes]);
+  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, updateVoteState]);
   const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});
   const [nestedReplies, setNestedReplies] = useState<{ [answerId: string]: any[] }>({});
   const [newNestedReply, setNewNestedReply] = useState<{ [answerId: string]: string }>({});
@@ -3740,6 +3752,12 @@ function UserQuestionVoteButtons({
   // Use a ref to prevent infinite loops from onVoteUpdate changing
   const lastSyncedUpvotes = useRef<number | undefined>(undefined);
   const lastSyncedDownvotes = useRef<number | undefined>(undefined);
+  const onVoteUpdateRef = useRef(onVoteUpdate);
+  
+  // Keep ref updated
+  useEffect(() => {
+    onVoteUpdateRef.current = onVoteUpdate;
+  }, [onVoteUpdate]);
   
   useEffect(() => {
     // Only update parent if voteState has been set (not undefined) AND values have changed
@@ -3749,7 +3767,8 @@ function UserQuestionVoteButtons({
          voteState.downvotes !== lastSyncedDownvotes.current)) {
       lastSyncedUpvotes.current = voteState.upvotes;
       lastSyncedDownvotes.current = voteState.downvotes;
-      onVoteUpdate({ 
+      // Use ref to call latest onVoteUpdate
+      onVoteUpdateRef.current({ 
         upvotes: voteState.upvotes, 
         downvotes: voteState.downvotes 
       });
