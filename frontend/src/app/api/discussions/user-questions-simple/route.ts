@@ -164,16 +164,8 @@ export async function GET(request: NextRequest) {
     // Fetch user information for each question to get correct author names and political affiliation
     const questionsWithUserInfo = await Promise.all(
       (questions || []).map(async (question) => {
-        // First check if stored author already has affiliation (from previous fetch)
         const storedAuthor = question.author || 'Anonymous';
-        if (storedAuthor.includes('|')) {
-          // Already has affiliation, return as-is
-          return {
-            ...question,
-            author: storedAuthor
-          };
-        }
-
+        
         // Skip Clerk lookup for temporary users (they start with 'temp-user')
         if (question.user_id && question.user_id.startsWith('temp-user')) {
           return {
@@ -183,7 +175,7 @@ export async function GET(request: NextRequest) {
         }
 
         // Try to get user info from Clerk for real users
-        // ALWAYS try to fetch affiliation, even if stored author doesn't have it
+        // ALWAYS try to fetch fresh affiliation, don't rely on cached stored author
         if (question.user_id) {
           let authorName = storedAuthor.split('|')[0] || 'Anonymous';
           let politicalAffiliation = null;
@@ -217,7 +209,7 @@ export async function GET(request: NextRequest) {
                 .select('preference_value')
                 .eq('user_id', question.user_id)
                 .eq('preference_key', 'politicalAffiliation')
-                .single();
+                .maybeSingle(); // Use maybeSingle instead of single to avoid errors if no row found
               
               if (!prefError && preferences?.preference_value) {
                 politicalAffiliation = preferences.preference_value;
