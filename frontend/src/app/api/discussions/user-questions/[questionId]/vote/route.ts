@@ -209,7 +209,7 @@ export async function GET(
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Get question with current vote counts
+    // Get question to verify it exists
     const { data: question, error: fetchError } = await supabase
       .from('user_discussions')
       .select('*')
@@ -218,6 +218,35 @@ export async function GET(
 
     if (fetchError || !question) {
       return NextResponse.json({ error: 'Question not found' }, { status: 404 });
+    }
+
+    // CRITICAL: Recalculate votes from actual votes table - don't trust database upvotes/downvotes
+    // The database might have stale 0-0 values - we need to count actual votes
+    const { data: votes, error: votesError } = await supabase
+      .from('article_votes')
+      .select('vote_value')
+      .eq('article_id', questionId);
+
+    let upvotes = 0;
+    let downvotes = 0;
+
+    if (!votesError && votes) {
+      // Count actual votes from votes table - this is the source of truth
+      votes.forEach(vote => {
+        if (vote.vote_value === 1) upvotes++;
+        else if (vote.vote_value === -1) downvotes++;
+      });
+    }
+
+    // Update the database with correct counts (so future queries are accurate)
+    if (upvotes !== (question.upvotes || 0) || downvotes !== (question.downvotes || 0)) {
+      await supabase
+        .from('user_discussions')
+        .update({
+          upvotes: upvotes,
+          downvotes: downvotes
+        })
+        .eq('id', questionId);
     }
 
     // Check if user has voted on this question
@@ -243,8 +272,8 @@ export async function GET(
     return NextResponse.json({
       success: true,
       questionId,
-      upvotes: question.upvotes || 0,
-      downvotes: question.downvotes || 0,
+      upvotes: upvotes, // Use recalculated votes, not database values
+      downvotes: downvotes, // Use recalculated votes, not database values
       userVote
     });
 
