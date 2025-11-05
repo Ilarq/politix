@@ -3752,12 +3752,7 @@ function UserQuestionVoteButtons({
   // Use a ref to prevent infinite loops from onVoteUpdate changing
   const lastSyncedUpvotes = useRef<number | undefined>(undefined);
   const lastSyncedDownvotes = useRef<number | undefined>(undefined);
-  const onVoteUpdateRef = useRef(onVoteUpdate);
-  
-  // Keep ref updated
-  useEffect(() => {
-    onVoteUpdateRef.current = onVoteUpdate;
-  }, [onVoteUpdate]);
+  // onVoteUpdateRef is already defined above, so we reuse it here
   
   useEffect(() => {
     // Only update parent if voteState has been set (not undefined) AND values have changed
@@ -3767,7 +3762,7 @@ function UserQuestionVoteButtons({
          voteState.downvotes !== lastSyncedDownvotes.current)) {
       lastSyncedUpvotes.current = voteState.upvotes;
       lastSyncedDownvotes.current = voteState.downvotes;
-      // Use ref to call latest onVoteUpdate
+      // Use ref to call latest onVoteUpdate (defined above)
       onVoteUpdateRef.current({ 
         upvotes: voteState.upvotes, 
         downvotes: voteState.downvotes 
