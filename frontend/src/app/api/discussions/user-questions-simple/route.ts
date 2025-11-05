@@ -53,13 +53,45 @@ export async function POST(request: NextRequest) {
       authorName = username || 'Anonymous';
     }
 
+    // Get political affiliation for the author (if authenticated)
+    let politicalAffiliation = null;
+    if (userId && !userId.startsWith('anon-')) {
+      try {
+        const clerkUser = await clerkClient.users.getUser(userId);
+        
+        // Check Clerk public metadata
+        if (clerkUser.publicMetadata?.politicalAffiliation) {
+          politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
+        } else {
+          // Fallback to user_preferences table
+          const { data: preferences } = await supabase
+            .from('user_preferences')
+            .select('political_affiliation')
+            .eq('user_id', userId)
+            .single();
+          
+          if (preferences?.political_affiliation) {
+            politicalAffiliation = preferences.political_affiliation;
+          }
+        }
+      } catch (affiliationError) {
+        // Silently fail - will create without affiliation
+      }
+    }
+
+    // Format author with affiliation if available
+    const authorWithAffiliation = politicalAffiliation && 
+                                  politicalAffiliation !== 'Not Affiliated' && 
+                                  politicalAffiliation !== 'none'
+      ? `${authorName}|${politicalAffiliation}`
+      : authorName;
 
     // Create new user question in the database
     const newQuestion = {
       id: randomUUID(),
       title,
       content,
-      author: authorName,
+      author: authorWithAffiliation, // Store with affiliation
       user_id: userId,
       type: 'user_question',
       created_at: new Date().toISOString(),
@@ -184,6 +216,18 @@ export async function GET(request: NextRequest) {
                                           politicalAffiliation !== 'none'
               ? `${authorName}|${politicalAffiliation}`
               : authorName;
+            
+            // Update database with author+affiliation so we don't need to fetch every time
+            if (authorWithAffiliation !== storedAuthor && authorWithAffiliation.includes('|')) {
+              try {
+                await supabase
+                  .from('user_discussions')
+                  .update({ author: authorWithAffiliation })
+                  .eq('id', question.id);
+              } catch (updateError) {
+                // Silently fail - return updated author anyway
+              }
+            }
             
             return {
               ...question,
