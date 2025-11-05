@@ -124,48 +124,61 @@ export async function GET(request: NextRequest) {
     // Fetch user information for each question to get correct author names and political affiliation
     const questionsWithUserInfo = await Promise.all(
       (questions || []).map(async (question) => {
-        try {
-          // Skip Clerk lookup for temporary users (they start with 'temp-user')
-          if (question.user_id && question.user_id.startsWith('temp-user')) {
-            // Check if stored author has affiliation
-            const storedAuthor = question.author || 'Anonymous';
-            return {
-              ...question,
-              author: storedAuthor
-            };
-          }
+        // First check if stored author already has affiliation (from previous fetch)
+        const storedAuthor = question.author || 'Anonymous';
+        if (storedAuthor.includes('|')) {
+          // Already has affiliation, return as-is
+          return {
+            ...question,
+            author: storedAuthor
+          };
+        }
 
-          // Try to get user info from Clerk for real users
-          if (question.user_id) {
+        // Skip Clerk lookup for temporary users (they start with 'temp-user')
+        if (question.user_id && question.user_id.startsWith('temp-user')) {
+          return {
+            ...question,
+            author: storedAuthor
+          };
+        }
+
+        // Try to get user info from Clerk for real users
+        if (question.user_id) {
+          try {
             const clerkUser = await clerkClient.users.getUser(question.user_id);
             const authorName = clerkUser.username || 
                              clerkUser.firstName || 
                              clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                             storedAuthor.split('|')[0] || // Use stored author name if no Clerk username
                              'Anonymous';
             
             // Try to get political affiliation from Clerk public metadata or user preferences
             let politicalAffiliation = null;
-            try {
-              // Check Clerk public metadata
-              if (clerkUser.publicMetadata?.politicalAffiliation) {
-                politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
-              } else {
-                // Fallback to user_preferences table in Supabase
-                const { data: preferences } = await supabase
+            
+            // Check Clerk public metadata first
+            if (clerkUser.publicMetadata?.politicalAffiliation) {
+              politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
+            }
+            
+            // If no metadata, try Supabase user_preferences table
+            if (!politicalAffiliation) {
+              try {
+                const { data: preferences, error: prefError } = await supabase
                   .from('user_preferences')
                   .select('political_affiliation')
                   .eq('user_id', question.user_id)
                   .single();
                 
-                if (preferences?.political_affiliation) {
+                if (!prefError && preferences?.political_affiliation) {
                   politicalAffiliation = preferences.political_affiliation;
                 }
+              } catch (prefError) {
+                // Silently fail - will try next option
               }
-            } catch (prefError) {
-              // Silently fail - affiliation will be null
             }
             
             // Format author with affiliation if available
+            // Include affiliation even if it's "Not Affiliated" or "none" - let frontend filter it
             const authorWithAffiliation = politicalAffiliation && 
                                           politicalAffiliation !== 'Not Affiliated' && 
                                           politicalAffiliation !== 'none'
@@ -176,22 +189,21 @@ export async function GET(request: NextRequest) {
               ...question,
               author: authorWithAffiliation
             };
+          } catch (clerkError) {
+            // If Clerk lookup fails, check if stored author has affiliation
+            // Otherwise, return stored author without affiliation
+            return {
+              ...question,
+              author: storedAuthor
+            };
           }
-          
-          // If no user_id, check if stored author has affiliation
-          const storedAuthor = question.author || 'Anonymous';
-          return {
-            ...question,
-            author: storedAuthor
-          };
-        } catch (error) {
-          // If Clerk can't find the user, use stored author or Anonymous
-          const storedAuthor = question.author || 'Anonymous';
-          return {
-            ...question,
-            author: storedAuthor
-          };
         }
+        
+        // If no user_id, return stored author (might already have affiliation)
+        return {
+          ...question,
+          author: storedAuthor
+        };
       })
     );
 
