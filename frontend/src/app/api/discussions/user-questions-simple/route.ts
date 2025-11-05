@@ -64,14 +64,16 @@ export async function POST(request: NextRequest) {
           politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
         } else {
           // Fallback to user_preferences table
+          // Note: user_preferences uses key-value pairs, not a political_affiliation column
           const { data: preferences } = await supabase
             .from('user_preferences')
-            .select('political_affiliation')
+            .select('preference_value')
             .eq('user_id', userId)
+            .eq('preference_key', 'politicalAffiliation')
             .single();
           
-          if (preferences?.political_affiliation) {
-            politicalAffiliation = preferences.political_affiliation;
+          if (preferences?.preference_value) {
+            politicalAffiliation = preferences.preference_value;
           }
         }
       } catch (affiliationError) {
@@ -177,73 +179,73 @@ export async function GET(request: NextRequest) {
         // Try to get user info from Clerk for real users
         // ALWAYS try to fetch affiliation, even if stored author doesn't have it
         if (question.user_id) {
+          let authorName = storedAuthor.split('|')[0] || 'Anonymous';
+          let politicalAffiliation = null;
+          
+          // Try Clerk first
           try {
             const clerkUser = await clerkClient.users.getUser(question.user_id);
-            const authorName = clerkUser.username || 
-                             clerkUser.firstName || 
-                             clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
-                             storedAuthor.split('|')[0] || // Use stored author name if no Clerk username
-                             'Anonymous';
+            authorName = clerkUser.username || 
+                         clerkUser.firstName || 
+                         clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
+                         storedAuthor.split('|')[0] || 
+                         'Anonymous';
             
-            // Try to get political affiliation from Clerk public metadata or user preferences
-            let politicalAffiliation = null;
-            
-            // Check Clerk public metadata first
+            // Check Clerk public metadata
             if (clerkUser.publicMetadata?.politicalAffiliation) {
               politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
             }
-            
-            // If no metadata, try Supabase user_preferences table
-            if (!politicalAffiliation) {
-              try {
-                const { data: preferences, error: prefError } = await supabase
-                  .from('user_preferences')
-                  .select('political_affiliation')
-                  .eq('user_id', question.user_id)
-                  .single();
-                
-                if (!prefError && preferences?.political_affiliation) {
-                  politicalAffiliation = preferences.political_affiliation;
-                }
-              } catch (prefError) {
-                // Silently fail - will continue without affiliation
-              }
-            }
-            
-            // Format author with affiliation if available
-            // Include affiliation even if it's "Not Affiliated" or "none" - let frontend filter it
-            const authorWithAffiliation = politicalAffiliation && 
-                                          politicalAffiliation !== 'Not Affiliated' && 
-                                          politicalAffiliation !== 'none'
-              ? `${authorName}|${politicalAffiliation}`
-              : authorName;
-            
-            // ALWAYS update database with author+affiliation (even if no affiliation found)
-            // This ensures we persist the latest author name and any affiliation we found
-            if (authorWithAffiliation !== storedAuthor) {
-              try {
-                await supabase
-                  .from('user_discussions')
-                  .update({ author: authorWithAffiliation })
-                  .eq('id', question.id);
-              } catch (updateError) {
-                // Silently fail - return updated author anyway
-              }
-            }
-            
-            return {
-              ...question,
-              author: authorWithAffiliation
-            };
           } catch (clerkError) {
-            // If Clerk lookup fails, check if stored author has affiliation
-            // Otherwise, return stored author without affiliation
-            // This might happen if user was deleted or Clerk has issues
-            return {
-              ...question,
-              author: storedAuthor
-            };
+            // Clerk lookup failed, but we'll still try Supabase below
+            // Use stored author name if available
+            authorName = storedAuthor.split('|')[0] || 'Anonymous';
           }
+          
+          // If no affiliation from Clerk, try Supabase user_preferences table
+          // This works even if Clerk lookup failed
+          // Note: user_preferences uses key-value pairs, not a political_affiliation column
+          if (!politicalAffiliation) {
+            try {
+              const { data: preferences, error: prefError } = await supabase
+                .from('user_preferences')
+                .select('preference_value')
+                .eq('user_id', question.user_id)
+                .eq('preference_key', 'politicalAffiliation')
+                .single();
+              
+              if (!prefError && preferences?.preference_value) {
+                politicalAffiliation = preferences.preference_value;
+              }
+            } catch (prefError) {
+              // Silently fail - will continue without affiliation
+            }
+          }
+          
+          // Format author with affiliation if available
+          // Include affiliation even if it's "Not Affiliated" or "none" - let frontend filter it
+          const authorWithAffiliation = politicalAffiliation && 
+                                        politicalAffiliation !== 'Not Affiliated' && 
+                                        politicalAffiliation !== 'none'
+            ? `${authorName}|${politicalAffiliation}`
+            : authorName;
+          
+          // ALWAYS update database with author+affiliation (even if no affiliation found)
+          // This ensures we persist the latest author name and any affiliation we found
+          if (authorWithAffiliation !== storedAuthor) {
+            try {
+              await supabase
+                .from('user_discussions')
+                .update({ author: authorWithAffiliation })
+                .eq('id', question.id);
+            } catch (updateError) {
+              // Silently fail - return updated author anyway
+            }
+          }
+          
+          return {
+            ...question,
+            author: authorWithAffiliation
+          };
         }
         
         // If no user_id, return stored author (might already have affiliation)
