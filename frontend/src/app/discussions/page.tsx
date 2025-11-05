@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useSearchParams, usePathname } from 'next/navigation';
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useVotingSync } from '@/contexts/voting-sync-context';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { generateApiUserId } from '@/lib/user-id-manager';
-import { formatTimeAgo, safeRender } from '@/lib/utils';
+import { formatTimeAgo, safeRender, capitalizeAuthorName } from '@/lib/utils';
 import { Send, Trash2, X, Flag, Pin, Search, CheckCircle } from 'lucide-react';
 import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
 
@@ -19,10 +19,26 @@ const cleanAuthorName = (author: string | undefined) => {
 
 // Import the new clean political affiliation badge component
 import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
+import { ReferralBadge } from '@/components/ui/referral-badge';
 
 // Helper function to get political affiliation for a comment (prioritizing current user's settings)
 const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-  // First check if this is the current user's comment - prioritize their current settings
+  // First, check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
+  // This is the most reliable source as it's stored with the comment
+  if (comment.author && comment.author.includes('|')) {
+    const parts = comment.author.split('|');
+    const politicalAffiliation = parts[1];
+    if (politicalAffiliation && politicalAffiliation !== 'none' && politicalAffiliation !== 'Not Affiliated') {
+      return politicalAffiliation;
+    }
+  }
+  
+  // Fallback to stored database values for other users' comments
+  if (comment.user?.politicalAffiliation && comment.user.politicalAffiliation !== 'Not Affiliated') {
+    return comment.user.politicalAffiliation;
+  }
+  
+  // For current user's own comments, check their current settings (but only if stored values don't exist)
   if (currentUser && comment.author) {
     const currentUsername = currentUser.username || 
                            (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
@@ -38,20 +54,6 @@ const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPrefe
     }
   }
   
-  // Fallback to stored database values for other users' comments
-  if (comment.user?.politicalAffiliation) {
-    return comment.user.politicalAffiliation;
-  }
-  
-  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
-  if (comment.author && comment.author.includes('|')) {
-    const parts = comment.author.split('|');
-    const politicalAffiliation = parts[1];
-    if (politicalAffiliation && politicalAffiliation !== 'none') {
-      return politicalAffiliation;
-    }
-  }
-  
   return null;
 };
 import { useCommentVote } from '@/hooks/use-comment-vote';
@@ -62,6 +64,8 @@ import { SignInPrompt } from '@/components/ui/signin-prompt';
 import { useAuthNotification } from '@/hooks/use-auth-notification';
 import { ConfirmationModal } from '@/components/ui/confirmation-modal';
 import { BackButton } from '@/components/ui/back-button';
+import { ArticleModal } from '@/components/ui/article-modal';
+import { DiscussionVoteButtons } from '@/components/ui/discussion-vote-buttons';
 
 interface Comment {
   id: string;
@@ -145,6 +149,7 @@ function DiscussionReplyComponent({
             {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
           </span>
           <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(reply, user, getPreference)} />
+          <ReferralBadge referralCount={(reply.user as any)?.referralCount} />
           {reply.parent && (
             <span className="text-xs text-gray-500 mr-2 ml-1">
               replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
@@ -159,11 +164,18 @@ function DiscussionReplyComponent({
               // Check if user can delete this reply
             let canDelete = false;
             
-            if (isSignedIn && reply.userId === user?.id) {
-              // Primary check: userId matches
-              canDelete = true;
-            } else if (isSignedIn && !reply.userId) {
-              // Fallback check: no userId but author matches current user
+            if (isSignedIn && user?.id) {
+              // Check all possible ID fields (handle different data structures)
+              const replyUserId = reply.userId || (reply as any).user_id || (reply.user as any)?.id || '';
+              
+              // Convert to strings for comparison to handle different types
+              if (replyUserId && String(replyUserId) === String(user.id)) {
+                canDelete = true;
+              }
+            }
+            
+            // Fallback check: no userId but author matches current user
+            if (!canDelete && isSignedIn && (!reply.userId && !(reply as any).user_id && !(reply.user as any)?.id)) {
               const currentUsername = user?.username || user?.firstName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0];
               const replyAuthor = reply.author?.split('|')[0]; // Remove political affiliation suffix
               
@@ -188,7 +200,7 @@ function DiscussionReplyComponent({
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <div className="text-sm text-gray-700 flex-1">{reply.content}</div>
+        <div className="text-sm text-gray-700 flex-1 whitespace-pre-wrap">{reply.content}</div>
         <div className="flex items-center gap-2">
           <UserReplyVoteButtons
             replyId={reply.id}
@@ -300,13 +312,6 @@ export default function DiscussionsPage() {
   const effectiveTitle = searchParams.get('article');
   const articleId = searchParams.get('id');
   
-  console.log('Discussions page loaded with searchParams:', {
-    postId,
-    effectiveTitle,
-    articleId,
-    allParams: Object.fromEntries(searchParams.entries())
-  });
-  
   const { isSignedIn, getToken } = useAuthSafe();
   const { user } = useUserSafe();
   const { getPreference, setPreference } = useUserPreferences();
@@ -315,6 +320,7 @@ export default function DiscussionsPage() {
   // UI State for discussions and interactions
   const [post, setPost] = useState<any>(null)
   const [article, setArticle] = useState<any>(null)
+  const [showArticleModal, setShowArticleModal] = useState(false)
   const [reportData, setReportData] = useState<{
     commentId?: string;
     questionId?: string;
@@ -330,6 +336,7 @@ export default function DiscussionsPage() {
   const [sortedArticles, setSortedArticles] = useState<any[]>([])
   const [commentFilter, setCommentFilter] = useState('')
   const [sortedComments, setSortedComments] = useState<any[]>([])
+  const [isJoiningDiscussion, setIsJoiningDiscussion] = useState(false)
   
   // Debug Clerk authentication
   useEffect(() => {
@@ -353,7 +360,8 @@ export default function DiscussionsPage() {
   const [commentVotes, setCommentVotes] = useState<Record<string, { upvotes: number; downvotes: number }>>({});
   const [comments, setComments] = useState<Comment[]>([]);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  // Initialize loading as true if we have articleId or postId (user clicked from search)
+  const [loading, setLoading] = useState(() => !!(articleId || postId));
   const [submitting, setSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedDiscussion, setSelectedDiscussion] = useState<any>(null);
@@ -443,13 +451,15 @@ export default function DiscussionsPage() {
   }, [pathname]);
 
   useEffect(() => {
-    console.log('Discussions page useEffect triggered:', { postId, articleId, effectiveTitle });
+    // Ensure loading state is set immediately when articleId/postId is present
+    if (postId || articleId) {
+      setLoading(true);
+    }
+    
     if (postId) {
-      console.log('Fetching post:', postId);
       fetchPost();
       fetchComments();
     } else if (articleId) {
-      console.log('Fetching article details:', articleId, effectiveTitle);
       // Try to fetch article details first
       fetchArticleDetails();
       fetchArticleComments();
@@ -537,11 +547,9 @@ export default function DiscussionsPage() {
           }, 1000);
         }
       } catch (error) {
-        console.error('Error saving discussion to backend:', error);
       }
       
     } catch (error) {
-      console.error('Error adding discussion to user list:', error);
     }
   };
 
@@ -576,14 +584,39 @@ export default function DiscussionsPage() {
       }
     };
 
+    // Also listen for popstate (browser back/forward navigation)
+    const handlePopState = () => {
+      if (isSignedIn) {
+        // Small delay to ensure navigation is complete
+        setTimeout(() => {
+          fetchArticleDiscussions();
+        }, 300);
+      }
+    };
+
+    // Also listen for when the page becomes visible after navigation
+    // This handles cases where user navigates back from a discussion page
+    const handlePageShow = () => {
+      if (isSignedIn && document.visibilityState === 'visible') {
+        // Refresh discussions when page becomes visible
+        setTimeout(() => {
+          fetchArticleDiscussions();
+        }, 200);
+      }
+    };
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleFocus);
     window.addEventListener('voteUpdated', handleVoteUpdate);
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('pageshow', handlePageShow);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('voteUpdated', handleVoteUpdate);
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('pageshow', handlePageShow);
     };
   }, [isSignedIn]);
 
@@ -672,14 +705,12 @@ export default function DiscussionsPage() {
   };
 
   const fetchArticleDetails = async () => {
-    console.log('fetchArticleDetails called with articleId:', articleId, 'effectiveTitle:', effectiveTitle);
     setLoading(true);
     setError(''); // Clear any previous errors
     
     // If no articleId, create a placeholder from effectiveTitle
     if (!articleId) {
       if (effectiveTitle) {
-        console.log('No articleId, creating placeholder from title');
         setArticle({
           id: 'unknown',
           title: effectiveTitle,
@@ -700,21 +731,46 @@ export default function DiscussionsPage() {
       return;
     }
     
-    console.log('Effective title for fallback:', effectiveTitle);
     
     try {
-      console.log('Fetching article from API:', `/api/posts/${articleId}`);
-      const res = await fetch(`/api/posts/${articleId}`);
+      // Include title in query params to help with article lookup
+      const titleParam = effectiveTitle ? `?title=${encodeURIComponent(effectiveTitle)}` : '';
+      const fullUrl = `/api/posts/${articleId}${titleParam}`;
+      const res = await fetch(fullUrl);
       
       if (res.ok) {
         const data = await res.json();
-        console.log('Article data received:', data);
         
         // Check if this is the "Article Not Found" response
         if (data.title === 'Article Not Found' || data.content === 'This article could not be loaded.') {
-          console.log('Article not found in database, creating placeholder');
           setError('Article not found - this is a standalone discussion topic');
           return;
+        }
+        
+        // Prioritize newsUrl, then url, ensure we get the real article URL
+        const articleUrl = data.newsUrl || data.url || '#';
+        
+        // ALWAYS fetch fresh vote counts from the same endpoint the home page uses
+        // This ensures vote counts match between pages
+        let freshVoteCounts = { upvotes: 0, downvotes: 0 };
+        try {
+          const articleIdForVotes = data.id || articleId;
+          if (articleIdForVotes) {
+            const voteResponse = await fetch(`/api/vote/${articleIdForVotes}?t=${Date.now()}`);
+            if (voteResponse.ok) {
+              const voteData = await voteResponse.json();
+              freshVoteCounts = { 
+                upvotes: voteData.upvotes || 0, 
+                downvotes: voteData.downvotes || 0 
+              };
+            } else {
+              // Fallback to data from article API
+              freshVoteCounts = { upvotes: data.upvotes || 0, downvotes: data.downvotes || 0 };
+            }
+          }
+        } catch (voteError) {
+          // Fallback to data from article API
+          freshVoteCounts = { upvotes: data.upvotes || 0, downvotes: data.downvotes || 0 };
         }
         
         setArticle({
@@ -722,31 +778,47 @@ export default function DiscussionsPage() {
           title: data.title,
           content: data.content || data.description,
           source: data.newsSource || data.source?.name || 'Unknown',
-          url: data.newsUrl || data.url || '#',
+          url: articleUrl,
           publishedAt: data.createdAt || data.publishedAt,
-          upvotes: data.upvotes || 0,
-          downvotes: data.downvotes || 0
+          upvotes: freshVoteCounts.upvotes,
+          downvotes: freshVoteCounts.downvotes,
+          imageUrl: data.imageUrl || null
         });
         
-        console.log('Article set successfully');
       } else {
-        console.log('API request failed with status:', res.status);
         // If article not found in database, try to fetch from search API
         if (res.status === 404 && effectiveTitle) {
-          console.log('Article not found in database, trying to fetch from search API');
           try {
             // Try to fetch from the search API using the article title
-            console.log('Searching for article with title:', effectiveTitle);
             const searchResponse = await fetch(`/api/search?q=${encodeURIComponent(effectiveTitle)}&limit=1`);
-            console.log('Search API response status:', searchResponse.status);
             
             if (searchResponse.ok) {
               const searchData = await searchResponse.json();
-              console.log('Search API response data:', searchData);
               
               if (searchData.success && searchData.results && searchData.results.length > 0) {
                 const foundArticle = searchData.results[0];
-                console.log('Found article in search results:', foundArticle);
+                
+                // ALWAYS fetch fresh vote counts from the same endpoint the home page uses
+                // This ensures vote counts match between pages
+                let freshVoteCounts = { upvotes: 0, downvotes: 0 };
+                try {
+                  if (foundArticle.id) {
+                    const voteResponse = await fetch(`/api/vote/${foundArticle.id}?t=${Date.now()}`);
+                    if (voteResponse.ok) {
+                      const voteData = await voteResponse.json();
+                      freshVoteCounts = { 
+                        upvotes: voteData.upvotes || 0, 
+                        downvotes: voteData.downvotes || 0 
+                      };
+                    } else {
+                      // Fallback to data from search API
+                      freshVoteCounts = { upvotes: foundArticle.upvotes || 0, downvotes: foundArticle.downvotes || 0 };
+                    }
+                  }
+                } catch (voteError) {
+                  // Fallback to data from search API
+                  freshVoteCounts = { upvotes: foundArticle.upvotes || 0, downvotes: foundArticle.downvotes || 0 };
+                }
                 
                 // Use the real article content from search API
                 setArticle({
@@ -756,16 +828,15 @@ export default function DiscussionsPage() {
                   source: foundArticle.source?.name || foundArticle.source || 'Unknown Source',
                   url: foundArticle.url || '#',
                   publishedAt: foundArticle.publishedAt || new Date().toISOString(),
-                  upvotes: foundArticle.upvotes || 0,
-                  downvotes: foundArticle.downvotes || 0
+                  upvotes: freshVoteCounts.upvotes,
+                  downvotes: freshVoteCounts.downvotes,
+                  imageUrl: foundArticle.imageUrl || foundArticle.image || null
                 });
                 
                 // Clear any previous errors since we're showing content
                 setError('');
-                console.log('Real article content loaded from search API');
                 return;
               } else {
-                console.log('No articles found in search results, creating fallback');
                 // Fallback to placeholder if search also fails
                 setArticle({
                   id: articleId || 'unknown',
@@ -781,7 +852,6 @@ export default function DiscussionsPage() {
                 return;
               }
             } else {
-              console.log('Search API request failed with status:', searchResponse.status);
               // Fallback to placeholder if search API fails
               setArticle({
                 id: articleId || 'unknown',
@@ -797,7 +867,6 @@ export default function DiscussionsPage() {
               return;
             }
           } catch (searchError) {
-            console.error('Error fetching from search API:', searchError);
             // Fallback to placeholder if search API throws error
             setArticle({
               id: articleId || 'unknown',
@@ -814,27 +883,20 @@ export default function DiscussionsPage() {
           }
         } else {
           // Only log error for non-404 cases
-          console.error('Failed to fetch article:', res.status, res.statusText);
           setError('Failed to fetch article details');
         }
       }
     } catch (err) {
-      console.error('Error fetching article details:', err);
       // Try to fetch from search API if we have a title
       if (effectiveTitle) {
-        console.log('Error occurred, trying to fetch from search API');
         try {
-          console.log('Error occurred, searching for article with title:', effectiveTitle);
           const searchResponse = await fetch(`/api/search?q=${encodeURIComponent(effectiveTitle)}&limit=1`);
-          console.log('Search API response status after error:', searchResponse.status);
           
           if (searchResponse.ok) {
             const searchData = await searchResponse.json();
-            console.log('Search API response data after error:', searchData);
             
             if (searchData.success && searchData.results && searchData.results.length > 0) {
               const foundArticle = searchData.results[0];
-              console.log('Found article in search results after error:', foundArticle);
               
               // Use the real article content from search API
               setArticle({
@@ -849,21 +911,16 @@ export default function DiscussionsPage() {
               });
               
               setError('');
-              console.log('Real article content loaded from search API after error');
               return;
             } else {
-              console.log('No articles found in search results after error');
             }
           } else {
-            console.log('Search API request failed after error with status:', searchResponse.status);
           }
         } catch (searchError) {
-          console.error('Error fetching from search API:', searchError);
         }
       }
       
       // Fallback to placeholder if search API also fails
-      console.log('Creating placeholder article due to error');
       setArticle({
         id: articleId || 'unknown',
         title: effectiveTitle || 'Discussion Topic',
@@ -877,7 +934,6 @@ export default function DiscussionsPage() {
       
       // Clear any previous errors since we're showing content
       setError('');
-      console.log('Fallback article created after error');
     } finally {
       setLoading(false);
     }
@@ -930,7 +986,6 @@ export default function DiscussionsPage() {
 
   const fetchArticleDiscussions = async () => {
     try {
-      console.log('=== FETCHING ARTICLE DISCUSSIONS ===');
       setLoading(true);
       const token = await getToken();
       
@@ -943,7 +998,6 @@ export default function DiscussionsPage() {
       const persistentUserId = generateApiUserId(user?.id, isSignedIn);
       headers['x-persistent-user-id'] = persistentUserId;
       
-      console.log('Fetching with persistent user ID:', persistentUserId);
       
       // Fetch all global discussions with cache-busting timestamp
       const res = await fetch(`/api/discussions/user?t=${Date.now()}`, {
@@ -985,7 +1039,6 @@ export default function DiscussionsPage() {
                   updatedDiscussion.joinedAt = participation.joinedAt;
                 }
               } catch (error) {
-                console.error('Error checking participation:', error);
                 updatedDiscussion.hasJoined = false;
               }
             } else {
@@ -1010,7 +1063,6 @@ export default function DiscussionsPage() {
                   };
                 }
               } catch (error) {
-                console.error('Error fetching votes for top comment:', error);
               }
             }
             
@@ -1019,17 +1071,11 @@ export default function DiscussionsPage() {
         );
         
         // DIRECT SERVER DATA - NO LOCAL STATE
-        console.log('Setting article discussions:', discussionsWithVotesAndParticipation.length, 'discussions');
         setArticleDiscussions(discussionsWithVotesAndParticipation);
       } else {
         const errorText = await res.text();
-        console.error('=== FETCH ARTICLE DISCUSSIONS ERROR ===');
-        console.error('Failed to fetch discussions:', res.status, res.statusText, errorText);
       }
     } catch (err: any) {
-      console.error('=== FETCH ARTICLE DISCUSSIONS EXCEPTION ===');
-      console.error('Failed to fetch article discussions:', err);
-      console.error('Error stack:', err.stack);
       } finally {
         setLoading(false);
       }
@@ -1055,9 +1101,6 @@ export default function DiscussionsPage() {
       // Use centralized user ID manager for consistent user identification
       const persistentUserId = generateApiUserId(user?.id, isSignedIn);
       
-      console.log('=== LEAVE DISCUSSION DEBUG ===');
-      console.log('Discussion ID:', confirmationModal.id);
-      console.log('Consistent User ID:', persistentUserId);
       
       const res = await fetch(`/api/discussions/user`, {
         method: 'DELETE',
@@ -1073,7 +1116,6 @@ export default function DiscussionsPage() {
         
         if (!res.ok) {
         const errorData = await res.json();
-        console.error('DELETE error response:', errorData);
         throw new Error(errorData.error || 'Failed to leave discussion');
       }
       
@@ -1086,9 +1128,6 @@ export default function DiscussionsPage() {
         
         toast.success('Left discussion successfully');
     } catch (err: any) {
-      console.error('=== LEAVE DISCUSSION ERROR ===');
-      console.error('Error leaving discussion:', err);
-      console.error('Error stack:', err.stack);
       toast.error(err.message || 'Failed to leave discussion');
     } finally {
       setIsDeleting(false);
@@ -1157,10 +1196,6 @@ export default function DiscussionsPage() {
   };
 
   const loadUserDiscussionReplies = async (discussionId: string) => {
-    console.log('=== LOADING USER DISCUSSION REPLIES ===');
-    console.log('Discussion ID:', discussionId);
-    console.log('Current user:', user?.id);
-    console.log('Is signed in:', isSignedIn);
     setLoading(true);
     setError('');
     try {
@@ -1168,9 +1203,6 @@ export default function DiscussionsPage() {
       
       if (response.ok) {
         const data = await response.json();
-        console.log('Raw API response:', data);
-        console.log('Number of replies:', data.replies?.length || 0);
-        console.log('All replies:', data.replies);
         
         if (data.replies) {
           // Convert user discussion replies to the same format as comments
@@ -1178,7 +1210,8 @@ export default function DiscussionsPage() {
             id: reply.id,
             content: reply.content,
             author: reply.author,
-            userId: reply.user_id || '',
+            userId: reply.userId || reply.user_id || (reply.user as any)?.id || '',
+            user_id: reply.user_id || reply.userId || (reply.user as any)?.id || '', // Keep both for compatibility
             created_at: reply.created_at,
             createdAt: reply.created_at,
             timestamp: reply.created_at,
@@ -1230,22 +1263,17 @@ export default function DiscussionsPage() {
             return acc;
           }, {} as Record<string, { upvotes: number; downvotes: number }>);
           
-          console.log('Formatted replies:', hierarchicalReplies);
-          console.log('Setting vote counts:', votesObj);
           setComments(hierarchicalReplies);
           setCommentVotes(votesObj);
         } else {
-          console.log('No replies found');
           setComments([]);
         }
       } else {
         const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        console.error('Error loading replies:', errorData);
         setError('Failed to load replies');
         setComments([]);
       }
     } catch (error) {
-      console.error('Error loading user discussion replies:', error);
       setError('Failed to load replies');
       setComments([]);
     } finally {
@@ -1254,10 +1282,6 @@ export default function DiscussionsPage() {
   };
 
   const handleSelectDiscussion = (discussion: any) => {
-    console.log('=== SELECTING DISCUSSION ===');
-    console.log('Discussion object:', discussion);
-    console.log('Discussion type:', discussion.type);
-    console.log('Discussion ID:', discussion.id);
     
     setSelectedDiscussion(discussion);
     
@@ -1267,10 +1291,8 @@ export default function DiscussionsPage() {
     
     // If it's a user discussion, load its replies
     if (discussion.type === 'user') {
-      console.log('Loading user discussion replies');
       loadUserDiscussionReplies(discussion.id);
     } else {
-      console.log('Loading regular discussion comments');
       // For regular discussions, load comments based on the discussion's article_id
       if (discussion.article_id) {
         // Generate UUID for the article_id (same as we do for articles)
@@ -1278,7 +1300,6 @@ export default function DiscussionsPage() {
         const hash = crypto.createHash('md5').update(discussion.article_id).digest('hex');
         const uuidArticleId = `${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}`;
         
-        console.log('Generated UUID for article:', uuidArticleId);
         // Load comments for this article
         fetchCommentsForArticle(uuidArticleId);
       }
@@ -1416,7 +1437,6 @@ export default function DiscussionsPage() {
           // Show specific error message for table setup
           if (errorData.error && errorData.error.includes('table not set up')) {
             toast.error('Replies feature needs to be set up. Please contact support.');
-            console.error('Database setup required:', errorData.instructions);
           } else {
             throw new Error(errorData.error || 'Failed to post reply');
           }
@@ -1582,7 +1602,6 @@ export default function DiscussionsPage() {
         
         // For user discussions, skip optimistic updates and always refresh from server
         if (isUserDiscussion && selectedDiscussion) {
-          console.log('User discussion - refreshing from server');
           await loadUserDiscussionReplies(selectedDiscussion.id);
         } else if (newReply.reply) {
           // Only use optimistic updates for non-user discussions
@@ -1626,13 +1645,11 @@ export default function DiscussionsPage() {
         // Show specific error message for table setup
         if (errorData.error && errorData.error.includes('table not set up')) {
           toast.error('Replies feature needs to be set up. Please contact support.');
-          console.error('Database setup required:', errorData.instructions);
         } else {
           throw new Error(errorData.error || 'Failed to post reply');
         }
       }
     } catch (err: any) {
-      console.error('Error posting reply:', err);
       setError(err.message || 'Failed to post reply');
       toast.error(err.message || 'Failed to post reply');
     } finally {
@@ -1694,7 +1711,6 @@ export default function DiscussionsPage() {
         toast.error('Failed to submit report');
       }
     } catch (error) {
-      console.error('Error submitting report:', error);
       toast.error('Failed to submit report');
     } finally {
       setIsSubmittingReport(false);
@@ -1773,7 +1789,6 @@ export default function DiscussionsPage() {
       window.dispatchEvent(new CustomEvent('refreshUserQuestions'));
       toast.success('Question deleted successfully');
     } catch (err: any) {
-      console.error('Delete question error:', err);
       toast.error(err.message || 'Failed to delete question');
     } finally {
       setIsDeleting(false);
@@ -1840,7 +1855,6 @@ export default function DiscussionsPage() {
         toast.error('Failed to update pin status');
       }
     } catch (error) {
-      console.error('Error pinning discussion:', error);
       toast.error('Error updating pin status');
     }
   };
@@ -1935,11 +1949,44 @@ export default function DiscussionsPage() {
                       )}
                     </div>
                   </div>
-                    <p className="text-sm text-gray-500 mb-2">
-                      {formatTimeAgo(discussion.createdAt ? new Date(discussion.createdAt) : new Date())} • {discussion.commentCount} comments
-                    </p>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-sm text-gray-500">
+                        {formatTimeAgo(discussion.createdAt ? new Date(discussion.createdAt) : new Date())} • {discussion.commentCount || discussion.comment_count || 0} {discussion.commentCount === 1 || discussion.comment_count === 1 ? 'comment' : 'comments'}
+                      </p>
+                      {/* Display vote counts for the discussion */}
+                      <div className="flex items-center gap-2 text-sm text-gray-600">
+                        <DiscussionVoteButtons
+                          discussionId={discussion.id}
+                          initialUpvotes={discussion.upvotes || 0}
+                          initialDownvotes={discussion.downvotes || 0}
+                          onVoteUpdate={(newCounts) => {
+                            // Update the discussion in the list with new vote counts
+                            setArticleDiscussions(prev => 
+                              prev.map(d => 
+                                d.id === discussion.id 
+                                  ? { ...d, upvotes: newCounts.upvotes, downvotes: newCounts.downvotes }
+                                  : d
+                              )
+                            );
+                          }}
+                        />
+                      </div>
+                    </div>
                     {discussion.type === 'user' ? (
-                      <p className="text-gray-500 mb-3 text-sm">Click "View Discussion" to read the full post and replies</p>
+                      <>
+                        <p className="text-sm text-gray-500 mb-2">
+                          Asked by {safeRender(cleanAuthorName(discussion.author) || discussion.user?.username || 'Anonymous')}
+                          <PoliticalAffiliationBadge 
+                            affiliation={discussion.author && discussion.author.includes('|') 
+                              ? discussion.author.split('|')[1] 
+                              : (discussion.user?.politicalAffiliation || getPreference('politicalAffiliation', 'Not Affiliated')) !== 'Not Affiliated'
+                                ? (discussion.user?.politicalAffiliation || getPreference('politicalAffiliation', 'Not Affiliated'))
+                                : null
+                            } 
+                          />
+                        </p>
+                        <p className="text-gray-500 mb-3 text-sm">Click "View Discussion" to read the full post and replies</p>
+                      </>
                     ) : (
                       <p className="text-gray-700 mb-3">{discussion.description}</p>
                     )}
@@ -2054,15 +2101,14 @@ export default function DiscussionsPage() {
           <div className="mb-2">
             <h1 className="text-3xl font-bold">Discussions</h1>
           </div>
-        {loading && (postId || articleId) && (
-          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
-            <div className="animate-pulse">
-              <div className="h-6 bg-gray-200 rounded w-3/4 mb-4"></div>
-              <div className="h-4 bg-gray-200 rounded w-1/4 mb-4"></div>
-              <div className="space-y-2">
-                <div className="h-4 bg-gray-200 rounded"></div>
-                <div className="h-4 bg-gray-200 rounded w-5/6"></div>
-                <div className="h-4 bg-gray-200 rounded w-4/6"></div>
+        {loading && (postId || articleId || effectiveTitle) && (
+          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm mb-6">
+            <div className="flex items-center justify-center py-12">
+              <div className="flex flex-col items-center space-y-4">
+                <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent"></div>
+                <p className="text-gray-600 text-lg">
+                  {articleId || effectiveTitle ? 'Loading article and comments...' : 'Loading discussion...'}
+                </p>
               </div>
             </div>
           </div>
@@ -2094,24 +2140,39 @@ export default function DiscussionsPage() {
             </div>
           </div>
         )}
-        {loading && articleId && (
+        {(loading && articleId) && (
           <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
-            <div className="flex items-center justify-center py-8">
-              <div className="flex items-center space-x-3">
-                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
-                <span className="text-gray-600">Loading article...</span>
+            <div className="flex items-center justify-center py-12">
+              <div className="flex flex-col items-center space-y-4">
+                <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent"></div>
+                <span className="text-gray-600 text-lg">Loading article and comments...</span>
               </div>
             </div>
           </div>
         )}
         {article && !loading && (
-          <div className="bg-white rounded-lg p-6 border border-gray-200 shadow-sm">
-            <div className="space-y-4">
+          <div className="bg-white rounded-lg overflow-hidden border border-gray-200 shadow-sm">
+            {/* Image Preview - temporarily removed */}
+            {/* {article.imageUrl && article.imageUrl !== 'null' && article.imageUrl.trim() !== '' && (
+              <div className="w-full overflow-hidden">
+                <img 
+                  src={article.imageUrl} 
+                  alt={article.title}
+                  className="w-full h-48 object-cover hover:scale-105 transition-transform duration-300 cursor-pointer"
+                  onClick={() => window.open(article.url, '_blank')}
+                  onError={(e) => {
+                    // Hide image if it fails to load
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              </div>
+            )} */}
+            <div className="p-6 space-y-4">
               <div>
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">{article.title}</h2>
                 <div className="flex items-center gap-4 text-sm text-gray-500 mb-3">
                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-medium">
-                    {safeRender(article.source)}
+                    {capitalizeAuthorName(safeRender(article.source))}
                   </span>
                   <span>{formatTimeAgo(article.publishedAt ? new Date(article.publishedAt) : new Date())}</span>
                 </div>
@@ -2123,28 +2184,107 @@ export default function DiscussionsPage() {
               
               <div className="flex items-center justify-between pt-4 border-t border-gray-200">
                 <div className="flex items-center gap-3">
+                  {/* Vote buttons for the article */}
+                  {article.id && (
+                    <ArticleVoteButtons 
+                      postId={article.id} 
+                      initialUpvotes={article.upvotes || 0} 
+                      initialDownvotes={article.downvotes || 0} 
+                    />
+                  )}
                   <button
-                    onClick={() => {
-                      handleAuthAction('join discussion', () => {
-                        // Scroll to comment section
-                        const commentSection = document.querySelector('form[onSubmit]');
-                        if (commentSection) {
-                          commentSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                        }
+                    onClick={async () => {
+                      const canProceed = handleAuthAction('join discussion', () => {
+                        // This will only run if user is signed in
                       });
+                      
+                      if (!canProceed || isJoiningDiscussion) {
+                        return;
+                      }
+                      
+                      setIsJoiningDiscussion(true);
+                      
+                      try {
+                        const token = await getToken();
+                        const persistentUserId = generateApiUserId(user?.id, isSignedIn);
+                        
+                        // Create or get the discussion for this article
+                        const discussionResponse = await fetch(`/api/discussions/user`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${token}`,
+                            'x-persistent-user-id': persistentUserId
+                          },
+                          body: JSON.stringify({
+                            title: article.title,
+                            content: `Discussion about: ${article.title}`,
+                            type: 'ARTICLE',
+                            articleId: article.id || articleId,
+                            persistentUserId: persistentUserId,
+                            articleSource: typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown'
+                          }),
+                        });
+                        
+                        if (discussionResponse.ok) {
+                          const discussionData = await discussionResponse.json();
+                          const discussionId = discussionData.discussion?.id || discussionData.id;
+                          
+                          // Join as participant
+                          await fetch(`/api/discussions/participants`, {
+                            method: 'POST',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${token}`,
+                              'x-persistent-user-id': persistentUserId
+                            },
+                            body: JSON.stringify({
+                              discussionId: discussionId
+                            }),
+                          });
+                          
+                          // Navigate to the discussion page
+                          if (discussionId) {
+                            window.location.href = `/discussions/${discussionId}`;
+                          } else {
+                            // Fallback: refresh to show comments
+                            window.location.reload();
+                          }
+                        } else {
+                          // If discussion creation fails, just refresh to show existing discussion
+                          window.location.reload();
+                        }
+                      } catch (error) {
+                        setIsJoiningDiscussion(false);
+                        // Fallback: refresh page
+                        window.location.reload();
+                      }
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors text-sm font-medium"
+                    disabled={isJoiningDiscussion}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors text-sm font-medium disabled:bg-green-400 disabled:cursor-not-allowed"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                    </svg>
-                    Join Discussion
+                    {isJoiningDiscussion ? (
+                      <>
+                        <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        Joining...
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                        </svg>
+                        Join Discussion
+                      </>
+                    )}
                   </button>
                 </div>
                 <a
-                  href={article.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={article.url || '#'}
+                  target={article.url && article.url.startsWith('http') ? '_blank' : undefined}
+                  rel={article.url && article.url.startsWith('http') ? 'noopener noreferrer' : undefined}
                   className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
                 >
                   Read Full Article
@@ -2247,7 +2387,12 @@ export default function DiscussionsPage() {
       )}
       
       {loading ? (
-        <div className="text-muted-foreground">Loading comments...</div>
+        <div className="flex items-center justify-center py-12">
+          <div className="flex flex-col items-center space-y-4">
+            <div className="animate-spin rounded-full h-10 w-10 border-3 border-blue-600 border-t-transparent"></div>
+            <p className="text-gray-600">Loading comments...</p>
+          </div>
+        </div>
       ) : error ? (
         <div className="text-red-500 font-medium mb-4">{error}</div>
       ) : comments.length > 0 ? (
@@ -2259,6 +2404,7 @@ export default function DiscussionsPage() {
                   {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                 </span>
                 <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(comment, user, getPreference)} />
+                <ReferralBadge referralCount={(comment.user as any)?.referralCount} />
                 <span className="text-xs text-gray-500 ml-2">
                   {formatTimeAgo(comment.createdAt ? new Date(comment.createdAt) : new Date())}
                 </span>
@@ -2294,7 +2440,7 @@ export default function DiscussionsPage() {
                 })()}
               </div>
               <div className="flex items-center gap-2">
-                <div className="text-gray-800 flex-1">{comment.content}</div>
+                <div className="text-gray-800 flex-1 whitespace-pre-wrap">{comment.content}</div>
                 <div className="flex items-center gap-2">
                   <CommentVoteButtons
                     commentId={comment.id}
@@ -2582,6 +2728,24 @@ export default function DiscussionsPage() {
           </div>
         </div>
       </footer>
+      
+      {/* Article Modal */}
+      {showArticleModal && article && (
+        <ArticleModal
+          article={{
+            id: article.id,
+            title: article.title,
+            content: article.content || article.description || 'No content available',
+            source: typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown',
+            url: article.url || '#',
+            publishedAt: article.publishedAt || new Date().toISOString(),
+            commentCount: article.comments || 0,
+            upvotes: article.upvotes || 0,
+            downvotes: article.downvotes || 0
+          }}
+          onClose={() => setShowArticleModal(false)}
+        />
+      )}
     </>
   );
 }
@@ -2606,19 +2770,35 @@ function UserDiscussionsTab({
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState<'recent' | 'oldest' | 'popular'>('recent');
   const { isSignedIn, getToken } = useAuthSafe();
   const { user } = useUserSafe();
 
-  // Filter questions based on search term
-  const filteredQuestions = Array.isArray(userQuestions) ? userQuestions.filter(question => {
-    if (!searchTerm.trim()) return true;
-    const searchLower = searchTerm.toLowerCase();
-    return (
-      question.title.toLowerCase().includes(searchLower) ||
-      question.content.toLowerCase().includes(searchLower) ||
-      question.user?.username?.toLowerCase().includes(searchLower)
-    );
-  }) : [];
+  // Filter and sort questions based on search term and sort option
+  const filteredAndSortedQuestions = Array.isArray(userQuestions) ? userQuestions
+    .filter(question => {
+      if (!searchTerm.trim()) return true;
+      const searchLower = searchTerm.toLowerCase();
+      return (
+        question.title.toLowerCase().includes(searchLower) ||
+        question.content.toLowerCase().includes(searchLower) ||
+        question.user?.username?.toLowerCase().includes(searchLower)
+      );
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case 'recent':
+          return new Date(b.created_at || b.createdAt).getTime() - new Date(a.created_at || a.createdAt).getTime();
+        case 'oldest':
+          return new Date(a.created_at || a.createdAt).getTime() - new Date(b.created_at || b.createdAt).getTime();
+        case 'popular':
+          const aScore = (a.upvotes || 0) - (a.downvotes || 0) + (a.comment_count || 0);
+          const bScore = (b.upvotes || 0) - (b.downvotes || 0) + (b.comment_count || 0);
+          return bScore - aScore;
+        default:
+          return 0;
+      }
+    }) : [];
 
 
   useEffect(() => {
@@ -2642,17 +2822,11 @@ function UserDiscussionsTab({
       const response = await fetch(`/api/discussions/user-questions-simple?t=${Date.now()}`);
       if (response.ok) {
         const data = await response.json();
-        console.log('=== FETCHED USER QUESTIONS DEBUG ===');
-        console.log('Raw API response:', data);
-        console.log('Questions array:', data.questions);
         if (data.questions && data.questions.length > 0) {
-          console.log('First question author:', data.questions[0].author);
-          console.log('First question data:', data.questions[0]);
         }
         setUserQuestions(data.questions || []);
       }
     } catch (error) {
-      console.error('Error fetching user questions:', error);
     } finally {
       setLoading(false);
     }
@@ -2712,7 +2886,6 @@ function UserDiscussionsTab({
         toast.error(error.error || 'Failed to post discussion');
       }
     } catch (error) {
-      console.error('Error posting discussion:', error);
       toast.error('Error posting discussion');
     } finally {
       setIsSubmitting(false);
@@ -2810,9 +2983,29 @@ function UserDiscussionsTab({
           </div>
           {searchTerm && (
             <p className="text-sm text-gray-600 mt-2">
-              {filteredQuestions.length} of {userQuestions.length} discussions match "{searchTerm}"
+              {filteredAndSortedQuestions.length} of {userQuestions.length} discussions match "{searchTerm}"
             </p>
           )}
+        </div>
+      )}
+
+      {/* Sorting Filter */}
+      {userQuestions.length > 0 && (
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-semibold text-gray-900">User Discussions ({userQuestions.length})</h3>
+          <div className="flex items-center gap-2">
+            <label htmlFor="user-sort-filter" className="text-sm text-gray-600">Sort by:</label>
+            <select
+              id="user-sort-filter"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'recent' | 'oldest' | 'popular')}
+              className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            >
+              <option value="recent">Most Recent</option>
+              <option value="oldest">Oldest</option>
+              <option value="popular">Most Popular</option>
+            </select>
+          </div>
         </div>
       )}
 
@@ -2822,8 +3015,8 @@ function UserDiscussionsTab({
           <div className="text-center py-12">
             <p className="text-muted-foreground">Loading discussions...</p>
           </div>
-        ) : filteredQuestions.length > 0 ? (
-          filteredQuestions.map((question) => (
+        ) : filteredAndSortedQuestions.length > 0 ? (
+          filteredAndSortedQuestions.map((question) => (
             <UserQuestionCard 
               key={question.id} 
               question={question} 
@@ -2890,7 +3083,6 @@ function UserQuestionCard({
           setAnswerCount(actualCount);
         }
       } catch (error) {
-        console.error('Error fetching actual reply count:', error);
       }
     };
 
@@ -2898,6 +3090,28 @@ function UserQuestionCard({
   }, [question.id]);
   const [answerFilter, setAnswerFilter] = useState<'popular' | 'recent' | 'oldest'>('popular');
   const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
+
+  // Fetch fresh vote counts when component mounts or question changes
+  useEffect(() => {
+    const fetchFreshVotes = async () => {
+      try {
+        const response = await fetch(`/api/discussions/user-questions/${question.id}/vote?t=${Date.now()}`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.upvotes !== undefined || data.downvotes !== undefined) {
+            setQuestionVotes({ 
+              upvotes: data.upvotes ?? 0, 
+              downvotes: data.downvotes ?? 0 
+            });
+          }
+        }
+      } catch (error) {
+        // Silently fail - component will use initial values
+      }
+    };
+
+    fetchFreshVotes();
+  }, [question.id]);
   const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});
   const [nestedReplies, setNestedReplies] = useState<{ [answerId: string]: any[] }>({});
   const [newNestedReply, setNewNestedReply] = useState<{ [answerId: string]: string }>({});
@@ -2946,7 +3160,6 @@ function UserQuestionCard({
         setAnswerCount(data.answers?.length || 0);
       }
     } catch (error) {
-      console.error('Error fetching answers:', error);
     }
   };
 
@@ -3012,7 +3225,6 @@ function UserQuestionCard({
         toast.error(error.error || 'Failed to post reply');
       }
     } catch (error) {
-      console.error('Error posting reply:', error);
       toast.error('Error posting reply');
     } finally {
       setIsSubmittingAnswer(false);
@@ -3154,7 +3366,6 @@ function UserQuestionCard({
         fetchNestedReplies(answerId);
       }
     } catch (error) {
-      console.error('Error submitting nested reply:', error);
     } finally {
       setIsSubmittingNestedReply(prev => ({ ...prev, [answerId]: false }));
     }
@@ -3168,19 +3379,12 @@ function UserQuestionCard({
         setNestedReplies(prev => ({ ...prev, [answerId]: replies }));
       }
     } catch (error) {
-      console.error('Error fetching nested replies:', error);
     }
   };
 
 
 
   // Debug logging for question data
-  console.log('=== USER QUESTION CARD DEBUG ===');
-  console.log('Question data:', question);
-  console.log('Question author:', question.author);
-  console.log('Question user:', question.user);
-  console.log('Clean author name:', cleanAuthorName(question.author));
-  console.log('Final display name:', safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous'));
 
   return (
     <div className="bg-white rounded-lg p-6 border border-gray-200">
@@ -3190,7 +3394,7 @@ function UserQuestionCard({
           <p className="text-sm text-gray-500 mb-3">
             Asked by {safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous')}
             <PoliticalAffiliationBadge affiliation={getCommentPoliticalAffiliation(question, user, getPreference)} />
-            <span className="ml-2">• {formatTimeAgo(question.createdAt ? new Date(question.createdAt) : new Date())}</span>
+            <span className="ml-2">• {formatTimeAgo(question.created_at ? new Date(question.created_at) : question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -3364,15 +3568,65 @@ function UserQuestionVoteButtons({
   const { isSignedIn } = useAuthSafe();
   const [showSignInPrompt, setShowSignInPrompt] = useState(false);
 
+  // Track if we've fetched fresh votes to avoid overwriting with stale initial values
+  const hasFetchedFreshVotes = useRef(false);
+  const lastQuestionId = useRef<string | null>(null);
+
+  // Reset the fetch flag when question ID changes
+  useEffect(() => {
+    if (lastQuestionId.current !== questionId) {
+      hasFetchedFreshVotes.current = false;
+      lastQuestionId.current = questionId;
+    }
+  }, [questionId]);
+
   // Get current vote state from global context
   const voteState = getVoteState(questionId, 'user-question');
-  const { upvotes, downvotes, userVote, loading } = voteState;
+  // Use fallback values if undefined (0 or initial values)
+  const upvotes = voteState.upvotes !== undefined ? voteState.upvotes : (initialUpvotes || 0);
+  const downvotes = voteState.downvotes !== undefined ? voteState.downvotes : (initialDownvotes || 0);
+  const { userVote, loading } = voteState;
 
-  // Initialize vote state if not already set
+  // Fetch fresh votes function
+  const fetchFreshVotes = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/discussions/user-questions/${questionId}/vote?t=${Date.now()}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.upvotes !== undefined || data.downvotes !== undefined) {
+          const freshUpvotes = data.upvotes ?? 0;
+          const freshDownvotes = data.downvotes ?? 0;
+          
+          // Mark that we've fetched fresh votes to prevent overwriting with stale initial values
+          hasFetchedFreshVotes.current = true;
+          
+          updateVoteState(questionId, 'user-question', {
+            upvotes: freshUpvotes,
+            downvotes: freshDownvotes,
+            userVote: data.userVote || null,
+            loading: false
+          });
+          onVoteUpdate({ upvotes: freshUpvotes, downvotes: freshDownvotes });
+        }
+      }
+    } catch (error) {
+      // Fallback to initial values if fetch fails, but don't mark as fetched
+      // so we can try again if initial values update
+    }
+  }, [questionId, updateVoteState, onVoteUpdate]);
+
+  // Initialize vote state if not already set, but only if we haven't fetched fresh votes yet
   useEffect(() => {
     const currentState = getVoteState(questionId, 'user-question');
-    // Only initialize if global state is empty and we have initial values
-    if ((!currentState.upvotes && !currentState.downvotes) && initialUpvotes >= 0 && initialDownvotes >= 0) {
+    // Only initialize if global state is empty and we have initial values, and haven't fetched fresh votes
+    // CRITICAL: Don't sync if initial values are 0-0, as this might be stale data from API
+    if (!hasFetchedFreshVotes.current && (currentState.upvotes === undefined || currentState.downvotes === undefined) && initialUpvotes >= 0 && initialDownvotes >= 0) {
+      // If initial values are 0-0, don't sync them - wait for fresh fetch
+      if (initialUpvotes === 0 && initialDownvotes === 0) {
+        // Don't sync 0-0 values - let fresh fetch handle it
+        return;
+      }
+      
       updateVoteState(questionId, 'user-question', {
         upvotes: initialUpvotes,
         downvotes: initialDownvotes,
@@ -3382,12 +3636,48 @@ function UserQuestionVoteButtons({
     }
   }, [questionId, initialUpvotes, initialDownvotes, getVoteState, updateVoteState]);
 
-  // Load user's vote status when component mounts or user signs in
+  // Always fetch fresh votes immediately when component mounts
   useEffect(() => {
+    fetchFreshVotes();
     if (isSignedIn) {
       loadUserVote(questionId, 'user-question');
     }
-  }, [isSignedIn, questionId, loadUserVote]);
+  }, [questionId, isSignedIn, loadUserVote, fetchFreshVotes]);
+
+  // Refresh votes when page becomes visible (user navigates back) or on focus
+  useEffect(() => {
+    // Fetch immediately on mount and when questionId changes
+    fetchFreshVotes();
+    
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        // Refresh votes when page becomes visible
+        fetchFreshVotes();
+      }
+    };
+
+    const handleFocus = () => {
+      // Also refresh when window regains focus (user navigates back)
+      fetchFreshVotes();
+    };
+
+    // Use popstate to detect browser back/forward navigation
+    const handlePopState = () => {
+      setTimeout(() => {
+        fetchFreshVotes();
+      }, 100);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('popstate', handlePopState);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [fetchFreshVotes]);
 
   const handleVoteClick = async (value: 1 | -1) => {
     if (!isSignedIn) {
@@ -3403,26 +3693,29 @@ function UserQuestionVoteButtons({
 
     // Update parent component immediately for optimistic UI
     const currentState = getVoteState(questionId, 'user-question');
-    let newUpvotes = currentState.upvotes;
-    let newDownvotes = currentState.downvotes;
+    // Use fallback values if undefined (0 or initial values)
+    const currentUpvotes = currentState.upvotes !== undefined ? currentState.upvotes : (initialUpvotes || 0);
+    const currentDownvotes = currentState.downvotes !== undefined ? currentState.downvotes : (initialDownvotes || 0);
+    let newUpvotes = currentUpvotes;
+    let newDownvotes = currentDownvotes;
 
     if (value === 1) {
       if (currentState.userVote === 'upvote') {
-        newUpvotes = currentState.upvotes - 1;
+        newUpvotes = currentUpvotes - 1;
       } else if (currentState.userVote === 'downvote') {
-        newUpvotes = currentState.upvotes + 1;
-        newDownvotes = Math.max(0, currentState.downvotes - 1);
+        newUpvotes = currentUpvotes + 1;
+        newDownvotes = Math.max(0, currentDownvotes - 1);
       } else {
-        newUpvotes = currentState.upvotes + 1;
+        newUpvotes = currentUpvotes + 1;
       }
     } else {
       if (currentState.userVote === 'downvote') {
-        newDownvotes = currentState.downvotes - 1;
+        newDownvotes = currentDownvotes - 1;
       } else if (currentState.userVote === 'upvote') {
-        newDownvotes = currentState.downvotes + 1;
-        newUpvotes = Math.max(0, currentState.upvotes - 1);
+        newDownvotes = currentDownvotes + 1;
+        newUpvotes = Math.max(0, currentUpvotes - 1);
       } else {
-        newDownvotes = currentState.downvotes + 1;
+        newDownvotes = currentDownvotes + 1;
       }
     }
 
@@ -3434,7 +3727,9 @@ function UserQuestionVoteButtons({
     if (success) {
       // Update parent with final server state
       const finalState = getVoteState(questionId, 'user-question');
-      onVoteUpdate({ upvotes: finalState.upvotes, downvotes: finalState.downvotes });
+      const finalUpvotes = finalState.upvotes !== undefined ? finalState.upvotes : (initialUpvotes || 0);
+      const finalDownvotes = finalState.downvotes !== undefined ? finalState.downvotes : (initialDownvotes || 0);
+      onVoteUpdate({ upvotes: finalUpvotes, downvotes: finalDownvotes });
     }
   };
 
