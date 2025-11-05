@@ -3092,8 +3092,20 @@ function UserQuestionCard({
   const [questionVotes, setQuestionVotes] = useState({ upvotes: question.upvotes || 0, downvotes: question.downvotes || 0 });
 
   // Fetch fresh vote counts when component mounts or question changes
+  // Use ref to prevent duplicate fetches
+  const isFetchingVotesRef = useRef(false);
+  const lastQuestionFetchRef = useRef<string | null>(null);
+  
   useEffect(() => {
+    // Skip if we're already fetching or if we just fetched this question
+    if (isFetchingVotesRef.current || lastQuestionFetchRef.current === question.id) {
+      return;
+    }
+    
     const fetchFreshVotes = async () => {
+      isFetchingVotesRef.current = true;
+      lastQuestionFetchRef.current = question.id;
+      
       try {
         const response = await fetch(`/api/discussions/user-questions/${question.id}/vote?t=${Date.now()}`);
         if (response.ok) {
@@ -3107,6 +3119,8 @@ function UserQuestionCard({
         }
       } catch (error) {
         // Silently fail - component will use initial values
+      } finally {
+        isFetchingVotesRef.current = false;
       }
     };
 
@@ -3587,8 +3601,33 @@ function UserQuestionVoteButtons({
   const downvotes = voteState.downvotes !== undefined ? voteState.downvotes : (initialDownvotes || 0);
   const { userVote, loading } = voteState;
 
-  // Fetch fresh votes function
+  // Track if we're currently fetching to prevent duplicate requests
+  const isFetchingRef = useRef(false);
+  const lastFetchTimeRef = useRef(0);
+  // Use ref to access latest onVoteUpdate without causing dependency loops
+  const onVoteUpdateRef = useRef(onVoteUpdate);
+  
+  // Keep ref updated
+  useEffect(() => {
+    onVoteUpdateRef.current = onVoteUpdate;
+  }, [onVoteUpdate]);
+  
+  // Fetch fresh votes function with debouncing and duplicate prevention
   const fetchFreshVotes = useCallback(async () => {
+    // Prevent duplicate simultaneous requests
+    if (isFetchingRef.current) {
+      return;
+    }
+    
+    // Debounce: Don't fetch if we just fetched in the last 500ms
+    const now = Date.now();
+    if (now - lastFetchTimeRef.current < 500) {
+      return;
+    }
+    
+    isFetchingRef.current = true;
+    lastFetchTimeRef.current = now;
+    
     try {
       const response = await fetch(`/api/discussions/user-questions/${questionId}/vote?t=${Date.now()}`);
       if (response.ok) {
@@ -3606,14 +3645,17 @@ function UserQuestionVoteButtons({
             userVote: data.userVote || null,
             loading: false
           });
-          onVoteUpdate({ upvotes: freshUpvotes, downvotes: freshDownvotes });
+          // Use ref to call latest onVoteUpdate
+          onVoteUpdateRef.current({ upvotes: freshUpvotes, downvotes: freshDownvotes });
         }
       }
     } catch (error) {
       // Fallback to initial values if fetch fails, but don't mark as fetched
       // so we can try again if initial values update
+    } finally {
+      isFetchingRef.current = false;
     }
-  }, [questionId, updateVoteState, onVoteUpdate]);
+  }, [questionId, updateVoteState]); // Stable dependencies - no onVoteUpdate
 
   // Initialize vote state if not already set, but only if we haven't fetched fresh votes yet
   useEffect(() => {
@@ -3636,36 +3678,40 @@ function UserQuestionVoteButtons({
     }
   }, [questionId, initialUpvotes, initialDownvotes, getVoteState, updateVoteState]);
 
-  // Always fetch fresh votes immediately when component mounts
+  // Fetch fresh votes and load user vote on mount - ONLY ONCE
   useEffect(() => {
+    // Only fetch once on mount or when questionId changes
     fetchFreshVotes();
     if (isSignedIn) {
       loadUserVote(questionId, 'user-question');
     }
-  }, [questionId, isSignedIn, loadUserVote, fetchFreshVotes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionId]); // Only depend on questionId, not the callback functions
 
   // Refresh votes when page becomes visible (user navigates back) or on focus
+  // This is separate from the mount effect to avoid duplicate calls
   useEffect(() => {
-    // Fetch immediately on mount and when questionId changes
-    fetchFreshVotes();
-    
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        // Refresh votes when page becomes visible
-        fetchFreshVotes();
+        // Debounced refresh when page becomes visible
+        setTimeout(() => {
+          fetchFreshVotes();
+        }, 300);
       }
     };
 
     const handleFocus = () => {
-      // Also refresh when window regains focus (user navigates back)
-      fetchFreshVotes();
+      // Debounced refresh when window regains focus
+      setTimeout(() => {
+        fetchFreshVotes();
+      }, 300);
     };
 
     // Use popstate to detect browser back/forward navigation
     const handlePopState = () => {
       setTimeout(() => {
         fetchFreshVotes();
-      }, 100);
+      }, 300);
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -3677,7 +3723,29 @@ function UserQuestionVoteButtons({
       window.removeEventListener('focus', handleFocus);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [fetchFreshVotes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Empty deps - only set up listeners once
+
+  // Sync vote state changes to parent component (for optimistic UI updates)
+  // Use a ref to prevent infinite loops from onVoteUpdate changing
+  const lastSyncedUpvotes = useRef<number | undefined>(undefined);
+  const lastSyncedDownvotes = useRef<number | undefined>(undefined);
+  
+  useEffect(() => {
+    // Only update parent if voteState has been set (not undefined) AND values have changed
+    if (voteState.upvotes !== undefined && 
+        voteState.downvotes !== undefined &&
+        (voteState.upvotes !== lastSyncedUpvotes.current || 
+         voteState.downvotes !== lastSyncedDownvotes.current)) {
+      lastSyncedUpvotes.current = voteState.upvotes;
+      lastSyncedDownvotes.current = voteState.downvotes;
+      onVoteUpdate({ 
+        upvotes: voteState.upvotes, 
+        downvotes: voteState.downvotes 
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voteState.upvotes, voteState.downvotes]); // Removed onVoteUpdate to prevent loops
 
   const handleVoteClick = async (value: 1 | -1) => {
     if (!isSignedIn) {
@@ -3691,46 +3759,9 @@ function UserQuestionVoteButtons({
     setFlash(voteType === 'upvote' ? 'up' : 'down');
     setTimeout(() => setFlash(null), 200);
 
-    // Update parent component immediately for optimistic UI
-    const currentState = getVoteState(questionId, 'user-question');
-    // Use fallback values if undefined (0 or initial values)
-    const currentUpvotes = currentState.upvotes !== undefined ? currentState.upvotes : (initialUpvotes || 0);
-    const currentDownvotes = currentState.downvotes !== undefined ? currentState.downvotes : (initialDownvotes || 0);
-    let newUpvotes = currentUpvotes;
-    let newDownvotes = currentDownvotes;
-
-    if (value === 1) {
-      if (currentState.userVote === 'upvote') {
-        newUpvotes = currentUpvotes - 1;
-      } else if (currentState.userVote === 'downvote') {
-        newUpvotes = currentUpvotes + 1;
-        newDownvotes = Math.max(0, currentDownvotes - 1);
-      } else {
-        newUpvotes = currentUpvotes + 1;
-      }
-    } else {
-      if (currentState.userVote === 'downvote') {
-        newDownvotes = currentDownvotes - 1;
-      } else if (currentState.userVote === 'upvote') {
-        newDownvotes = currentDownvotes + 1;
-        newUpvotes = Math.max(0, currentUpvotes - 1);
-      } else {
-        newDownvotes = currentDownvotes + 1;
-      }
-    }
-
-    onVoteUpdate({ upvotes: newUpvotes, downvotes: newDownvotes });
-
-    // Handle the actual vote
-    const success = await handleVote(questionId, 'user-question', voteType);
-    
-    if (success) {
-      // Update parent with final server state
-      const finalState = getVoteState(questionId, 'user-question');
-      const finalUpvotes = finalState.upvotes !== undefined ? finalState.upvotes : (initialUpvotes || 0);
-      const finalDownvotes = finalState.downvotes !== undefined ? finalState.downvotes : (initialDownvotes || 0);
-      onVoteUpdate({ upvotes: finalUpvotes, downvotes: finalDownvotes });
-    }
+    // Handle the actual vote - let handleVote manage optimistic updates
+    // The useEffect above will sync the state to parent automatically
+    await handleVote(questionId, 'user-question', voteType);
   };
 
   return (

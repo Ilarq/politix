@@ -29,20 +29,27 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Error fetching user questions:', error);
       return NextResponse.json({ error: 'Failed to fetch questions' }, { status: 500 });
     }
 
 
-    // Fetch user information for each question to get correct author names
+    // Fetch user information for each question to get correct author names and political affiliation
     const questionsWithUserInfo = await Promise.all(
       (questions || []).map(async (question) => {
         try {
           // Skip Clerk lookup for temporary users (they start with 'temp-user')
           if (question.user_id && question.user_id.startsWith('temp-user')) {
+            // Check if stored author has affiliation
+            const storedAuthor = question.author || 'Anonymous';
+            if (storedAuthor.includes('|')) {
+              return {
+                ...question,
+                author: storedAuthor
+              };
+            }
             return {
               ...question,
-              author: question.author || 'Anonymous'
+              author: storedAuthor
             };
           }
 
@@ -54,22 +61,53 @@ export async function GET(request: NextRequest) {
                              clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                              'Anonymous';
             
+            // Try to get political affiliation from Clerk public metadata or user preferences
+            let politicalAffiliation = null;
+            try {
+              // Check Clerk public metadata
+              if (clerkUser.publicMetadata?.politicalAffiliation) {
+                politicalAffiliation = clerkUser.publicMetadata.politicalAffiliation as string;
+              } else {
+                // Fallback to user_preferences table in Supabase
+                const { data: preferences } = await supabase
+                  .from('user_preferences')
+                  .select('political_affiliation')
+                  .eq('user_id', question.user_id)
+                  .single();
+                
+                if (preferences?.political_affiliation) {
+                  politicalAffiliation = preferences.political_affiliation;
+                }
+              }
+            } catch (prefError) {
+              // Silently fail - affiliation will be null
+            }
+            
+            // Format author with affiliation if available
+            const authorWithAffiliation = politicalAffiliation && 
+                                          politicalAffiliation !== 'Not Affiliated' && 
+                                          politicalAffiliation !== 'none'
+              ? `${authorName}|${politicalAffiliation}`
+              : authorName;
+            
             return {
               ...question,
-              author: authorName  // Always use the Clerk username, not the database value
+              author: authorWithAffiliation
             };
           }
           
-          // If no user_id, keep the existing author
+          // If no user_id, check if stored author has affiliation
+          const storedAuthor = question.author || 'Anonymous';
           return {
             ...question,
-            author: question.author || 'Anonymous'
+            author: storedAuthor
           };
         } catch (error) {
-          // If Clerk can't find the user, use Anonymous instead of the database value
+          // If Clerk can't find the user, use stored author or Anonymous
+          const storedAuthor = question.author || 'Anonymous';
           return {
             ...question,
-            author: 'Anonymous'
+            author: storedAuthor
           };
         }
       })
@@ -93,7 +131,6 @@ export async function GET(request: NextRequest) {
       }
     });
   } catch (error) {
-    console.error('Error fetching user questions:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
@@ -187,15 +224,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
     }
 
-    // Get user information for the author field
+    // Get user information for the author field and political affiliation
     let authorName = 'Anonymous'; // Default fallback
+    let politicalAffiliation = null;
+    
     try {
+      let clerkUserForAffiliation = null;
+      
       if (isAuthenticated && userId && userInfo) {
         // Use the user info we already retrieved
         authorName = userInfo.username || 
                     userInfo.firstName || 
                     userInfo.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                     'Anonymous';
+        clerkUserForAffiliation = userInfo;
       } else if (isAuthenticated && userId) {
         // Try to get user info from Clerk client using the userId we already have
         try {
@@ -204,6 +246,7 @@ export async function POST(request: NextRequest) {
                       clerkUser.firstName || 
                       clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                       'Anonymous';
+          clerkUserForAffiliation = clerkUser;
         } catch (clerkError) {
           // Fallback to currentUser
           try {
@@ -213,6 +256,7 @@ export async function POST(request: NextRequest) {
                           user.firstName || 
                           user.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
                           'Anonymous';
+              clerkUserForAffiliation = user;
             } else {
               authorName = 'Anonymous';
             }
@@ -223,17 +267,47 @@ export async function POST(request: NextRequest) {
       } else {
         authorName = 'Anonymous';
       }
+      
+      // Try to get political affiliation
+      if (isAuthenticated && userId) {
+        try {
+          // Check Clerk public metadata
+          if (clerkUserForAffiliation?.publicMetadata?.politicalAffiliation) {
+            politicalAffiliation = clerkUserForAffiliation.publicMetadata.politicalAffiliation as string;
+          } else {
+            // Fallback to user_preferences table in Supabase
+            const { data: preferences } = await supabase
+              .from('user_preferences')
+              .select('political_affiliation')
+              .eq('user_id', userId)
+              .single();
+            
+            if (preferences?.political_affiliation) {
+              politicalAffiliation = preferences.political_affiliation;
+            }
+          }
+        } catch (prefError) {
+          // Silently fail - affiliation will be null
+        }
+      }
     } catch (authError) {
       // Use Anonymous for unauthenticated users
       authorName = 'Anonymous';
     }
+
+    // Format author with affiliation if available
+    const authorWithAffiliation = politicalAffiliation && 
+                                  politicalAffiliation !== 'Not Affiliated' && 
+                                  politicalAffiliation !== 'none'
+      ? `${authorName}|${politicalAffiliation}`
+      : authorName;
 
     // Create new user question in the database
     const newQuestion = {
       id: randomUUID(),
       title,
       content,
-      author: authorName,
+      author: authorWithAffiliation,
       user_id: userId,
       type: 'user_question',
       created_at: new Date().toISOString(),
@@ -252,7 +326,6 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      console.error('Error saving user question:', error);
       return NextResponse.json({ error: 'Failed to save question' }, { status: 500 });
     }
 
@@ -262,7 +335,6 @@ export async function POST(request: NextRequest) {
       question: savedQuestion 
     });
   } catch (error) {
-    console.error('Error creating user question:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }
