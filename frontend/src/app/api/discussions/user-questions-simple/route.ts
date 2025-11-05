@@ -246,14 +246,20 @@ export async function GET(request: NextRequest) {
           
           // ALWAYS update database with author+affiliation (even if no affiliation found)
           // This ensures we persist the latest author name and any affiliation we found
+          // Update the database synchronously before returning the response
           if (authorWithAffiliation !== storedAuthor) {
             try {
-              await supabase
+              const { error: updateError } = await supabase
                 .from('user_discussions')
                 .update({ author: authorWithAffiliation })
                 .eq('id', question.id);
+              
+              // If update fails, log it but still return the updated author
+              if (updateError) {
+                console.error(`Failed to update author for question ${question.id}:`, updateError);
+              }
             } catch (updateError) {
-              // Silently fail - return updated author anyway
+              console.error(`Error updating author for question ${question.id}:`, updateError);
             }
           }
           
