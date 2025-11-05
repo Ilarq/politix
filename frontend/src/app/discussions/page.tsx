@@ -3105,15 +3105,18 @@ function UserQuestionCard({
   const [questionVotes, setQuestionVotes] = useState(initialVotes);
   
   // ALWAYS sync with global state - this ensures votes persist after navigation
+  // CRITICAL: NEVER use 0-0 values from API - they might be stale from database
   useEffect(() => {
     if (globalQuestionVoteState.upvotes !== undefined && globalQuestionVoteState.downvotes !== undefined) {
       // Global state has values - ALWAYS use them (prevents 0-0 reset)
+      // This is the source of truth - ignore API values completely
       setQuestionVotes({
         upvotes: globalQuestionVoteState.upvotes,
         downvotes: globalQuestionVoteState.downvotes
       });
     } else if (question.upvotes !== 0 || question.downvotes !== 0) {
       // No global state, but we have non-zero initial values - use them and store in global state
+      // Only use non-zero values from API - never trust 0-0
       setQuestionVotes({
         upvotes: question.upvotes || 0,
         downvotes: question.downvotes || 0
@@ -3125,10 +3128,12 @@ function UserQuestionCard({
         loading: false
       });
     }
-    // If both are 0-0, wait for fetch
-  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, question.upvotes, question.downvotes, updateVoteState]);
+    // If both are 0-0, DON'T update state - wait for fresh fetch from vote endpoint
+    // This prevents stale 0-0 database values from overwriting correct vote counts
+  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, updateVoteState]);
   
-  // Fetch fresh votes ONCE per question - only if global state is empty
+  // Fetch fresh votes ONCE per question - ALWAYS fetch from vote endpoint (not from question list API)
+  // The question list API might have stale 0-0 values - we need fresh data from vote endpoint
   const hasFetchedRef = useRef<string | null>(null);
   
   useEffect(() => {
@@ -3137,45 +3142,42 @@ function UserQuestionCard({
       return;
     }
     
-    // Only fetch if global state is empty
-    if (globalQuestionVoteState.upvotes === undefined || globalQuestionVoteState.downvotes === undefined) {
-      hasFetchedRef.current = question.id;
-      
-      const fetchFreshVotes = async () => {
-        try {
-          const response = await fetch(`/api/discussions/user-questions/${question.id}/vote?t=${Date.now()}`);
-          if (response.ok) {
-            const data = await response.json();
-            if (data.upvotes !== undefined || data.downvotes !== undefined) {
-              const freshUpvotes = data.upvotes ?? 0;
-              const freshDownvotes = data.downvotes ?? 0;
-              
-              // Update global state - this will persist across navigation
-              updateVoteState(question.id, 'user-question', {
-                upvotes: freshUpvotes,
-                downvotes: freshDownvotes,
-                userVote: data.userVote || null,
-                loading: false
-              });
-              
-              // Update local state
-              setQuestionVotes({ 
-                upvotes: freshUpvotes, 
-                downvotes: freshDownvotes 
-              });
-            }
+    // ALWAYS fetch fresh votes from vote endpoint - don't trust question list API values
+    // Even if global state exists, we might need to refresh it
+    hasFetchedRef.current = question.id;
+    
+    const fetchFreshVotes = async () => {
+      try {
+        const response = await fetch(`/api/discussions/user-questions/${question.id}/vote?t=${Date.now()}`);
+        if (response.ok) {
+          const data = await response.json();
+          if (data.upvotes !== undefined || data.downvotes !== undefined) {
+            const freshUpvotes = data.upvotes ?? 0;
+            const freshDownvotes = data.downvotes ?? 0;
+            
+            // ALWAYS update global state with fresh data from vote endpoint
+            // This is the source of truth - ignore question list API values completely
+            updateVoteState(question.id, 'user-question', {
+              upvotes: freshUpvotes,
+              downvotes: freshDownvotes,
+              userVote: data.userVote || null,
+              loading: false
+            });
+            
+            // Update local state
+            setQuestionVotes({ 
+              upvotes: freshUpvotes, 
+              downvotes: freshDownvotes 
+            });
           }
-        } catch (error) {
-          // Silently fail
         }
-      };
+      } catch (error) {
+        // Silently fail - will use global state if available
+      }
+    };
 
-      fetchFreshVotes();
-    } else {
-      // Global state exists - mark as fetched so we don't refetch
-      hasFetchedRef.current = question.id;
-    }
-  }, [question.id, globalQuestionVoteState.upvotes, globalQuestionVoteState.downvotes, updateVoteState]);
+    fetchFreshVotes();
+  }, [question.id, updateVoteState]);
   const [showReplyForm, setShowReplyForm] = useState<{ [answerId: string]: boolean }>({});
   const [nestedReplies, setNestedReplies] = useState<{ [answerId: string]: any[] }>({});
   const [newNestedReply, setNewNestedReply] = useState<{ [answerId: string]: string }>({});
