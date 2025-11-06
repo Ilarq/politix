@@ -113,13 +113,13 @@ export function useUserPreferences() {
     return preferences[key] || defaultValue;
   }, [preferences]);
 
-  // Load preferences when user signs in
+  // Load preferences when user signs in or when userId changes
   useEffect(() => {
-    if (isSignedIn) {
+    if (isSignedIn && userId) {
       loadPreferences();
     }
     // Don't clear preferences on sign out - keep them persistent
-  }, [isSignedIn, loadPreferences]);
+  }, [isSignedIn, userId, loadPreferences]);
 
   return {
     preferences,
