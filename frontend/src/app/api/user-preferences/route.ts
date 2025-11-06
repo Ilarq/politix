@@ -226,44 +226,62 @@ export async function POST(request: NextRequest) {
     }
 
     console.log('Preference saved successfully:', data);
+    console.log('Data returned from upsert:', JSON.stringify(data, null, 2));
     
     // CRITICAL: Wait a moment for database to commit
     await new Promise(resolve => setTimeout(resolve, 200));
     
     // Verify the save by immediately querying it back
-    // Try both column name formats
-    let verifyResult = await supabase
-      .from('user_preferences')
-      .select('*')
-      .eq('user_id', userId);
-    
-    console.log('Verification query - all preferences for user:', verifyResult);
-    
-    // Filter by key in the results since we don't know which column name format
-    const matchingPref = verifyResult.data?.find((p: any) => 
-      (p.preference_key === key) || (p.key === key)
-    );
-    
-    if (matchingPref) {
-      console.log('✅ Save verified - preference exists in database:', matchingPref);
-      return NextResponse.json({ 
-        success: true, 
-        data, 
-        verified: true,
-        verificationData: matchingPref
-      });
-    } else {
-      console.warn('⚠️ Save verification failed - preference not found in database');
-      console.warn('All preferences returned:', verifyResult.data);
-      console.warn('Looking for key:', key, 'userId:', userId);
+    try {
+      let verifyResult = await supabase
+        .from('user_preferences')
+        .select('*')
+        .eq('user_id', userId);
       
-      // Return success but with verification failure
+      console.log('Verification query - all preferences for user:', JSON.stringify(verifyResult, null, 2));
+      console.log('Verification query error:', verifyResult.error);
+      console.log('Verification query data:', verifyResult.data);
+      
+      // Filter by key in the results since we don't know which column name format
+      const matchingPref = verifyResult.data?.find((p: any) => 
+        (p.preference_key === key) || (p.key === key)
+      );
+      
+      console.log('Matching preference found:', matchingPref);
+      console.log('Looking for key:', key, 'userId:', userId);
+      
+      if (matchingPref) {
+        console.log('✅ Save verified - preference exists in database:', matchingPref);
+        return NextResponse.json({ 
+          success: true, 
+          data, 
+          verified: true,
+          verificationData: matchingPref,
+          allPreferences: verifyResult.data || []
+        });
+      } else {
+        console.warn('⚠️ Save verification failed - preference not found in database');
+        console.warn('All preferences returned:', verifyResult.data);
+        console.warn('Verification query had error:', verifyResult.error);
+        
+        // Return success but with verification failure
+        return NextResponse.json({ 
+          success: true, 
+          data, 
+          verified: false,
+          warning: 'Save succeeded but verification failed - preference may not be in database',
+          allPreferences: verifyResult.data || [],
+          verificationError: verifyResult.error ? verifyResult.error.message : null
+        });
+      }
+    } catch (verifyError) {
+      console.error('Error during verification:', verifyError);
       return NextResponse.json({ 
         success: true, 
         data, 
         verified: false,
-        warning: 'Save succeeded but verification failed - preference may not be in database',
-        allPreferences: verifyResult.data
+        warning: 'Save succeeded but verification threw an error',
+        verificationError: verifyError instanceof Error ? verifyError.message : String(verifyError)
       });
     }
   } catch (error) {
