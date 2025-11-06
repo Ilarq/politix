@@ -1,9 +1,21 @@
 import { useAuth, useUser, useClerk } from '@clerk/nextjs';
+import { useEffect } from 'react';
 
 // Safe wrapper for Clerk hooks that handles missing auth gracefully
 export function useAuthSafe() {
   try {
     const auth = useAuth();
+    
+    // Clear localStorage anonymous ID when user signs in
+    // This ensures votes are tied to account, not device
+    useEffect(() => {
+      if (auth.isSignedIn && auth.userId && typeof window !== 'undefined') {
+        // Clear any device-based IDs to prevent cross-account contamination
+        localStorage.removeItem('politix-user-id');
+        localStorage.removeItem('anonymousId');
+      }
+    }, [auth.isSignedIn, auth.userId]);
+    
     return {
       ...auth,
       isLoaded: auth.isLoaded ?? true,

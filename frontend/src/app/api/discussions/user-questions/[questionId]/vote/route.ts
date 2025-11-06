@@ -36,7 +36,9 @@ export async function POST(
     }
 
 
-    // Get user ID from Clerk authentication or request body
+    // Get user ID from Clerk authentication FIRST
+    // CRITICAL: Never use request body userId if user is authenticated
+    // This ensures votes are unique per account, not per device
     let userId = null;
     try {
       const authResult = await auth();
@@ -44,7 +46,8 @@ export async function POST(
     } catch (authError) {
     }
     
-    // If no authenticated user ID, get from request body (for anonymous users)
+    // Only use request body userId if user is NOT authenticated (anonymous users only)
+    // This prevents cross-account vote contamination
     if (!userId) {
       userId = getUserIdFromRequest(body);
     }

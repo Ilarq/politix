@@ -39,10 +39,11 @@ export function PoliticalAffiliationSettings({
       
       // Only update if user hasn't manually changed it (to avoid overwriting their selection)
       if (!userHasChanged) {
-        if (currentAffiliation && currentAffiliation !== '' && currentAffiliation !== 'Not Affiliated') {
+        // Load saved preference, including 'Not Affiliated' if that's what was saved
+        if (currentAffiliation && currentAffiliation !== '') {
           setSelectedAffiliation(currentAffiliation);
         } else {
-          // Default to 'Not Affiliated' for new users
+          // Default to 'Not Affiliated' for new users (no preference saved)
           setSelectedAffiliation('Not Affiliated');
         }
         setHasLoadedInitial(true);
