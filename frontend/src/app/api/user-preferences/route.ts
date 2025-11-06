@@ -70,20 +70,31 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Key and value are required' }, { status: 400 });
     }
 
-    const { error } = await supabase
+    // Convert value to string and ensure it's not empty/null
+    const stringValue = String(value);
+    
+    console.log(`Saving preference for user ${userId}: ${key} = ${stringValue}`);
+
+    const { error, data } = await supabase
       .from('user_preferences')
       .upsert({
         user_id: userId,
         preference_key: key,
-        preference_value: String(value),
+        preference_value: stringValue,
         updated_at: new Date().toISOString()
-      });
+      }, {
+        onConflict: 'user_id,preference_key'
+      })
+      .select();
 
     if (error) {
-      return NextResponse.json({ error: 'Failed to save preference' }, { status: 500 });
+      console.error('Error saving preference:', error);
+      return NextResponse.json({ error: 'Failed to save preference', details: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ success: true });
+    console.log('Preference saved successfully:', data);
+
+    return NextResponse.json({ success: true, data });
   } catch (error) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

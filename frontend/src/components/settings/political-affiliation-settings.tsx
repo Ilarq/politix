@@ -23,7 +23,7 @@ export function PoliticalAffiliationSettings({
   onAffiliationChange, 
   onHasUnsavedChanges 
 }: PoliticalAffiliationSettingsProps) {
-  const { getPreference, setPreference, loading, preferences } = useUserPreferences();
+  const { getPreference, setPreference, loading, preferences, loadPreferences } = useUserPreferences();
   const [selectedAffiliation, setSelectedAffiliation] = useState<string>('Not Affiliated');
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
@@ -35,14 +35,19 @@ export function PoliticalAffiliationSettings({
     // Wait for loading to complete, then load preference
     if (!loading) {
       const currentAffiliation = preferences['politicalAffiliation'];
+      console.log('Loading preferences - politicalAffiliation:', currentAffiliation, 'preferences:', preferences);
       
       // Only update if user hasn't manually changed it (to avoid overwriting their selection)
-      if (!userHasChanged && currentAffiliation !== undefined) {
-        // Load saved preference - use the exact value from preferences (including 'Not Affiliated')
-        setSelectedAffiliation(currentAffiliation);
-      } else if (!userHasChanged && currentAffiliation === undefined) {
-        // No preference saved yet - default to 'Not Affiliated'
-        setSelectedAffiliation('Not Affiliated');
+      if (!userHasChanged) {
+        if (currentAffiliation !== undefined && currentAffiliation !== null && currentAffiliation !== '') {
+          // Load saved preference - use the exact value from preferences (including 'Not Affiliated')
+          console.log('Setting affiliation from preferences:', currentAffiliation);
+          setSelectedAffiliation(currentAffiliation);
+        } else {
+          // No preference saved yet - default to 'Not Affiliated'
+          console.log('No preference found, defaulting to Not Affiliated');
+          setSelectedAffiliation('Not Affiliated');
+        }
       }
     }
   }, [loading, preferences, userHasChanged]); // Sync when preferences load or change
@@ -70,19 +75,30 @@ export function PoliticalAffiliationSettings({
     setUpdateMessage(null);
 
     try {
-      // Save the preference
+      // Save the preference to server
       await setPreference('politicalAffiliation', selectedAffiliation);
+      
+      // Reload preferences from server to confirm the save worked
+      await loadPreferences();
       
       // Reset userHasChanged flag so preferences can sync properly
       setUserHasChanged(false);
       
-      // The preference is already in local state from setPreference
-      // but we also update selectedAffiliation to ensure UI is in sync
-      setSelectedAffiliation(selectedAffiliation);
+      // Verify the saved value
+      const savedValue = preferences['politicalAffiliation'] || getPreference('politicalAffiliation');
+      console.log('Saved political affiliation:', savedValue, 'Selected:', selectedAffiliation);
+      
+      // Ensure dropdown shows the saved value
+      if (savedValue) {
+        setSelectedAffiliation(savedValue);
+      } else {
+        setSelectedAffiliation(selectedAffiliation);
+      }
       
       setUpdateMessage('Political affiliation updated successfully!');
       setTimeout(() => setUpdateMessage(null), 3000);
     } catch (error) {
+      console.error('Error saving political affiliation:', error);
       setUpdateMessage('Failed to update political affiliation. Please try again.');
     }
 
