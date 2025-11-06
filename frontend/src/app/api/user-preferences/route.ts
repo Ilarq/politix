@@ -177,19 +177,36 @@ export async function POST(request: NextRequest) {
     console.log('Preference saved successfully:', data);
     
     // Verify the save by immediately querying it back
-    const verifyResult = await supabase
+    // Try both column name formats
+    let verifyResult = await supabase
       .from('user_preferences')
       .select('*')
       .eq('user_id', userId)
       .eq('preference_key', key)
       .maybeSingle();
     
+    // If that fails, try with 'key' column
+    if (verifyResult.error || !verifyResult.data) {
+      verifyResult = await supabase
+        .from('user_preferences')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('key', key)
+        .maybeSingle();
+    }
+    
     console.log('Verification query result:', verifyResult);
     
     if (!verifyResult.error && verifyResult.data) {
-      console.log('✅ Save verified - preference exists in database');
+      console.log('✅ Save verified - preference exists in database:', verifyResult.data);
     } else {
       console.warn('⚠️ Save verification failed - preference may not be in database:', verifyResult.error);
+      // Try one more time with a broader query
+      const allPrefs = await supabase
+        .from('user_preferences')
+        .select('*')
+        .eq('user_id', userId);
+      console.log('All preferences for user:', allPrefs);
     }
 
     return NextResponse.json({ success: true, data, verified: !!verifyResult.data });
