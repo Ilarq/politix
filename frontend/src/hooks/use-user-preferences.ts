@@ -34,6 +34,8 @@ export function useUserPreferences() {
         const data = await response.json();
         const serverPreferences = data.preferences || {};
         
+        console.log('Loaded preferences from server:', serverPreferences);
+        
         // Only use server preferences - never merge with localStorage
         // This ensures each user only sees their own preferences
         setPreferences(serverPreferences);
@@ -48,6 +50,8 @@ export function useUserPreferences() {
           }
         }
       } else {
+        const errorData = await response.json().catch(() => ({}));
+        console.error('Failed to fetch preferences:', response.status, errorData);
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {

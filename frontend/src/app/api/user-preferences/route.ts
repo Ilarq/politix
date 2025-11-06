@@ -25,23 +25,31 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ preferences: {} });
     }
 
+    console.log(`Fetching preferences for user ${userId}`);
+
     const { data: preferences, error } = await supabase
       .from('user_preferences')
       .select('preference_key, preference_value')
       .eq('user_id', userId);
 
     if (error) {
+      console.error('Error fetching preferences:', error);
       return NextResponse.json({ error: 'Failed to fetch preferences', details: error }, { status: 500 });
     }
 
+    console.log(`Found ${preferences?.length || 0} preferences for user ${userId}:`, preferences);
+
     // Convert array to object
-    const preferencesObj = preferences.reduce((acc, pref) => {
+    const preferencesObj = preferences?.reduce((acc, pref) => {
       acc[pref.preference_key] = pref.preference_value;
       return acc;
-    }, {} as Record<string, string>);
+    }, {} as Record<string, string>) || {};
+
+    console.log(`Returning preferences object:`, preferencesObj);
 
     return NextResponse.json({ preferences: preferencesObj });
   } catch (error) {
+    console.error('Error in GET /api/user-preferences:', error);
     return NextResponse.json({ error: 'Internal server error', details: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
   }
 }
