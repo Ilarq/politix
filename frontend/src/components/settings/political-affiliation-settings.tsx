@@ -28,24 +28,27 @@ export function PoliticalAffiliationSettings({
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
+  const [userHasChanged, setUserHasChanged] = useState(false);
 
-  // Load current affiliation from preferences - wait for preferences to load first
+  // Load current affiliation from preferences when they load from server
   // Default to 'Not Affiliated' if no preference exists
   useEffect(() => {
-    // Only load once after preferences have been loaded from server
-    if (!loading && !hasLoadedInitial) {
+    // Wait for loading to complete, then load preference
+    if (!loading) {
       const currentAffiliation = getPreference('politicalAffiliation');
-      // If no preference exists, default to 'Not Affiliated'
-      // Only set if preference actually exists (not empty string)
-      if (currentAffiliation && currentAffiliation !== '' && currentAffiliation !== 'Not Affiliated') {
-        setSelectedAffiliation(currentAffiliation);
-      } else {
-        // Always default to 'Not Affiliated' for new users
-        setSelectedAffiliation('Not Affiliated');
+      
+      // Only update if user hasn't manually changed it (to avoid overwriting their selection)
+      if (!userHasChanged) {
+        if (currentAffiliation && currentAffiliation !== '' && currentAffiliation !== 'Not Affiliated') {
+          setSelectedAffiliation(currentAffiliation);
+        } else {
+          // Default to 'Not Affiliated' for new users
+          setSelectedAffiliation('Not Affiliated');
+        }
+        setHasLoadedInitial(true);
       }
-      setHasLoadedInitial(true);
     }
-  }, [loading, getPreference, hasLoadedInitial]); // Wait for loading to complete
+  }, [loading, getPreference, userHasChanged]); // Sync when preferences load or change
 
   // Notify parent component when affiliation changes
   useEffect(() => {
@@ -72,6 +75,7 @@ export function PoliticalAffiliationSettings({
     try {
       await setPreference('politicalAffiliation', selectedAffiliation);
       setUpdateMessage('Political affiliation updated successfully!');
+      setUserHasChanged(false); // Reset after saving so preferences can sync
       setTimeout(() => setUpdateMessage(null), 3000);
     } catch (error) {
       setUpdateMessage('Failed to update political affiliation. Please try again.');
@@ -112,7 +116,10 @@ export function PoliticalAffiliationSettings({
           </label>
           <Select 
             value={selectedAffiliation} 
-            onValueChange={setSelectedAffiliation}
+            onValueChange={(value) => {
+              setSelectedAffiliation(value);
+              setUserHasChanged(true); // Mark that user manually changed it
+            }}
             disabled={isUpdating}
           >
             <SelectTrigger>
