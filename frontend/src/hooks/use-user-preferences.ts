@@ -8,12 +8,6 @@ interface UserPreferences {
 export function useUserPreferences() {
   const { isSignedIn, userId } = useAuthSafe();
   
-  // Get user-specific localStorage key
-  const getStorageKey = useCallback(() => {
-    if (!userId) return 'user-preferences-anon';
-    return `user-preferences-${userId}`;
-  }, [userId]);
-  
   const [preferences, setPreferences] = useState<UserPreferences>(() => {
     // Always start with empty preferences - never load from localStorage on init
     // This prevents cross-user contamination
