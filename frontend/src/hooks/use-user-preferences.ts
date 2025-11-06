@@ -9,8 +9,7 @@ export function useUserPreferences() {
   const { isSignedIn, userId } = useAuthSafe();
   
   const [preferences, setPreferences] = useState<UserPreferences>(() => {
-    // Always start with empty preferences - never load from localStorage on init
-    // This prevents cross-user contamination
+    // Always start with empty preferences - everything comes from Supabase
     return {};
   });
   const [loading, setLoading] = useState(false);
@@ -36,19 +35,9 @@ export function useUserPreferences() {
         
         console.log('Loaded preferences from server:', serverPreferences);
         
-        // Only use server preferences - never merge with localStorage
-        // This ensures each user only sees their own preferences
+        // Only use server preferences - everything comes from Supabase
+        // No localStorage - all data is stored in Supabase
         setPreferences(serverPreferences);
-        
-        // Update localStorage with server preferences (user-specific key)
-        if (typeof window !== 'undefined' && userId) {
-          try {
-            const storageKey = `user-preferences-${userId}`;
-            localStorage.setItem(storageKey, JSON.stringify(serverPreferences));
-          } catch (error) {
-            // Silently fail if localStorage is unavailable
-          }
-        }
       } else {
         const errorData = await response.json().catch(() => ({}));
         console.error('Failed to fetch preferences:', response.status, errorData);
@@ -100,19 +89,9 @@ export function useUserPreferences() {
     }
     
     // Update local state after server save succeeds (or if not signed in)
+    // All persistence is in Supabase - no localStorage
     setPreferences(prevPreferences => {
       const newPreferences = { ...prevPreferences, [key]: value };
-      
-      // Save to localStorage for persistence (user-specific key)
-      if (typeof window !== 'undefined' && userId) {
-        try {
-          const storageKey = `user-preferences-${userId}`;
-          localStorage.setItem(storageKey, JSON.stringify(newPreferences));
-        } catch (error) {
-          // Silently fail if localStorage is unavailable
-        }
-      }
-      
       return newPreferences;
     });
   }, [isSignedIn, userId]);
