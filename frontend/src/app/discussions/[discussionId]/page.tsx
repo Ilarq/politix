@@ -669,7 +669,9 @@ export default function UserDiscussionPage() {
                 onClick={() => {
                   const articleId = discussion.articleId || discussion.article_id;
                   const articleTitle = encodeURIComponent(discussion.title);
-                  router.push(`/discussions?id=${articleId}&article=${articleTitle}`);
+                  console.log('Navigating to article:', { articleId, articleTitle, fullUrl: `/discussions?id=${articleId}&article=${articleTitle}` });
+                  // Use window.location for full page navigation to ensure it works
+                  window.location.href = `/discussions?id=${articleId}&article=${articleTitle}`;
                 }}
                 className="flex items-center gap-1.5 text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium transition-colors"
               >
