@@ -132,6 +132,15 @@ export async function POST(request: NextRequest) {
     
     console.log(`Saving preference for user ${userId}: ${key} = ${stringValue}`);
     console.log(`Using service role key: ${!!supabaseServiceKey}`);
+    console.log(`Service role key first 20 chars: ${supabaseServiceKey?.substring(0, 20)}...`);
+
+    // First, check what columns actually exist in the table
+    const { data: testData, error: testError } = await supabase
+      .from('user_preferences')
+      .select('*')
+      .limit(1);
+    
+    console.log('Test query to check table structure:', { testError, testData, hasData: !!testData?.length });
 
     // Try both column name formats - try preference_key/preference_value first
     let { error, data } = await supabase
@@ -146,8 +155,10 @@ export async function POST(request: NextRequest) {
       })
       .select();
     
+    console.log('First upsert attempt result:', { error, data, hasData: !!data?.length });
+    
     // If that fails, try with 'key' and 'value' columns
-    if (error) {
+    if (error || !data || data.length === 0) {
       console.log('Trying alternate column names (key, value) for upsert...', error);
       const result = await supabase
         .from('user_preferences')
@@ -161,17 +172,43 @@ export async function POST(request: NextRequest) {
         })
         .select();
       
-      if (!result.error) {
+      console.log('Second upsert attempt result:', { error: result.error, data: result.data, hasData: !!result.data?.length });
+      
+      if (!result.error && result.data && result.data.length > 0) {
         error = null;
         data = result.data;
       } else {
-        console.error('Both upsert attempts failed:', result.error);
+        console.error('Both upsert attempts failed or returned no data:', result.error || 'No data returned');
+        // Try a simple insert instead of upsert
+        const insertResult = await supabase
+          .from('user_preferences')
+          .insert({
+            user_id: userId,
+            preference_key: key,
+            preference_value: stringValue,
+            updated_at: new Date().toISOString()
+          })
+          .select();
+        
+        console.log('Insert attempt result:', { error: insertResult.error, data: insertResult.data });
+        
+        if (!insertResult.error && insertResult.data) {
+          error = null;
+          data = insertResult.data;
+        } else {
+          error = insertResult.error || result.error || error;
+        }
       }
     }
 
     if (error) {
       console.error('Error saving preference:', error);
       return NextResponse.json({ error: 'Failed to save preference', details: error.message }, { status: 500 });
+    }
+
+    if (!data || data.length === 0) {
+      console.error('No data returned from upsert/insert');
+      return NextResponse.json({ error: 'Save succeeded but no data returned', details: 'Database may have accepted the save but not returned confirmation' }, { status: 500 });
     }
 
     console.log('Preference saved successfully:', data);
