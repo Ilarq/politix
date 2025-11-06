@@ -134,4 +134,3 @@ export function useUserPreferences() {
     loadPreferences, // Export loadPreferences so components can manually reload
   };
 }
-}
