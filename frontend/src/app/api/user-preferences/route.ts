@@ -14,22 +14,36 @@ const supabase = supabaseServiceKey
 
 export async function GET(request: NextRequest) {
   try {
+    console.log('=== GET /api/user-preferences - Starting ===');
     
     let userId: string | null = null;
     
     try {
       const authResult = await auth();
+      console.log('Clerk auth() result (GET):', {
+        hasAuthResult: !!authResult,
+        userId: authResult?.userId,
+        sessionId: authResult?.sessionId,
+        orgId: authResult?.orgId
+      });
       userId = authResult?.userId || null;
     } catch (authError) {
+      console.error('Clerk auth() error (GET):', authError);
+      console.error('Auth error details:', authError instanceof Error ? authError.message : String(authError));
       // In development, continue without authentication
       userId = null;
     }
     
+    console.log('Final userId after auth check (GET):', userId);
+    
     // For unauthenticated users, we'll rely on localStorage on the client side
     // and return empty preferences to avoid server-side temporary user management
     if (!userId) {
+      console.warn('⚠️ No userId found (GET) - returning empty preferences');
       return NextResponse.json({ preferences: {} });
     }
+    
+    console.log('✅ UserId found (GET):', userId);
 
     console.log(`Fetching preferences for user ${userId}`);
     console.log(`Using service role key: ${!!supabaseServiceKey}`);
@@ -107,19 +121,39 @@ export async function POST(request: NextRequest) {
   try {
     let userId: string | null = null;
     
+    console.log('=== POST /api/user-preferences - Starting ===');
+    
     try {
       const authResult = await auth();
+      console.log('Clerk auth() result:', {
+        hasAuthResult: !!authResult,
+        userId: authResult?.userId,
+        sessionId: authResult?.sessionId,
+        orgId: authResult?.orgId
+      });
       userId = authResult?.userId || null;
     } catch (authError) {
+      console.error('Clerk auth() error:', authError);
+      console.error('Auth error details:', authError instanceof Error ? authError.message : String(authError));
       // In development, continue without authentication
       userId = null;
     }
     
+    console.log('Final userId after auth check:', userId);
+    
     // For unauthenticated users, we'll rely on localStorage on the client side
     // and return success to avoid server-side temporary user management
     if (!userId) {
-      return NextResponse.json({ success: true });
+      console.warn('⚠️ No userId found - returning early with success: true');
+      console.warn('This means the save will not persist to database!');
+      return NextResponse.json({ 
+        success: true, 
+        warning: 'No userId - save not persisted',
+        userIdWasNull: true
+      });
     }
+    
+    console.log('✅ UserId found:', userId);
 
     const { key, value } = await request.json();
 
