@@ -7,16 +7,16 @@ interface UserPreferences {
 
 export function useUserPreferences() {
   const { isSignedIn, userId } = useAuthSafe();
+  
+  // Get user-specific localStorage key
+  const getStorageKey = useCallback(() => {
+    if (!userId) return 'user-preferences-anon';
+    return `user-preferences-${userId}`;
+  }, [userId]);
+  
   const [preferences, setPreferences] = useState<UserPreferences>(() => {
-    // Load preferences from localStorage on initialization
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem('user-preferences');
-        return saved ? JSON.parse(saved) : {};
-      } catch {
-        return {};
-      }
-    }
+    // Always start with empty preferences - never load from localStorage on init
+    // This prevents cross-user contamination
     return {};
   });
   const [loading, setLoading] = useState(false);
@@ -40,27 +40,17 @@ export function useUserPreferences() {
         const data = await response.json();
         const serverPreferences = data.preferences || {};
         
-        // Get current localStorage preferences
-        let localPreferences = {};
-        if (typeof window !== 'undefined') {
-          try {
-            const saved = localStorage.getItem('user-preferences');
-            localPreferences = saved ? JSON.parse(saved) : {};
-          } catch {
-            localPreferences = {};
-          }
-        }
+        // Only use server preferences - never merge with localStorage
+        // This ensures each user only sees their own preferences
+        setPreferences(serverPreferences);
         
-        // Merge server preferences with localStorage preferences
-        // Server preferences take precedence for authenticated users
-        const mergedPreferences = { ...localPreferences, ...serverPreferences };
-        setPreferences(mergedPreferences);
-        
-        // Update localStorage with merged preferences
-        if (typeof window !== 'undefined') {
+        // Update localStorage with server preferences (user-specific key)
+        if (typeof window !== 'undefined' && userId) {
           try {
-            localStorage.setItem('user-preferences', JSON.stringify(mergedPreferences));
+            const storageKey = `user-preferences-${userId}`;
+            localStorage.setItem(storageKey, JSON.stringify(serverPreferences));
           } catch (error) {
+            // Silently fail if localStorage is unavailable
           }
         }
       } else {
@@ -78,15 +68,17 @@ export function useUserPreferences() {
   // Save preference to server and localStorage
   const setPreference = useCallback(async (key: string, value: string) => {
     
-    // Always update local state and localStorage immediately
+    // Always update local state immediately
     setPreferences(prevPreferences => {
       const newPreferences = { ...prevPreferences, [key]: value };
       
-      // Save to localStorage for persistence
-      if (typeof window !== 'undefined') {
+      // Save to localStorage for persistence (user-specific key)
+      if (typeof window !== 'undefined' && userId) {
         try {
-          localStorage.setItem('user-preferences', JSON.stringify(newPreferences));
+          const storageKey = `user-preferences-${userId}`;
+          localStorage.setItem(storageKey, JSON.stringify(newPreferences));
         } catch (error) {
+          // Silently fail if localStorage is unavailable
         }
       }
       

@@ -23,16 +23,29 @@ export function PoliticalAffiliationSettings({
   onAffiliationChange, 
   onHasUnsavedChanges 
 }: PoliticalAffiliationSettingsProps) {
-  const { getPreference, setPreference } = useUserPreferences();
+  const { getPreference, setPreference, loading } = useUserPreferences();
   const [selectedAffiliation, setSelectedAffiliation] = useState<string>('Not Affiliated');
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [hasLoadedInitial, setHasLoadedInitial] = useState(false);
 
-  // Load current affiliation from preferences
+  // Load current affiliation from preferences - wait for preferences to load first
+  // Default to 'Not Affiliated' if no preference exists
   useEffect(() => {
-    const currentAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
-    setSelectedAffiliation(currentAffiliation);
-  }, [getPreference]);
+    // Only load once after preferences have been loaded from server
+    if (!loading && !hasLoadedInitial) {
+      const currentAffiliation = getPreference('politicalAffiliation');
+      // If no preference exists, default to 'Not Affiliated'
+      // Only set if preference actually exists (not empty string)
+      if (currentAffiliation && currentAffiliation !== '' && currentAffiliation !== 'Not Affiliated') {
+        setSelectedAffiliation(currentAffiliation);
+      } else {
+        // Always default to 'Not Affiliated' for new users
+        setSelectedAffiliation('Not Affiliated');
+      }
+      setHasLoadedInitial(true);
+    }
+  }, [loading, getPreference, hasLoadedInitial]); // Wait for loading to complete
 
   // Notify parent component when affiliation changes
   useEffect(() => {

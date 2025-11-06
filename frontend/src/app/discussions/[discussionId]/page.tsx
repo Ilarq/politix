@@ -55,6 +55,8 @@ interface Comment {
   userId: string;
   createdAt: string;
   replies: Comment[];
+  upvotes?: number;
+  downvotes?: number;
   user: {
     username: string;
     politicalAffiliation: string | null;
