@@ -39,7 +39,8 @@ export function PoliticalAffiliationSettings({
       
       // Only update if user hasn't manually changed it (to avoid overwriting their selection)
       if (!userHasChanged) {
-        if (currentAffiliation !== undefined && currentAffiliation !== null && currentAffiliation !== '') {
+        // Check if preference exists (even if it's 'Not Affiliated', which is a valid saved value)
+        if (currentAffiliation !== undefined) {
           // Load saved preference - use the exact value from preferences (including 'Not Affiliated')
           console.log('Setting affiliation from preferences:', currentAffiliation);
           setSelectedAffiliation(currentAffiliation);
@@ -76,24 +77,18 @@ export function PoliticalAffiliationSettings({
 
     try {
       // Save the preference to server
+      // setPreference updates local state immediately, so we don't need to manually set selectedAffiliation
       await setPreference('politicalAffiliation', selectedAffiliation);
-      
-      // Reload preferences from server to confirm the save worked
-      await loadPreferences();
       
       // Reset userHasChanged flag so preferences can sync properly
       setUserHasChanged(false);
       
-      // Verify the saved value
-      const savedValue = preferences['politicalAffiliation'] || getPreference('politicalAffiliation');
-      console.log('Saved political affiliation:', savedValue, 'Selected:', selectedAffiliation);
+      // The preference is already updated in local state via setPreference
+      // No need to reload from server immediately - it will sync on next page load
+      // Just ensure the dropdown shows what we saved
+      setSelectedAffiliation(selectedAffiliation);
       
-      // Ensure dropdown shows the saved value
-      if (savedValue) {
-        setSelectedAffiliation(savedValue);
-      } else {
-        setSelectedAffiliation(selectedAffiliation);
-      }
+      console.log('Saved political affiliation:', selectedAffiliation);
       
       setUpdateMessage('Political affiliation updated successfully!');
       setTimeout(() => setUpdateMessage(null), 3000);

@@ -62,24 +62,7 @@ export function useUserPreferences() {
   // Save preference to server and localStorage
   const setPreference = useCallback(async (key: string, value: string) => {
     
-    // Always update local state immediately
-    setPreferences(prevPreferences => {
-      const newPreferences = { ...prevPreferences, [key]: value };
-      
-      // Save to localStorage for persistence (user-specific key)
-      if (typeof window !== 'undefined' && userId) {
-        try {
-          const storageKey = `user-preferences-${userId}`;
-          localStorage.setItem(storageKey, JSON.stringify(newPreferences));
-        } catch (error) {
-          // Silently fail if localStorage is unavailable
-        }
-      }
-      
-      return newPreferences;
-    });
-    
-    // Save to server if signed in
+    // Save to server first if signed in (to ensure it's saved before updating local state)
     if (isSignedIn) {
       try {
         const controller = new AbortController();
@@ -96,17 +79,39 @@ export function useUserPreferences() {
 
         clearTimeout(timeoutId);
         if (!response.ok) {
-        } else {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.error || 'Failed to save preference');
         }
+        
+        console.log('Server save successful for', key, '=', value);
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
           console.warn('Preference save timed out');
+          throw error;
         } else {
+          console.error('Error saving preference to server:', error);
+          throw error;
         }
       }
-    } else {
     }
-  }, [isSignedIn]);
+    
+    // Update local state after server save succeeds (or if not signed in)
+    setPreferences(prevPreferences => {
+      const newPreferences = { ...prevPreferences, [key]: value };
+      
+      // Save to localStorage for persistence (user-specific key)
+      if (typeof window !== 'undefined' && userId) {
+        try {
+          const storageKey = `user-preferences-${userId}`;
+          localStorage.setItem(storageKey, JSON.stringify(newPreferences));
+        } catch (error) {
+          // Silently fail if localStorage is unavailable
+        }
+      }
+      
+      return newPreferences;
+    });
+  }, [isSignedIn, userId]);
 
   // Get preference value
   const getPreference = useCallback((key: string, defaultValue: string = ''): string => {
@@ -128,4 +133,5 @@ export function useUserPreferences() {
     getPreference,
     loadPreferences, // Export loadPreferences so components can manually reload
   };
+}
 }
