@@ -665,13 +665,17 @@ export default function UserDiscussionPage() {
           <div className="flex items-center justify-between">
             {/* Read Article link - on the left */}
             {(discussion.articleId || discussion.article_id) && (
-              <a
-                href={`/discussions?id=${discussion.articleId || discussion.article_id}&article=${encodeURIComponent(discussion.title)}`}
+              <button
+                onClick={() => {
+                  const articleId = discussion.articleId || discussion.article_id;
+                  const articleTitle = encodeURIComponent(discussion.title);
+                  router.push(`/discussions?id=${articleId}&article=${articleTitle}`);
+                }}
                 className="flex items-center gap-1.5 text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium transition-colors"
               >
                 Read Article
                 <ArrowRight className="w-4 h-4" />
-              </a>
+              </button>
             )}
             
             {/* Share buttons - on the right */}
