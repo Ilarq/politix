@@ -134,70 +134,84 @@ export async function POST(request: NextRequest) {
     console.log(`Using service role key: ${!!supabaseServiceKey}`);
     console.log(`Service role key first 20 chars: ${supabaseServiceKey?.substring(0, 20)}...`);
 
-    // First, check what columns actually exist in the table
+    // First, check what columns actually exist in the table by trying to select one row
     const { data: testData, error: testError } = await supabase
       .from('user_preferences')
       .select('*')
       .limit(1);
     
     console.log('Test query to check table structure:', { testError, testData, hasData: !!testData?.length });
+    
+    // Determine which column format is used
+    let usesPreferenceKey = false;
+    if (testData && testData.length > 0) {
+      usesPreferenceKey = 'preference_key' in testData[0];
+      console.log('Detected column format:', usesPreferenceKey ? 'preference_key/preference_value' : 'key/value');
+    } else {
+      // No data yet, try preference_key first (most common)
+      usesPreferenceKey = true;
+      console.log('No existing data, defaulting to preference_key/preference_value format');
+    }
 
-    // Try both column name formats - try preference_key/preference_value first
+    // Use the correct column format based on what exists
     let { error, data } = await supabase
       .from('user_preferences')
-      .upsert({
-        user_id: userId,
-        preference_key: key,
-        preference_value: stringValue,
-        updated_at: new Date().toISOString()
-      }, {
-        onConflict: 'user_id,preference_key'
-      })
+      .upsert(
+        usesPreferenceKey 
+          ? {
+              user_id: userId,
+              preference_key: key,
+              preference_value: stringValue,
+              updated_at: new Date().toISOString()
+            }
+          : {
+              user_id: userId,
+              key: key,
+              value: stringValue,
+              updated_at: new Date().toISOString()
+            },
+        {
+          onConflict: usesPreferenceKey ? 'user_id,preference_key' : 'user_id,key'
+        }
+      )
       .select();
     
-    console.log('First upsert attempt result:', { error, data, hasData: !!data?.length });
+    console.log(`Upsert attempt (${usesPreferenceKey ? 'preference_key' : 'key'} format):`, { error, data, hasData: !!data?.length });
     
-    // If that fails, try with 'key' and 'value' columns
+    // If that fails, try the other format
     if (error || !data || data.length === 0) {
-      console.log('Trying alternate column names (key, value) for upsert...', error);
+      console.log('First format failed, trying alternate column format...', error);
+      usesPreferenceKey = !usesPreferenceKey;
       const result = await supabase
         .from('user_preferences')
-        .upsert({
-          user_id: userId,
-          key: key,
-          value: stringValue,
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'user_id,key'
-        })
+        .upsert(
+          usesPreferenceKey 
+            ? {
+                user_id: userId,
+                preference_key: key,
+                preference_value: stringValue,
+                updated_at: new Date().toISOString()
+              }
+            : {
+                user_id: userId,
+                key: key,
+                value: stringValue,
+                updated_at: new Date().toISOString()
+              },
+          {
+            onConflict: usesPreferenceKey ? 'user_id,preference_key' : 'user_id,key'
+          }
+        )
         .select();
       
-      console.log('Second upsert attempt result:', { error: result.error, data: result.data, hasData: !!result.data?.length });
+      console.log(`Alternate upsert attempt (${usesPreferenceKey ? 'preference_key' : 'key'} format):`, { error: result.error, data: result.data, hasData: !!result.data?.length });
       
       if (!result.error && result.data && result.data.length > 0) {
         error = null;
         data = result.data;
       } else {
-        console.error('Both upsert attempts failed or returned no data:', result.error || 'No data returned');
-        // Try a simple insert instead of upsert
-        const insertResult = await supabase
-          .from('user_preferences')
-          .insert({
-            user_id: userId,
-            preference_key: key,
-            preference_value: stringValue,
-            updated_at: new Date().toISOString()
-          })
-          .select();
-        
-        console.log('Insert attempt result:', { error: insertResult.error, data: insertResult.data });
-        
-        if (!insertResult.error && insertResult.data) {
-          error = null;
-          data = insertResult.data;
-        } else {
-          error = insertResult.error || result.error || error;
-        }
+        console.error('Both upsert attempts failed:', { firstError: error, secondError: result.error });
+        error = result.error || error;
       }
     }
 
