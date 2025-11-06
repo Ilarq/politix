@@ -15,3 +15,4 @@ SELECT
   (SELECT COUNT(*) FROM comment_votes) as remaining_comment_votes;
 
 
+

@@ -32,3 +32,4 @@ COMMIT;
 -- SELECT COUNT(*) FROM user_discussion_reply_votes;
 
 
+

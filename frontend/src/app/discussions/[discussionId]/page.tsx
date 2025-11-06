@@ -6,6 +6,7 @@ import { useUser } from '@clerk/nextjs';
 import { ArrowLeft, MessageCircle, Reply, Flag, Trash2 } from 'lucide-react';
 import { PoliticalAffiliationBadge } from '@/components/ui/political-affiliation-badge';
 import { ReferralBadge } from '@/components/ui/referral-badge';
+import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons';
 import { formatTimeAgo } from '@/lib/utils';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { SocialShareCompact } from '@/components/ui/social-share';
@@ -520,7 +521,31 @@ export default function UserDiscussionPage() {
             </div>
             <div className="text-gray-700 mb-3 whitespace-pre-wrap">{nestedReply.content}</div>
             
-            {/* Vote buttons removed - no voting on detail page */}
+            {/* Vote buttons for replies */}
+            <div className="flex items-center gap-2 mt-2">
+              <UserReplyVoteButtons
+                replyId={nestedReply.id}
+                initialUpvotes={nestedReply.upvotes || 0}
+                initialDownvotes={nestedReply.downvotes || 0}
+                onVoteUpdate={(newCounts) => {
+                  // Update the reply in local state
+                  setComments(prev => {
+                    const updateReply = (replies: Comment[]): Comment[] => {
+                      return replies.map(reply => {
+                        if (reply.id === nestedReply.id) {
+                          return { ...reply, upvotes: newCounts.upvotes, downvotes: newCounts.downvotes };
+                        }
+                        if (reply.replies && reply.replies.length > 0) {
+                          return { ...reply, replies: updateReply(reply.replies) };
+                        }
+                        return reply;
+                      });
+                    };
+                    return updateReply(prev);
+                  });
+                }}
+              />
+            </div>
 
             {/* Nested Reply Textbox for nested replies */}
             {isSignedIn && replyTextboxes[nestedReply.id] !== undefined && (
@@ -768,7 +793,22 @@ export default function UserDiscussionPage() {
                     </div>
                     <div className="text-gray-700 mb-3 whitespace-pre-wrap">{comment.content}</div>
                     
-                    {/* Vote buttons removed - no voting on detail page */}
+                    {/* Vote buttons for replies */}
+                    <div className="flex items-center gap-2 mt-2">
+                      <UserReplyVoteButtons
+                        replyId={comment.id}
+                        initialUpvotes={comment.upvotes || 0}
+                        initialDownvotes={comment.downvotes || 0}
+                        onVoteUpdate={(newCounts) => {
+                          // Update the comment in local state
+                          setComments(prev => prev.map(c => 
+                            c.id === comment.id 
+                              ? { ...c, upvotes: newCounts.upvotes, downvotes: newCounts.downvotes }
+                              : c
+                          ));
+                        }}
+                      />
+                    </div>
 
                     {/* Reply Textbox */}
                     {isSignedIn && replyTextboxes[comment.id] !== undefined && (

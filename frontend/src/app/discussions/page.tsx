@@ -3459,7 +3459,20 @@ function UserQuestionCard({
           <h4 className="text-lg font-semibold text-gray-900 mb-2">{question.title}</h4>
           <p className="text-sm text-gray-500 mb-3">
             Asked by {safeRender(cleanAuthorName(question.author) || question.user?.username || 'Anonymous')}
-            <PoliticalAffiliationBadge affiliation={question.politicalAffiliation || getCommentPoliticalAffiliation(question, user, getPreference)} />
+            <PoliticalAffiliationBadge affiliation={(() => {
+              const affiliation = question.politicalAffiliation || getCommentPoliticalAffiliation(question, user, getPreference);
+              // Debug logging - remove after confirming it works
+              if (question.author && question.author.toLowerCase().includes('flywhite')) {
+                console.log('Flywhitedude question:', {
+                  author: question.author,
+                  user_id: question.user_id,
+                  politicalAffiliation: question.politicalAffiliation,
+                  finalAffiliation: affiliation,
+                  question: question
+                });
+              }
+              return affiliation;
+            })()} />
             <span className="ml-2">• {formatTimeAgo(question.created_at ? new Date(question.created_at) : question.createdAt ? new Date(question.createdAt) : new Date())}</span>
           </p>
         </div>

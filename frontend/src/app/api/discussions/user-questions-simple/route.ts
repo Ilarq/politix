@@ -215,13 +215,22 @@ export async function GET(request: NextRequest) {
               }
               
               if (!prefError && preferences && preferences.length > 0) {
+                // Log all preferences for debugging
+                console.log(`Found ${preferences.length} preferences for user ${question.user_id}:`, preferences);
                 const politicalPref = preferences.find(p => p.preference_key === 'politicalAffiliation');
                 if (politicalPref?.preference_value) {
                   const affiliation = politicalPref.preference_value;
+                  console.log(`Found political pref value: "${affiliation}" for user ${question.user_id}`);
                   if (affiliation !== 'Not Affiliated' && affiliation !== 'none') {
                     politicalAffiliation = affiliation;
+                  } else {
+                    console.log(`Affiliation "${affiliation}" filtered out (Not Affiliated or none)`);
                   }
+                } else {
+                  console.log(`No politicalAffiliation preference found for user ${question.user_id}`);
                 }
+              } else if (!prefError) {
+                console.log(`No preferences found for user ${question.user_id}`);
               }
             } catch (prefError) {
               console.error(`Error fetching preferences for user ${question.user_id}:`, prefError);
