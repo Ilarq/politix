@@ -661,13 +661,26 @@ export default function UserDiscussionPage() {
         <div className="bg-white rounded-lg p-6 border border-gray-200 mb-6">
           <p className="text-gray-700 leading-relaxed mb-4">{discussion.content}</p>
           
-          {/* Share buttons - Votes removed from discussion page */}
-          <div className="flex items-center justify-end">
-            <SocialShareCompact
-              url={`/discussions/${discussion.id}`}
-              title={discussion.title}
-              description={discussion.content.substring(0, 100)}
-            />
+          {/* Read Article and Share buttons */}
+          <div className="flex items-center justify-between">
+            {/* Read Article link - on the left */}
+            {(discussion.articleId || discussion.article_id) && (
+              <a
+                href={`/discussions?id=${discussion.articleId || discussion.article_id}&article=${encodeURIComponent(discussion.title)}`}
+                className="text-blue-600 hover:text-blue-800 hover:underline text-sm font-medium transition-colors"
+              >
+                Read Article
+              </a>
+            )}
+            
+            {/* Share buttons - on the right */}
+            <div className="flex items-center">
+              <SocialShareCompact
+                url={`/discussions/${discussion.id}`}
+                title={discussion.title}
+                description={discussion.content.substring(0, 100)}
+              />
+            </div>
           </div>
         </div>
 
