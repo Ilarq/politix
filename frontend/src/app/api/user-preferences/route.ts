@@ -32,27 +32,47 @@ export async function GET(request: NextRequest) {
     }
 
     console.log(`Fetching preferences for user ${userId}`);
+    console.log(`Using service role key: ${!!supabaseServiceKey}`);
 
-    // Try both column name formats to handle different schema versions
+    // First, try to get all columns to see what we're working with
     let { data: preferences, error } = await supabase
       .from('user_preferences')
-      .select('preference_key, preference_value')
+      .select('*')
       .eq('user_id', userId);
     
-    // If that fails or returns empty, try with 'key' and 'value' columns
-    if (error || !preferences || preferences.length === 0) {
-      console.log('Trying alternate column names (key, value)...');
-      const result = await supabase
+    console.log(`Raw query result - error:`, error);
+    console.log(`Raw query result - data:`, preferences);
+    
+    // If error, log it but try to continue
+    if (error) {
+      console.error('Error with * select, trying specific columns...', error);
+      
+      // Try preference_key/preference_value format
+      const result1 = await supabase
         .from('user_preferences')
-        .select('key, value')
+        .select('preference_key, preference_value')
         .eq('user_id', userId);
       
-      if (!result.error && result.data && result.data.length > 0) {
-        preferences = result.data.map((p: any) => ({
-          preference_key: p.key,
-          preference_value: p.value
-        }));
+      if (!result1.error && result1.data) {
+        preferences = result1.data;
         error = null;
+      } else {
+        // Try key/value format
+        console.log('Trying alternate column names (key, value)...');
+        const result2 = await supabase
+          .from('user_preferences')
+          .select('key, value')
+          .eq('user_id', userId);
+        
+        if (!result2.error && result2.data) {
+          preferences = result2.data.map((p: any) => ({
+            preference_key: p.key,
+            preference_value: p.value
+          }));
+          error = null;
+        } else {
+          error = result2.error || result1.error;
+        }
       }
     }
 
@@ -63,9 +83,14 @@ export async function GET(request: NextRequest) {
 
     console.log(`Found ${preferences?.length || 0} preferences for user ${userId}:`, preferences);
 
-    // Convert array to object
-    const preferencesObj = preferences?.reduce((acc, pref) => {
-      acc[pref.preference_key] = pref.preference_value;
+    // Convert array to object - handle both column name formats
+    const preferencesObj = preferences?.reduce((acc, pref: any) => {
+      // Handle both 'preference_key'/'preference_value' and 'key'/'value' formats
+      const key = pref.preference_key || pref.key;
+      const value = pref.preference_value || pref.value;
+      if (key && value !== undefined) {
+        acc[key] = value;
+      }
       return acc;
     }, {} as Record<string, string>) || {};
 
