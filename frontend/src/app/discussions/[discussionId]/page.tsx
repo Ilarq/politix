@@ -137,6 +137,12 @@ export default function UserDiscussionPage() {
       if (response.ok) {
         const data = await response.json();
         if (data.discussion) {
+          console.log('Loaded discussion:', {
+            id: data.discussion.id,
+            articleId: data.discussion.articleId,
+            article_id: data.discussion.article_id,
+            title: data.discussion.title
+          });
           setDiscussion(data.discussion);
           
           // NO VOTE FUNCTIONALITY ON THIS PAGE - completely removed to prevent interference

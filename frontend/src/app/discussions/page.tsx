@@ -556,10 +556,12 @@ export default function DiscussionsPage() {
 
   // NO MORE LOCAL DISCUSSION MANAGEMENT - Server-side only
 
-  // Fetch discussions on page load and when authentication state changes
+  // Fetch discussions on page load, when authentication state changes, and when activeTab changes
   useEffect(() => {
-    fetchArticleDiscussions();
-  }, [isSignedIn]); // Fetch when auth state changes, but also on initial mount
+    if (activeTab === 'articles') {
+      fetchArticleDiscussions();
+    }
+  }, [isSignedIn, activeTab]); // Fetch when auth state changes or tab changes
 
   // Refresh vote counts when user returns to the page
   useEffect(() => {
