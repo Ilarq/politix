@@ -102,9 +102,15 @@ export function useUserPreferences() {
   }, [preferences]);
 
   // Load preferences when user signs in or when userId changes
+  // Also reload when isSignedIn becomes true (after auth loads)
   useEffect(() => {
     if (isSignedIn && userId) {
-      loadPreferences();
+      // Add a small delay to ensure auth is fully ready
+      const timer = setTimeout(() => {
+        console.log('Loading preferences for user:', userId, 'isSignedIn:', isSignedIn);
+        loadPreferences();
+      }, 100);
+      return () => clearTimeout(timer);
     }
     // Don't clear preferences on sign out - keep them persistent
   }, [isSignedIn, userId, loadPreferences]);

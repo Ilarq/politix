@@ -131,6 +131,7 @@ export async function POST(request: NextRequest) {
     const stringValue = String(value);
     
     console.log(`Saving preference for user ${userId}: ${key} = ${stringValue}`);
+    console.log(`Using service role key: ${!!supabaseServiceKey}`);
 
     // Try both column name formats - try preference_key/preference_value first
     let { error, data } = await supabase
@@ -147,7 +148,7 @@ export async function POST(request: NextRequest) {
     
     // If that fails, try with 'key' and 'value' columns
     if (error) {
-      console.log('Trying alternate column names (key, value) for upsert...');
+      console.log('Trying alternate column names (key, value) for upsert...', error);
       const result = await supabase
         .from('user_preferences')
         .upsert({
@@ -163,6 +164,8 @@ export async function POST(request: NextRequest) {
       if (!result.error) {
         error = null;
         data = result.data;
+      } else {
+        console.error('Both upsert attempts failed:', result.error);
       }
     }
 
@@ -172,8 +175,24 @@ export async function POST(request: NextRequest) {
     }
 
     console.log('Preference saved successfully:', data);
+    
+    // Verify the save by immediately querying it back
+    const verifyResult = await supabase
+      .from('user_preferences')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('preference_key', key)
+      .maybeSingle();
+    
+    console.log('Verification query result:', verifyResult);
+    
+    if (!verifyResult.error && verifyResult.data) {
+      console.log('✅ Save verified - preference exists in database');
+    } else {
+      console.warn('⚠️ Save verification failed - preference may not be in database:', verifyResult.error);
+    }
 
-    return NextResponse.json({ success: true, data });
+    return NextResponse.json({ success: true, data, verified: !!verifyResult.data });
   } catch (error) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
