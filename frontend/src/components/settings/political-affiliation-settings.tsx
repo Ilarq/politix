@@ -77,18 +77,35 @@ export function PoliticalAffiliationSettings({
 
     try {
       // Save the preference to server
-      // setPreference updates local state immediately, so we don't need to manually set selectedAffiliation
       await setPreference('politicalAffiliation', selectedAffiliation);
+      
+      // Wait a moment for database to commit, then verify the save worked
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      // Reload preferences from server to verify persistence
+      await loadPreferences();
+      
+      // Wait for preferences to update
+      await new Promise(resolve => setTimeout(resolve, 200));
+      
+      // Verify the save
+      const savedValue = preferences['politicalAffiliation'] || getPreference('politicalAffiliation');
+      console.log('After reload, saved political affiliation:', savedValue, 'Expected:', selectedAffiliation);
+      
+      if (savedValue !== selectedAffiliation) {
+        console.warn('Save verification failed - reloading again...');
+        await loadPreferences();
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
       
       // Reset userHasChanged flag so preferences can sync properly
       setUserHasChanged(false);
       
-      // The preference is already updated in local state via setPreference
-      // No need to reload from server immediately - it will sync on next page load
-      // Just ensure the dropdown shows what we saved
-      setSelectedAffiliation(selectedAffiliation);
+      // Ensure dropdown shows the saved value
+      const finalValue = preferences['politicalAffiliation'] || getPreference('politicalAffiliation') || selectedAffiliation;
+      setSelectedAffiliation(finalValue);
       
-      console.log('Saved political affiliation:', selectedAffiliation);
+      console.log('Final saved political affiliation:', finalValue);
       
       setUpdateMessage('Political affiliation updated successfully!');
       setTimeout(() => setUpdateMessage(null), 3000);

@@ -33,10 +33,28 @@ export async function GET(request: NextRequest) {
 
     console.log(`Fetching preferences for user ${userId}`);
 
-    const { data: preferences, error } = await supabase
+    // Try both column name formats to handle different schema versions
+    let { data: preferences, error } = await supabase
       .from('user_preferences')
       .select('preference_key, preference_value')
       .eq('user_id', userId);
+    
+    // If that fails or returns empty, try with 'key' and 'value' columns
+    if (error || !preferences || preferences.length === 0) {
+      console.log('Trying alternate column names (key, value)...');
+      const result = await supabase
+        .from('user_preferences')
+        .select('key, value')
+        .eq('user_id', userId);
+      
+      if (!result.error && result.data && result.data.length > 0) {
+        preferences = result.data.map((p: any) => ({
+          preference_key: p.key,
+          preference_value: p.value
+        }));
+        error = null;
+      }
+    }
 
     if (error) {
       console.error('Error fetching preferences:', error);
@@ -89,7 +107,8 @@ export async function POST(request: NextRequest) {
     
     console.log(`Saving preference for user ${userId}: ${key} = ${stringValue}`);
 
-    const { error, data } = await supabase
+    // Try both column name formats - try preference_key/preference_value first
+    let { error, data } = await supabase
       .from('user_preferences')
       .upsert({
         user_id: userId,
@@ -100,6 +119,27 @@ export async function POST(request: NextRequest) {
         onConflict: 'user_id,preference_key'
       })
       .select();
+    
+    // If that fails, try with 'key' and 'value' columns
+    if (error) {
+      console.log('Trying alternate column names (key, value) for upsert...');
+      const result = await supabase
+        .from('user_preferences')
+        .upsert({
+          user_id: userId,
+          key: key,
+          value: stringValue,
+          updated_at: new Date().toISOString()
+        }, {
+          onConflict: 'user_id,key'
+        })
+        .select();
+      
+      if (!result.error) {
+        error = null;
+        data = result.data;
+      }
+    }
 
     if (error) {
       console.error('Error saving preference:', error);
