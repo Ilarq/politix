@@ -76,7 +76,16 @@ export function useUserPreferences() {
           throw new Error(errorData.error || 'Failed to save preference');
         }
         
+        const responseData = await response.json();
+        console.log('Server save response:', JSON.stringify(responseData, null, 2));
         console.log('Server save successful for', key, '=', value);
+        console.log('Verification status:', responseData.verified ? '✅ VERIFIED' : '❌ NOT VERIFIED');
+        if (responseData.allPreferences) {
+          console.log('All preferences in database:', responseData.allPreferences);
+        }
+        if (responseData.verificationData) {
+          console.log('Verification data found:', responseData.verificationData);
+        }
       } catch (error) {
         if (error instanceof Error && error.name === 'AbortError') {
           console.warn('Preference save timed out');
