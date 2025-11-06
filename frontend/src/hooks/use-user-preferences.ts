@@ -71,12 +71,13 @@ export function useUserPreferences() {
         });
 
         clearTimeout(timeoutId);
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.error || 'Failed to save preference');
-        }
         
         const responseData = await response.json();
+        
+        if (!response.ok) {
+          throw new Error(responseData.error || 'Failed to save preference');
+        }
+        
         console.log('Server save response:', JSON.stringify(responseData, null, 2));
         console.log('Server save successful for', key, '=', value);
         console.log('Verification status:', responseData.verified ? '✅ VERIFIED' : '❌ NOT VERIFIED');
