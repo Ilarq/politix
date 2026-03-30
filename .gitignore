@@ -20,3 +20,6 @@ Thumbs.db
 /frontend/.env
 /backend/.env
 .vercel
+
+# Next.js build output (never commit — large binaries break GitHub push)
+frontend/.next/
