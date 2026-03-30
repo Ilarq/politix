@@ -1,9 +1,26 @@
+import { verifyToken } from '@clerk/backend';
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser, getAuth } from '@clerk/nextjs/server';
+
+/** Clerk session JWT `iss` — must match @clerk/backend VerifyTokenOptions. */
+function clerkSessionJwtIssuer(): string {
+  const explicit = process.env.CLERK_JWT_ISSUER?.trim();
+  if (explicit) return explicit.replace(/\/$/, '');
+  const domain = process.env.NEXT_PUBLIC_CLERK_DOMAIN?.trim();
+  if (domain) {
+    const host = domain.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    return `https://${host}`;
+  }
+  return 'https://clerk.debatepolitix.com';
+}
 
 /**
  * Next.js verifies the Clerk session; Express trusts `INTERNAL_XP_SECRET` + `x-user-id`
  * (same pattern as /api/xp/internal). Avoids Clerk Express JWT issues when proxying from Next.
+ *
+ * Important: `auth()` / `getAuth()` often only see the **session cookie**. The browser may send
+ * `Authorization: Bearer <jwt>` from `getToken()` without a usable cookie in the Route Handler.
+ * We verify that Bearer with `verifyToken` so we can still attach internal headers.
  */
 export async function getInternalProxyAuthHeaders(request: NextRequest): Promise<
   { ok: true; headers: Record<string, string> } | { ok: false; response: NextResponse }
@@ -32,6 +49,26 @@ export async function getInternalProxyAuthHeaders(request: NextRequest): Promise
       userId = a?.userId ?? null;
     } catch {
       userId = null;
+    }
+  }
+
+  // Bearer from client (`getToken()`): verify in-process so Express gets x-internal-secret + x-user-id.
+  if (!userId && incomingAuth && /^Bearer\s+/i.test(incomingAuth)) {
+    const raw = incomingAuth.replace(/^Bearer\s+/i, '').trim();
+    const clerkSecret = process.env.CLERK_SECRET_KEY?.trim();
+    if (raw && clerkSecret) {
+      try {
+        const payload = await verifyToken(raw, {
+          secretKey: clerkSecret,
+          issuer: clerkSessionJwtIssuer(),
+        });
+        const sub = payload.sub;
+        if (typeof sub === 'string' && sub.startsWith('user_')) {
+          userId = sub;
+        }
+      } catch {
+        // Fall through to Bearer passthrough for Express Clerk middleware.
+      }
     }
   }
 
