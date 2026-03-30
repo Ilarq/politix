@@ -83,13 +83,9 @@ const clerk = authMiddleware({
     '/api/xp(.*)',
     '/offline-test(.*)',
   ],
-  ignoredRoutes: [
-    '/stocks(.*)',
-    '/discussions(.*)',
-    '/presidents(.*)',
-    '/settings(.*)',
-    '/debate(.*)',
-  ],
+  // Do not ignore /debate — Clerk must run there so session cookies stay aligned with API routes
+  // that call auth() (e.g. POST /api/debate/arguments).
+  ignoredRoutes: ['/stocks(.*)', '/discussions(.*)', '/presidents(.*)', '/settings(.*)'],
   afterAuth() {
     // Public browsing; no forced redirect
   },

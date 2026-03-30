@@ -80,5 +80,14 @@ export async function getInternalProxyAuthHeaders(request: NextRequest): Promise
     };
   }
 
-  return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+  return {
+    ok: false,
+    response: NextResponse.json(
+      {
+        error:
+          'Unauthorized. Sign in again, then retry. If this persists, verify CLERK_SECRET_KEY and NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY on Vercel (same Clerk instance as clerk.debatepolitix.com).',
+      },
+      { status: 401 }
+    ),
+  };
 }

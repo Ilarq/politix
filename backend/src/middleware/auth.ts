@@ -98,9 +98,10 @@ async function ensureUserForClerkId(clerkUserId: string) {
  */
 export function requireAuthOrInternal() {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const configured = process.env.INTERNAL_XP_SECRET;
-    const secretHeader = (req.headers['x-internal-secret'] as string) || '';
-    const userIdHeader = (req.headers['x-user-id'] as string) || '';
+    // Trim: Vercel / dashboard env values often accidentally include trailing newlines.
+    const configured = process.env.INTERNAL_XP_SECRET?.trim() ?? '';
+    const secretHeader = String(req.headers['x-internal-secret'] ?? '').trim();
+    const userIdHeader = String(req.headers['x-user-id'] ?? '').trim();
     const devBridgeHeader = (req.headers['x-dev-auth'] as string) || '';
     const isDev = process.env.NODE_ENV !== 'production';
 

@@ -175,9 +175,13 @@ export function DebateArgumentsPreview() {
     const authorAffiliation = getPreference('politicalAffiliation', 'Not Affiliated') || 'Not Affiliated';
 
     try {
-      const token = await getToken();
+      let token: string | null = await getToken();
+      if (!token) {
+        token = await getToken({ skipCache: true });
+      }
       const response = await fetch('/api/debate/arguments', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -237,9 +241,11 @@ export function DebateArgumentsPreview() {
     void (async () => {
       try {
         if (!isSignedIn || !user?.id) return;
-        const token = await getToken();
+        let token: string | null = await getToken();
+        if (!token) token = await getToken({ skipCache: true });
         const response = await fetch(`/api/debate/arguments/${id}`, {
           method: 'DELETE',
+          credentials: 'include',
           headers: {
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
@@ -270,9 +276,11 @@ export function DebateArgumentsPreview() {
 
       void (async () => {
         try {
-          const token = await getToken();
+          let token: string | null = await getToken();
+          if (!token) token = await getToken({ skipCache: true });
           const response = await fetch(`/api/debate/arguments/${argumentId}/vote`, {
             method: 'POST',
+            credentials: 'include',
             headers: {
               'Content-Type': 'application/json',
               ...(token ? { Authorization: `Bearer ${token}` } : {}),
