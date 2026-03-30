@@ -15,19 +15,19 @@ export function FontSizeProvider({ children }: { children: React.ReactNode }) {
     if (!isClient) return; // Don't run on server side
     
     try {
-      const savedFontSize = getPreference('fontSize', 'medium');
+      // Always use medium font size (size 1)
       const root = document.documentElement;
       
       // Force light theme
       root.classList.remove('dark');
       root.setAttribute('data-theme', 'light');
       
-      // Apply font size
+      // Always apply medium font size
       root.className = root.className.replace(/font-\w+/g, '');
-      root.classList.add('font-' + savedFontSize);
+      root.classList.add('font-medium');
     } catch (e) {
     }
-  }, [getPreference, isClient]);
+  }, [isClient]);
 
   return <>{children}</>;
 }

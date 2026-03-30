@@ -47,7 +47,7 @@ export const useVoting = () => {
 };
 
 export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isSignedIn, getToken } = useAuthSafe();
+  const { isSignedIn, userId: clerkUserId, getToken } = useAuthSafe();
   const { getPreference, setPreference } = useUserPreferences();
   
   // Global vote state - stores all votes across the platform
@@ -148,31 +148,15 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return false;
     }
     
-    // If voteType is null, we need to determine what to toggle off
-    if (voteType === null) {
-      const currentState = getVoteState(entityId);
-      if (currentState?.voteType === 'upvote') {
-        voteType = 'upvote'; // Toggle off upvote
-      } else if (currentState?.voteType === 'downvote') {
-        voteType = 'downvote'; // Toggle off downvote
-      } else {
-        // No current vote, nothing to toggle
-        return false;
-      }
+    if (voteType !== 'upvote' && voteType !== 'downvote') {
+      return false;
     }
-    
-    setLoading(entityId, true);
-    
+
     try {
       const token = await getToken();
       
-      // Get userId for the request
-      let userId = null;
-      if (isSignedIn) {
-        userId = 'signed-in-user'; // Placeholder, actual userId handled by API
-      } else {
-        userId = generateApiUserId();
-      }
+      // Same id as vote GET endpoints (Clerk id when signed in)
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
       
       // Determine the API endpoint based on entity type
       let endpoint = '';
@@ -219,48 +203,40 @@ export const VotingProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       
       if (response.ok) {
         const data = await response.json();
-        
-        // Update global state with the response and ensure it persists
-        // Use the actual userVote from server response, not the request voteType
-        const actualVoteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
-        
-        // Only update if the server response differs from current optimistic state
-        // This preserves immediate optimistic updates while ensuring server consistency
-        setVoteStateInternal(prev => {
-          const currentState = prev[entityId];
-          const serverUpvotes = data.upvotes || 0;
-          const serverDownvotes = data.downvotes || 0;
-          
-          // If optimistic state matches server state, keep optimistic state for immediate feedback
-          if (currentState && 
-              currentState.voteType === actualVoteType &&
-              Math.abs(currentState.upvotes - serverUpvotes) <= 1 &&
-              Math.abs(currentState.downvotes - serverDownvotes) <= 1) {
-            return prev; // Keep optimistic state
-          }
-          
-          // Otherwise, use server state
-          return {
-            ...prev,
-            [entityId]: {
-              voteType: actualVoteType,
-              upvotes: serverUpvotes,
-              downvotes: serverDownvotes,
-              lastUpdated: Date.now()
-            }
-          };
-        });
-        
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('politix-xp-refresh'));
+        }
+
+        // Always apply server counts — optimistic UI can be wrong (e.g. 1-1 vs 1-0) when switching votes.
+        const actualVoteType =
+          data.userVote === 'upvote' || data.userVote === 1
+            ? 'upvote'
+            : data.userVote === 'downvote' || data.userVote === -1
+              ? 'downvote'
+              : null;
+
+        const serverUpvotes = Number(data.upvotes) || 0;
+        const serverDownvotes = Number(data.downvotes) || 0;
+
+        setVoteStateInternal((prev) => ({
+          ...prev,
+          [entityId]: {
+            voteType: actualVoteType,
+            upvotes: serverUpvotes,
+            downvotes: serverDownvotes,
+            lastUpdated: Date.now(),
+          },
+        }));
+
         return true;
       } else {
         return false;
       }
     } catch (error) {
       return false;
-    } finally {
-      setLoading(entityId, false);
     }
-  }, [isSignedIn, getToken, setLoading, setVoteState]);
+  }, [isSignedIn, clerkUserId, getToken, setVoteStateInternal]);
   
   const contextValue: VotingContextType = {
     getVoteState,

@@ -1,79 +1,35 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { X, ExternalLink, MessageCircle, Clock, ThumbsUp, ThumbsDown, Trash2 } from 'lucide-react';
+import { X, ExternalLink, MessageCircle, Clock, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { formatTimeAgo, safeRender } from '@/lib/utils';
+import { formatTimeAgo, safeRender, cn } from '@/lib/utils';
+import { iconActionMuted } from '@/lib/icon-action-classes';
+import { handleTextareaEnterSubmit } from '@/lib/keyboard-submit';
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { useUserPreferences } from '@/hooks/use-user-preferences';
 import { useVote } from '@/hooks/use-vote';
 import toast from 'react-hot-toast';
+import { VoteUpIcon, VoteDownIcon } from '@/components/ui/vote-triangle-icons';
+import { RepliedToAttribution } from '@/components/discussion/replied-to-attribution';
+import { DiscussionAuthorAvatar } from '@/components/discussion/discussion-author-avatar';
+import {
+  discussionReplyComposerClass,
+  discussionMainReplyComposerClass,
+  discussionReplyTextareaClass,
+  discussionReplyFormActionsClass,
+  discussionReplyCancelButtonClass,
+  discussionReplyThreadRowClass,
+} from '@/components/discussion/discussion-reply-ui';
+import { submitButtonClassName } from '@/components/ui/button';
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
   if (!author) return 'Anonymous';
   // Remove anything after the first | (political affiliation)
   return author.split('|')[0];
-};
-
-// Helper function to render political affiliation badge (matching comment style)
-const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
-  if (!affiliation) return null;
-  let aff = affiliation.trim().toLowerCase().replace(/_/g, ' ');
-  if (aff === 'prefer not to say') return null;
-  
-  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center ';
-  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
-  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
-  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
-  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
-  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
-  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
-  else badgeClass += 'bg-gray-100 text-gray-600';
-  
-  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  return (
-    <span className={badgeClass}>
-      • {affDisplay}
-    </span>
-  );
-};
-
-// Helper function to get political affiliation for a comment (with Supabase fallback for current user)
-const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-  // If comment already has political affiliation, use it
-  if (comment.user?.politicalAffiliation) {
-    return comment.user.politicalAffiliation;
-  }
-  
-  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
-  if (comment.author && comment.author.includes('|')) {
-    const parts = comment.author.split('|');
-    const politicalAffiliation = parts[1];
-    if (politicalAffiliation && politicalAffiliation !== 'none') {
-      return politicalAffiliation;
-    }
-  }
-  
-  // If this is the current user's comment, check Supabase preferences
-  if (currentUser && comment.author) {
-    const currentUsername = currentUser.username || 
-                           (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
-                           currentUser.firstName ||
-                           (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
-    
-    // Check if the author matches (either exact match or starts with currentUsername|)
-    if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
-      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
-      if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
-        return savedAffiliation;
-      }
-    }
-  }
-  
-  return null;
 };
 
 interface Comment {
@@ -83,6 +39,7 @@ interface Comment {
   author?: string;
   userId?: string;
   user?: {
+    id?: string;
     username: string;
     politicalAffiliation?: string;
   };
@@ -112,7 +69,6 @@ function ReplyComponent({
   commentVote, 
   commentVoting,
   user,
-  getPreference,
   handleDeleteReply
 }: {
   reply: Comment;
@@ -126,19 +82,34 @@ function ReplyComponent({
   commentVote: (id: string, type: 'upvote' | 'downvote') => void;
   commentVoting: boolean;
   user: any;
-  getPreference: (key: string, defaultValue?: string) => string;
   handleDeleteReply: (replyId: string) => void;
 }) {
+  const displayName = cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous';
+  const authorUserId =
+    reply.userId || (reply as { user_id?: string }).user_id || reply.user?.id;
+
   return (
-    <div className="p-2 bg-muted/50 rounded">
+    <div className={discussionReplyThreadRowClass}>
+      <div className="flex items-start gap-1.5">
+        <DiscussionAuthorAvatar
+          displayName={displayName}
+          authorUserId={authorUserId}
+          authorImageUrl={(reply as { authorImageUrl?: string | null }).authorImageUrl}
+          size="sm"
+        />
+        <div className="min-w-0 flex-1">
       <div className="flex items-center justify-between mb-1">
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-sm">{cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'}</span>
-          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 pr-1 font-medium text-sm">
+            {displayName}
+          </span>
           {reply.parent && (
-            <span className="text-xs text-muted-foreground">
-              replied to {cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'}
-            </span>
+            <RepliedToAttribution
+              className="ml-1"
+              parentDisplayName={
+                cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'
+              }
+            />
           )}
           <span className="text-xs text-muted-foreground">
             {formatTimeAgo(reply.createdAt)}
@@ -152,7 +123,7 @@ function ReplyComponent({
             disabled={commentVoting}
             className="p-1"
           >
-            <ThumbsUp className="w-3 h-3" />
+            <VoteUpIcon className="w-2.5 h-2.5" />
           </Button>
           <span className="text-xs">
             {reply.votes.reduce((sum, vote) => sum + vote.value, 0)}
@@ -164,7 +135,7 @@ function ReplyComponent({
             disabled={commentVoting}
             className="p-1"
           >
-            <ThumbsDown className="w-3 h-3" />
+            <VoteDownIcon className="w-2.5 h-2.5" />
           </Button>
           {/* Delete button - only show for the author */}
           {(() => {
@@ -190,7 +161,7 @@ function ReplyComponent({
                 size="sm"
                 variant="ghost"
                 onClick={() => handleDeleteReply(reply.id)}
-                className="p-1 hover:bg-red-50 hover:text-red-600"
+                className={cn('p-1', iconActionMuted)}
                 title="Delete reply"
               >
                 <Trash2 className="w-3 h-3" />
@@ -215,43 +186,35 @@ function ReplyComponent({
 
       {/* Reply form for this reply */}
       {replyingTo === reply.id && (
-        <form onSubmit={handleSubmitReply} className="space-y-2 pl-4 border-l-2 border-border mt-2">
-          <textarea
-            value={replyContent}
-            onChange={(e) => setReplyContent(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                handleSubmitReply(e);
-              }
-            }}
-            placeholder="Write a reply..."
-            className="w-full p-2 border border-input rounded-md bg-background text-foreground resize-none text-sm"
-            rows={2}
-          />
-          <div className="flex gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              disabled={isSubmittingReply || !replyContent.trim()}
-            >
-              {isSubmittingReply ? 'Posting...' : 'Post Reply'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={handleCancelReply}
-            >
-              Cancel
-            </Button>
-          </div>
-        </form>
+        <div className={cn('mt-2', discussionReplyComposerClass)}>
+          <form onSubmit={handleSubmitReply}>
+            <textarea
+              value={replyContent}
+              onChange={(e) => setReplyContent(e.target.value)}
+              onKeyDown={(e) => handleTextareaEnterSubmit(e)}
+              placeholder="Write a reply..."
+              className={discussionReplyTextareaClass}
+              rows={3}
+            />
+            <div className={discussionReplyFormActionsClass}>
+              <button type="button" onClick={handleCancelReply} className={discussionReplyCancelButtonClass}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmittingReply || !replyContent.trim()}
+                className={cn(submitButtonClassName, 'px-4 py-2 text-sm h-auto min-h-9 rounded-lg')}
+              >
+                {isSubmittingReply ? 'Posting...' : 'Post Reply'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Nested replies */}
       {reply.replies && reply.replies.length > 0 && (
-        <div className="space-y-2 pl-4 border-l-2 border-border mt-2">
+        <div className="mt-3 space-y-4 border-l-2 border-gray-200 pl-3 dark:border-border">
           {reply.replies.map((nestedReply) => (
             <ReplyComponent
               key={nestedReply.id}
@@ -266,12 +229,13 @@ function ReplyComponent({
               commentVote={commentVote}
               commentVoting={commentVoting}
               user={user}
-              getPreference={getPreference}
               handleDeleteReply={handleDeleteReply}
             />
           ))}
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -615,7 +579,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                   disabled={voting}
                   className="flex items-center gap-1"
                 >
-                  <ThumbsUp className="w-4 h-4" />
+                  <VoteUpIcon className="w-3.5 h-3.5" />
                   {upvotes}
                 </Button>
                 <Button
@@ -625,7 +589,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                   disabled={voting}
                   className="flex items-center gap-1"
                 >
-                  <ThumbsDown className="w-4 h-4" />
+                  <VoteDownIcon className="w-3.5 h-3.5" />
                   {downvotes}
                 </Button>
               </div>
@@ -645,25 +609,21 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
               {/* Comment Form */}
               {isSignedIn ? (
-                <form onSubmit={handleCommentSubmit} className="space-y-2">
+                <form onSubmit={handleCommentSubmit} className={discussionMainReplyComposerClass}>
                   <textarea
                     value={newComment}
                     onChange={(e) => setNewComment(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        handleCommentSubmit(e);
-                      }
-                    }}
+                    onKeyDown={(e) => handleTextareaEnterSubmit(e)}
                     placeholder="Write a comment..."
-                    className="w-full p-3 border border-input rounded-md bg-background text-foreground resize-none"
+                    className={discussionReplyTextareaClass}
                     rows={3}
                   />
-                  <div className="flex justify-end">
+                  <div className={discussionReplyFormActionsClass}>
                     <Button
                       type="submit"
+                      variant="submit"
                       disabled={submitting || !newComment.trim()}
-                      size="sm"
+                      className={cn(submitButtonClassName, 'px-6 py-2 h-auto min-h-10 rounded-lg')}
                     >
                       {submitting ? 'Posting...' : 'Post Comment'}
                     </Button>
@@ -687,15 +647,24 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                   {comments.map((comment) => (
                     <Card key={comment.id} className="p-4">
                       <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex min-w-0 flex-1 items-start gap-2">
+                            <DiscussionAuthorAvatar
+                              displayName={cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
+                              authorUserId={
+                                comment.userId || (comment as { user_id?: string }).user_id || comment.user?.id
+                              }
+                              authorImageUrl={(comment as { authorImageUrl?: string | null }).authorImageUrl}
+                              size="sm"
+                            />
+                            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
                             <span className="font-medium">{cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}</span>
-                            {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
                             <span className="text-sm text-muted-foreground">
                               {formatTimeAgo(comment.createdAt)}
                             </span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="flex shrink-0 items-center gap-1">
                             <Button
                               size="sm"
                               variant="ghost"
@@ -703,7 +672,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                               disabled={commentVoting}
                               className="p-1"
                             >
-                              <ThumbsUp className="w-3 h-3" />
+                              <VoteUpIcon className="w-2.5 h-2.5" />
                             </Button>
                             <span className="text-sm">
                               {comment.votes.reduce((sum, vote) => sum + vote.value, 0)}
@@ -715,7 +684,7 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                               disabled={commentVoting}
                               className="p-1"
                             >
-                              <ThumbsDown className="w-3 h-3" />
+                              <VoteDownIcon className="w-2.5 h-2.5" />
                             </Button>
                           </div>
                         </div>
@@ -733,36 +702,26 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
 
                         {/* Reply Form */}
                         {replyingTo === comment.id && (
-                          <form onSubmit={handleSubmitReply} className="space-y-2 pl-4 border-l-2 border-border">
+                          <form onSubmit={handleSubmitReply} className={cn('mt-2', discussionReplyComposerClass)}>
                             <textarea
                               value={replyContent}
                               onChange={(e) => setReplyContent(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                  e.preventDefault();
-                                  handleSubmitReply(e);
-                                }
-                              }}
+                              onKeyDown={(e) => handleTextareaEnterSubmit(e)}
                               placeholder="Write a reply..."
-                              className="w-full p-2 border border-input rounded-md bg-background text-foreground resize-none text-sm"
-                              rows={2}
+                              className={discussionReplyTextareaClass}
+                              rows={3}
                             />
-                            <div className="flex gap-2">
-                              <Button
+                            <div className={discussionReplyFormActionsClass}>
+                              <button type="button" onClick={handleCancelReply} className={discussionReplyCancelButtonClass}>
+                                Cancel
+                              </button>
+                              <button
                                 type="submit"
-                                size="sm"
                                 disabled={isSubmittingReply || !replyContent.trim()}
+                                className={cn(submitButtonClassName, 'px-4 py-2 text-sm h-auto min-h-9 rounded-lg')}
                               >
                                 {isSubmittingReply ? 'Posting...' : 'Post Reply'}
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={handleCancelReply}
-                              >
-                                Cancel
-                              </Button>
+                              </button>
                             </div>
                           </form>
                         )}
@@ -784,7 +743,6 @@ export function ArticleModal({ article, onClose }: ArticleModalProps) {
                                 commentVote={commentVote}
                                 commentVoting={commentVoting}
                                 user={user}
-                                getPreference={getPreference}
                                 handleDeleteReply={handleDeleteReply}
                               />
                             ))}

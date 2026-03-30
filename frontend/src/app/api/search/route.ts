@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/api-security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const rl = enforceRateLimit(request, {
+      routeId: 'search',
+      max: 45,
+      windowMs: 60_000,
+    });
+    if (rl) return rl;
+
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q') || '';
 
@@ -42,12 +50,17 @@ export async function GET(request: NextRequest) {
         }, { status: 200 });
       }
       
-      return NextResponse.json({ 
-        success: false,
-        error: `GNews search failed: ${searchResponse.status}`,
-        results: [],
-        details: errorText.substring(0, 200)
-      }, { status: 500 });
+      return NextResponse.json(
+        {
+          success: false,
+          error: `GNews search failed: ${searchResponse.status}`,
+          results: [],
+          ...(process.env.NODE_ENV === 'development'
+            ? { details: errorText.substring(0, 200) }
+            : {}),
+        },
+        { status: 500 }
+      );
     }
 
     const searchData = await searchResponse.json();

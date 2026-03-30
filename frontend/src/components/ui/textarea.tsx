@@ -1,12 +1,26 @@
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { handleTextareaEnterSubmit } from "@/lib/keyboard-submit"
 
 export interface TextareaProps
-  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {}
+  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  /**
+   * When true (default): Enter submits the nearest `<form>` (or `onEnterSubmit` if not in a form);
+   * Shift+Enter inserts a newline.
+   */
+  submitOnEnter?: boolean
+  /** When not inside a form, or to force a custom submit action */
+  onEnterSubmit?: () => void
+}
 
 const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, ...props }, ref) => {
+  ({ className, submitOnEnter = true, onEnterSubmit, onKeyDown, ...props }, ref) => {
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      onKeyDown?.(e)
+      if (e.defaultPrevented || !submitOnEnter) return
+      handleTextareaEnterSubmit(e, onEnterSubmit)
+    }
     return (
       <textarea
         className={cn(
@@ -15,6 +29,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         )}
         ref={ref}
         {...props}
+        onKeyDown={handleKeyDown}
       />
     )
   }

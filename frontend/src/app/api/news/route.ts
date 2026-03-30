@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import crypto from 'crypto';
+import { buildGnewsTopHeadlinesUrl } from '@/lib/gnews-config';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 // Cache duration: 5 minutes to ensure fresh news
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes in milliseconds
@@ -44,7 +48,7 @@ export async function GET(request: Request) {
     // Skip cache check and always fetch from API
 
     // Fetch new articles from GNews API (TEMPORARILY INCREASED TO GET MORE ARTICLES)
-    const gnewsUrl = `https://gnews.io/api/v4/top-headlines?category=politics&lang=en&country=us&max=100&apikey=${gnewsApiKey}`;
+    const gnewsUrl = buildGnewsTopHeadlinesUrl(gnewsApiKey);
     
     const response = await fetch(gnewsUrl, {
       headers: {

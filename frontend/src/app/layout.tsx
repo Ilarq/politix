@@ -2,7 +2,6 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import { ThemeProvider } from '@/components/theme-provider'
 import { Toaster } from 'react-hot-toast'
-import { Sidebar } from '@/components/layout/sidebar'
 import { DebateProvider } from '@/contexts/debate-context'
 import { VotingProvider } from '@/contexts/voting-context'
 import { Analytics } from '@vercel/analytics/next'
@@ -15,9 +14,11 @@ import { FontSizeProvider } from '@/components/font-size-provider'
 import { ClerkWrapper } from '@/components/auth/clerk-wrapper'
 import { ClientOnly } from '@/components/client-only'
 import { ConditionalLayout } from '@/components/layout/conditional-layout'
+import { XPProvider } from '@/contexts/xp-context'
 import { ErrorBoundary, ReactError31Fallback } from '@/components/error-boundary'
-import { NavigationLoader } from '@/components/ui/navigation-loader'
 import { VotingSyncProvider } from '@/contexts/voting-sync-context'
+import { AppHydrationFallback } from '@/components/layout/app-hydration-fallback'
+import { NavigationProgressBar } from '@/components/ui/navigation-progress'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -31,6 +32,13 @@ export const metadata = {
   },
 }
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover', // Enable safe area insets for iOS devices with notches
+}
+
 export default function RootLayout({
   children,
 }: {
@@ -39,42 +47,38 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, viewport-fit=cover" />
         {/* Removed problematic script that was causing hydration issues */}
         {/* CSP is handled via HTTP headers in next.config.js for better security */}
       </head>
       <body className={inter.className}>
-        <ClientOnly fallback={
-          <div className="min-h-screen flex items-center justify-center bg-gray-50">
-            <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-              <p className="text-gray-600">Loading Politix...</p>
-            </div>
-          </div>
-        }>
+        <ClientOnly fallback={<AppHydrationFallback />}>
           <ClerkWrapper>
-            <ThemeProvider
-              attribute="class"
-              defaultTheme="light"
-              enableSystem={false}
-              disableTransitionOnChange
-            >
-              <DebateProvider>
-                <VotingProvider>
-                  <VotingSyncProvider>
-                    <FontSizeProvider>
-                      <Toaster position="bottom-right" />
-                      <ConditionalLayout>
-                        <ErrorBoundary fallback={ReactError31Fallback}>
-                          {children}
-                        </ErrorBoundary>
-                      </ConditionalLayout>
-                    </FontSizeProvider>
-                    <Analytics />
-                  </VotingSyncProvider>
-                </VotingProvider>
-              </DebateProvider>
-            </ThemeProvider>
-            <NavigationLoader />
+            <XPProvider>
+              <ThemeProvider
+                attribute="class"
+                defaultTheme="light"
+                enableSystem={false}
+                disableTransitionOnChange
+              >
+                <DebateProvider>
+                  <VotingProvider>
+                    <VotingSyncProvider>
+                      <FontSizeProvider>
+                        <NavigationProgressBar />
+                        <Toaster position="bottom-right" />
+                        <ConditionalLayout>
+                          <ErrorBoundary fallback={ReactError31Fallback}>
+                            {children}
+                          </ErrorBoundary>
+                        </ConditionalLayout>
+                      </FontSizeProvider>
+                      <Analytics />
+                    </VotingSyncProvider>
+                  </VotingProvider>
+                </DebateProvider>
+              </ThemeProvider>
+            </XPProvider>
           </ClerkWrapper>
         </ClientOnly>
       </body>

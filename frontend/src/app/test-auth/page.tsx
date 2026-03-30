@@ -1,12 +1,18 @@
 "use client";
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 export default function TestAuth() {
   const { isSignedIn, isLoaded } = useAuthSafe();
   const { user } = useUserSafe();
 
   if (!isLoaded) {
-    return <div>Loading...</div>;
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-8">
+        <LoadingSpinner size="lg" />
+        <p className="text-muted-foreground text-sm">Loading...</p>
+      </div>
+    );
   }
 
   return (

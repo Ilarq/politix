@@ -7,6 +7,9 @@ import { v4 as uuidv4 } from 'uuid';
 
 const LOCAL_STORAGE_KEY = 'politix-user-id';
 
+/**
+ * @param clerkUserId Pass `useAuth().userId` when the user is signed in — never pass `null` for signed-in flows or vote lookups will use the wrong anonymous id.
+ */
 export function generateApiUserId(clerkUserId?: string | null, isSignedIn?: boolean): string {
   // CRITICAL: For signed-in users, ALWAYS use Clerk userId - never localStorage
   // This ensures votes are unique per account, not per device

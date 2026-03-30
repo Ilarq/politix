@@ -65,13 +65,22 @@ export function formatTimeAgo(date: Date | string): string {
     return `${diffInWeeks}w ago`
   }
 
+  // If we're showing months, ensure we're at least 30 days (1 month)
+  // This prevents showing "0mo ago" for items between 28-29 days
+  if (diffInDays < 30) {
+    // Still show as weeks if less than 30 days
+    return `${diffInWeeks}w ago`
+  }
+
   const diffInMonths = Math.floor(diffInDays / 30)
+  // Ensure months start at 1, not 0 (for edge cases)
   if (diffInMonths < 12) {
-    return `${diffInMonths}mo ago`
+    return `${Math.max(1, diffInMonths)}mo ago`
   }
 
   const diffInYears = Math.floor(diffInDays / 365)
-  return `${diffInYears}y ago`
+  // Ensure years start at 1, not 0 (for edge cases)
+  return `${Math.max(1, diffInYears)}y ago`
 }
 
 // Safe render function to prevent React error #31

@@ -2,6 +2,10 @@ import { useState, useCallback, useRef } from 'react'
 import { motion } from 'framer-motion'
 import { useGlobalVote } from '@/hooks/use-global-vote'
 import { useAuthNotification } from '@/hooks/use-auth-notification'
+import { VoteUpIcon, VoteDownIcon } from '@/components/ui/vote-triangle-icons'
+
+const MotionVoteUpIcon = motion.create(VoteUpIcon)
+const MotionVoteDownIcon = motion.create(VoteDownIcon)
 
 export function DiscussionVoteButtons({ 
   discussionId, 
@@ -65,27 +69,19 @@ export function DiscussionVoteButtons({
               onClick={() => handleVoteClick('upvote')}
               disabled={loading}
               className={`
-                flex items-center gap-1 px-3 py-2 rounded-lg border transition-all duration-200 font-medium
-                ${isUpvoted 
-                  ? 'border-green-300 text-green-700 hover:bg-green-50' 
-                  : 'border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-green-300 hover:text-green-600'
-                }
-                ${loading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
-                ${flash === 'up' ? 'scale-110 border-green-400 text-green-600' : ''}
+                flex cursor-pointer items-center gap-1 rounded p-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring
+                ${isUpvoted ? 'text-green-600 dark:text-green-500' : 'text-gray-600 hover:text-green-600 dark:text-muted-foreground dark:hover:text-green-500'}
+                ${loading ? 'cursor-not-allowed opacity-50' : ''}
               `}
           whileHover={{ scale: loading ? 1 : 1.05 }}
           whileTap={{ scale: loading ? 1 : 0.95 }}
         >
-          <motion.svg
-            className="w-5 h-5"
-            fill="currentColor"
-            viewBox="0 0 20 20"
+          <MotionVoteUpIcon
+            className="h-3.5 w-3.5 shrink-0"
             animate={flash === 'up' ? { rotate: [0, -10, 10, 0] } : {}}
             transition={{ duration: 0.2 }}
-          >
-            <path fillRule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clipRule="evenodd" />
-          </motion.svg>
-          <span className="font-medium">{upvotes}</span>
+          />
+          <span className="min-w-[1.25rem] text-xs font-medium tabular-nums">{upvotes}</span>
         </motion.button>
         
         {/* Downvote Button */}
@@ -93,27 +89,19 @@ export function DiscussionVoteButtons({
               onClick={() => handleVoteClick('downvote')}
               disabled={loading}
               className={`
-                flex items-center gap-1 px-3 py-2 rounded-lg border transition-all duration-200 font-medium
-                ${isDownvoted 
-                  ? 'border-red-300 text-red-700 hover:bg-red-50' 
-                  : 'border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-red-300 hover:text-red-600'
-                }
-                ${loading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
-                ${flash === 'down' ? 'scale-110 border-red-400 text-red-600' : ''}
+                flex cursor-pointer items-center gap-1 rounded p-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring
+                ${isDownvoted ? 'text-red-600 dark:text-red-500' : 'text-gray-600 hover:text-red-600 dark:text-muted-foreground dark:hover:text-red-500'}
+                ${loading ? 'cursor-not-allowed opacity-50' : ''}
               `}
           whileHover={{ scale: loading ? 1 : 1.05 }}
           whileTap={{ scale: loading ? 1 : 0.95 }}
         >
-          <motion.svg
-            className="w-5 h-5"
-            fill="currentColor"
-            viewBox="0 0 20 20"
+          <MotionVoteDownIcon
+            className="h-3.5 w-3.5 shrink-0"
             animate={flash === 'down' ? { rotate: [0, 10, -10, 0] } : {}}
             transition={{ duration: 0.2 }}
-          >
-            <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-          </motion.svg>
-          <span className="font-medium">{downvotes}</span>
+          />
+          <span className="min-w-[1.25rem] text-xs font-medium tabular-nums">{downvotes}</span>
         </motion.button>
       </div>
     </>

@@ -1,47 +1,153 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+/** Feedback-only Formspree */
+const FORMSPREE_FEEDBACK = 'https://formspree.io/f/movdbqae';
+/** Reports / moderation — separate inbox */
+const FORMSPREE_REPORTS = 'https://formspree.io/f/xrbypzqd';
+
+/** Formspree rejects non-email strings (422 TYPE_EMAIL); clients sometimes send "anonymous". */
+const normalizeEmailForFormspree = (email: unknown): string => {
+  const raw = typeof email === 'string' ? email.trim() : '';
+  if (!raw) return 'anonymous@example.com';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) return 'anonymous@example.com';
+  return raw;
+};
+
+const getSupabaseClient = () => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) return null;
+  return createClient(url, serviceRoleKey);
+};
+
+const forwardToFormspree = async (params: {
+  endpoint?: string;
+  email?: string;
+  message: string;
+  subject?: string;
+}) => {
+  const url = params.endpoint || FORMSPREE_FEEDBACK;
+  const em = normalizeEmailForFormspree(params.email);
+  const payload: Record<string, string> = {
+    email: em,
+    _replyto: em,
+    message: params.message,
+  };
+  if (params.subject) {
+    payload._subject = params.subject;
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  let details = '';
+  try {
+    details = await response.text();
+  } catch {
+    details = '';
+  }
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    details,
+  };
+};
 
 export async function POST(request: NextRequest) {
   try {
-    const { type, targetId, reason, email, message, forwardToFormspree, formspreeEndpoint, content, username } = await request.json();
+    const {
+      type,
+      targetId,
+      reason,
+      email,
+      message,
+      forwardToFormspree: shouldForwardToFormspree,
+      formspreeEndpoint,
+      content,
+      username,
+    } = await request.json();
+
+    /** Default true so we always email Formspree unless the client explicitly sets `forwardToFormspree: false`. */
+    const wantFormspree = shouldForwardToFormspree !== false;
 
     // Handle both report format and feedback format
     if (email && message && !type && !targetId && !reason) {
-      // This is feedback format from settings page
-      const { error } = await supabase
-        .from('feedback_reports')
-        .insert({
-          type: 'feedback',
-          target_id: 'general',
-          reason: 'user_feedback',
-          description: message,
-          reporter_email: email,
-          status: 'pending',
-          created_at: new Date().toISOString()
-        });
+      let savedToDatabase = false;
+      const supabase = getSupabaseClient();
 
-      if (error) {
-        
-        // If table doesn't exist, provide helpful error message
-        if (error.code === 'PGRST205' || error.message.includes('Could not find the table')) {
-          return NextResponse.json({ 
-            error: 'Feedback system not set up. Please contact administrator.',
-            details: 'The feedback_reports table needs to be created in the database.'
-          }, { status: 503 });
+      if (supabase) {
+        // This is feedback format from settings page
+        const { error } = await supabase
+          .from('feedback_reports')
+          .insert({
+            type: 'feedback',
+            target_id: 'general',
+            reason: 'user_feedback',
+            description: message,
+            reporter_email: email,
+            status: 'pending',
+            created_at: new Date().toISOString()
+          });
+
+        if (error) {
+          // Keep processing: Formspree is the primary destination.
+        } else {
+          savedToDatabase = true;
         }
-        
-        return NextResponse.json({ error: 'Failed to save feedback' }, { status: 500 });
+      }
+
+      let sentToFormspree = false;
+      let formspreeStatus: number | null = null;
+      let formspreeDetails = '';
+      if (wantFormspree) {
+        try {
+          const formspreeResult = await forwardToFormspree({
+            endpoint: formspreeEndpoint || FORMSPREE_FEEDBACK,
+            email,
+            message,
+            subject: 'Politix feedback',
+          });
+          sentToFormspree = formspreeResult.ok;
+          formspreeStatus = formspreeResult.status;
+          formspreeDetails = formspreeResult.details;
+        } catch {
+          // handled below
+        }
+      }
+
+      if (wantFormspree && !sentToFormspree) {
+        return NextResponse.json(
+          {
+            error: 'Failed to submit feedback. Please try again.',
+            formspreeStatus,
+            formspreeDetails: formspreeDetails || undefined,
+          },
+          { status: 502 }
+        );
+      }
+
+      if (!wantFormspree && !savedToDatabase) {
+        return NextResponse.json(
+          { error: 'Failed to submit feedback. Please try again.' },
+          { status: 502 }
+        );
       }
 
       return NextResponse.json({ 
         success: true, 
         message: 'Feedback submitted successfully.',
-        reportId: `feedback-${Date.now()}`
+        reportId: `feedback-${Date.now()}`,
+        sentToFormspree: wantFormspree ? sentToFormspree : false,
+        savedToDatabase,
+        formspreeStatus
       });
     }
 
@@ -52,68 +158,84 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
+    let savedToDatabase = false;
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      const { error } = await supabase
+        .from('feedback_reports')
+        .insert({
+          type,
+          target_id: targetId,
+          reason,
+          description: message || '',
+          reporter_email: email || 'anonymous',
+          status: 'pending',
+          created_at: new Date().toISOString()
+        });
 
-    const { error } = await supabase
-      .from('feedback_reports')
-      .insert({
-        type,
-        target_id: targetId,
-        reason,
-        description: message || '',
-        reporter_email: email || 'anonymous',
-        status: 'pending',
-        created_at: new Date().toISOString()
-      });
-
-    if (error) {
-      
-      // If table doesn't exist, provide helpful error message
-      if (error.code === 'PGRST205' || error.message.includes('Could not find the table')) {
-        return NextResponse.json({ 
-          error: 'Report system not set up. Please contact administrator.',
-          details: 'The feedback_reports table needs to be created in the database.'
-        }, { status: 503 });
+      if (error) {
+        // Keep processing: Formspree is the primary destination.
+      } else {
+        savedToDatabase = true;
       }
-      
-      return NextResponse.json({ error: 'Failed to save report' }, { status: 500 });
     }
 
     const reportId = `report-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
-    // Forward to Formspree if requested
-    if (forwardToFormspree && formspreeEndpoint) {
+    // Forward to Formspree (default on; see wantFormspree)
+    let sentToFormspree = false;
+    let formspreeStatus: number | null = null;
+    let formspreeDetails = '';
+    if (wantFormspree) {
       try {
-        // Create a more natural-looking message to avoid spam filters
-        const reportMessage = `Hi there,
-
-I wanted to report some inappropriate content I found on the site.
-
-The content was posted by "${username || 'unknown user'}" and I think it violates the ${reason} policy.
-
-Here's what they posted:
-"${content || 'No content provided'}"
-
-${message ? `Additional context: ${message}` : ''}
-
-Could you please take a look at this? Thanks!
-
-Reported on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`.trim();
-
-        const formData = new FormData();
-        formData.append('email', email || 'anonymous@example.com');
-        formData.append('message', reportMessage);
-
-        // Forward to Formspree from server-side to avoid CORS issues
-        const formspreeResponse = await fetch(formspreeEndpoint, {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (!formspreeResponse.ok) {
+        const reporter = normalizeEmailForFormspree(email);
+        const reasonReadable = String(reason).replace(/_/g, ' ');
+        const lines: string[] = [
+          'POLITIX REPORT',
+          `Reporter: ${reporter}`,
+          `Type: ${type}`,
+          `Target ID: ${targetId}`,
+          `Why: ${reasonReadable}`,
+          `Reported author / account: ${username || 'unknown'}`,
+          '',
+          'REPORTED CONTENT:',
+          (content || '(none)').trim() || '(none)',
+        ];
+        if (message && String(message).trim()) {
+          lines.push('', 'EXTRA NOTES FROM REPORTER:', String(message).trim());
         }
-      } catch (formspreeError) {
-        // Don't fail the request if Formspree forwarding fails
+        lines.push('', `Submitted (UTC): ${new Date().toISOString()}`);
+        const reportMessage = lines.join('\n');
+
+        const formspreeResult = await forwardToFormspree({
+          endpoint: formspreeEndpoint || FORMSPREE_REPORTS,
+          email,
+          message: reportMessage,
+        });
+        sentToFormspree = formspreeResult.ok;
+        formspreeStatus = formspreeResult.status;
+        formspreeDetails = formspreeResult.details;
+      } catch {
+        // handled below
       }
+    }
+
+    if (wantFormspree && !sentToFormspree) {
+      return NextResponse.json(
+        {
+          error: 'Failed to submit report. Please try again.',
+          formspreeStatus,
+          formspreeDetails: formspreeDetails || undefined,
+        },
+        { status: 502 }
+      );
+    }
+
+    if (!wantFormspree && !savedToDatabase) {
+      return NextResponse.json(
+        { error: 'Failed to submit report. Please try again.' },
+        { status: 502 }
+      );
     }
 
     return NextResponse.json({ 
@@ -122,7 +244,10 @@ Reported on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeStrin
       reportId,
       type,
       targetId,
-      reason
+      reason,
+      sentToFormspree: wantFormspree ? sentToFormspree : false,
+      savedToDatabase,
+      formspreeStatus
     });
   } catch (error) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

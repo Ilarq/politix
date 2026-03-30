@@ -5,6 +5,10 @@ import { motion } from 'framer-motion';
 import { useVoting, VoteableEntity, VoteType } from '@/contexts/voting-context';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
 import { SignInPrompt } from '@/components/ui/signin-prompt';
+import { VoteUpIcon, VoteDownIcon } from '@/components/ui/vote-triangle-icons';
+
+const MotionVoteUpIcon = motion.create(VoteUpIcon);
+const MotionVoteDownIcon = motion.create(VoteDownIcon);
 
 interface GlobalVoteButtonProps {
   entityId: string;
@@ -49,9 +53,9 @@ export function GlobalVoteButton({
   };
   
   const iconSizeClasses = {
-    sm: 'w-4 h-4',
-    md: 'w-5 h-5',
-    lg: 'w-6 h-6',
+    sm: 'w-3.5 h-3.5',
+    md: 'w-4 h-4',
+    lg: 'w-5 h-5',
   };
   
   const handleVoteClick = useCallback(async (voteType: VoteType) => {
@@ -122,18 +126,12 @@ export function GlobalVoteButton({
           whileHover={{ scale: isCurrentlyLoading ? 1 : 1.05 }}
           whileTap={{ scale: isCurrentlyLoading ? 1 : 0.95 }}
         >
-          <motion.svg
+          <MotionVoteUpIcon
             className={iconSizeClasses[size]}
-            fill="currentColor"
-            viewBox="0 0 20 20"
-            animate={flash === 'up' ? { rotate: [0, -10, 10, 0] } : {}}
+            animate={flash === 'up' ? { scale: 1.1 } : {}}
             transition={{ duration: 0.2 }}
-          >
-            <path fillRule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clipRule="evenodd" />
-          </motion.svg>
-          {showCounts && (
-            <span className="font-medium">{upvotes}</span>
-          )}
+          />
+          {showCounts && <span className="font-medium tabular-nums">{upvotes}</span>}
         </motion.button>
         
         {/* Downvote Button */}
@@ -153,18 +151,12 @@ export function GlobalVoteButton({
           whileHover={{ scale: isCurrentlyLoading ? 1 : 1.05 }}
           whileTap={{ scale: isCurrentlyLoading ? 1 : 0.95 }}
         >
-          <motion.svg
+          <MotionVoteDownIcon
             className={iconSizeClasses[size]}
-            fill="currentColor"
-            viewBox="0 0 20 20"
-            animate={flash === 'down' ? { rotate: [0, 10, -10, 0] } : {}}
+            animate={flash === 'down' ? { scale: 1.1 } : {}}
             transition={{ duration: 0.2 }}
-          >
-            <path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" />
-          </motion.svg>
-          {showCounts && (
-            <span className="font-medium">{downvotes}</span>
-          )}
+          />
+          {showCounts && <span className="font-medium tabular-nums">{downvotes}</span>}
         </motion.button>
       </div>
       

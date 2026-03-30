@@ -1,21 +1,40 @@
+'use client'
+
 import { motion, AnimatePresence } from 'framer-motion'
-import { formatTimeAgo, safeRender } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { formatTimeAgo, safeRender, cn } from '@/lib/utils'
+import { iconActionMuted } from '@/lib/icon-action-classes'
+import { Button, submitButtonClassName } from '@/components/ui/button'
 import { useGlobalVote } from '@/hooks/use-global-vote'
 import { useAuthSafe, useClerkSafe, useUserSafe } from '@/hooks/use-auth-safe'
 import { useUserPreferences } from '@/hooks/use-user-preferences'
 import { generateApiUserId } from '@/lib/user-id-manager'
 import toast from 'react-hot-toast'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useScrollIntoViewWhenToggled } from '@/hooks/use-scroll-into-view-when-toggled'
 import { Send, Pencil, Trash2, X, Check, Flag, Reply, ThumbsUp, ThumbsDown } from 'lucide-react'
 import { SocialShareCompact } from '@/components/ui/social-share'
-import { useCommentVote } from '@/hooks/use-comment-vote'
+import { UserReplyVoteButtons } from '@/components/ui/user-reply-vote-buttons'
+import { mergeArticleDiscussionThread } from '@/lib/article-discussion-thread-merge'
 import Link from 'next/link'
-import { SignInPrompt } from '@/components/ui/signin-prompt'
+import { isPlainEnter } from '@/lib/keyboard-submit'
+import { usePathname } from 'next/navigation'
 import { useAuthNotification } from '@/hooks/use-auth-notification'
 import { DiscussionPrompt } from '@/components/ui/discussion-prompt'
 import { ConfirmationModal } from '@/components/ui/confirmation-modal'
-import { ReferralBadge } from '@/components/ui/referral-badge'
+import { LoadingSpinner } from '@/components/ui/loading-spinner'
+import { VoteUpIcon, VoteDownIcon } from '@/components/ui/vote-triangle-icons'
+import { RepliedToAttribution } from '@/components/discussion/replied-to-attribution'
+import { DiscussionAuthorAvatar } from '@/components/discussion/discussion-author-avatar'
+import {
+  discussionReplyComposerClass,
+  discussionReplyTextareaClass,
+  discussionReplyFormActionsClass,
+  discussionReplyCancelButtonClass,
+  discussionReplyThreadRowClass,
+} from '@/components/discussion/discussion-reply-ui'
+
+const MotionVoteUpIcon = motion.create(VoteUpIcon)
+const MotionVoteDownIcon = motion.create(VoteDownIcon)
 
 // Helper function to clean author name by removing political affiliation suffix
 const cleanAuthorName = (author: string | undefined) => {
@@ -24,64 +43,49 @@ const cleanAuthorName = (author: string | undefined) => {
   return author.split('|')[0];
 };
 
-// Helper function to render political affiliation badge (matching comment style)
-const renderPoliticalAffiliation = (affiliation: string | null | undefined) => {
-  if (!affiliation) return null;
-  let aff = affiliation.trim().toLowerCase().replace(/_/g, ' ');
-  if (aff === 'prefer not to say') return null;
-  
-  let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium inline-flex items-center ';
-  if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
-  else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
-  else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
-  else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
-  else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
-  else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
-  else badgeClass += 'bg-gray-100 text-gray-600';
-  
-  const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-  return (
-    <span className={badgeClass}>
-      • {affDisplay}
-    </span>
-  );
-};
+/** Root comments plus all nested replies (matches discussion thread size). */
+function countDiscussionNodes(nodes: any[] | undefined): number {
+  if (!nodes?.length) return 0;
+  let n = 0;
+  for (const node of nodes) {
+    n += 1;
+    if (node.replies?.length) {
+      n += countDiscussionNodes(node.replies);
+    }
+  }
+  return n;
+}
 
-// Helper function to get political affiliation for a comment (with Supabase fallback for current user)
-const getCommentPoliticalAffiliation = (comment: any, currentUser: any, getPreference: (key: string, defaultValue?: string) => string) => {
-  
-  // If comment already has political affiliation, use it
-  if (comment.user?.politicalAffiliation) {
-    return comment.user.politicalAffiliation;
-  }
-  
-  // Check if author field contains political affiliation (format: "Username|PoliticalAffiliation")
-  if (comment.author && comment.author.includes('|')) {
-    const parts = comment.author.split('|');
-    const politicalAffiliation = parts[1];
-    if (politicalAffiliation && politicalAffiliation !== 'none') {
-      return politicalAffiliation;
-    }
-  }
-  
-  // If this is the current user's comment, check Supabase preferences
-  if (currentUser && comment.author) {
-    const currentUsername = currentUser.username || 
-                           (currentUser.firstName && currentUser.lastName ? `${currentUser.firstName} ${currentUser.lastName}` : '') ||
-                           currentUser.firstName ||
-                           (currentUser.emailAddresses?.[0]?.emailAddress ? currentUser.emailAddresses[0].emailAddress.split('@')[0] : '');
-    
-    // Check if the author matches (either exact match or starts with currentUsername|)
-    if (comment.author === currentUsername || comment.author.startsWith(`${currentUsername}|`)) {
-      const savedAffiliation = getPreference('politicalAffiliation', 'Not Affiliated');
-      if (savedAffiliation && savedAffiliation !== 'Not Affiliated') {
-        return savedAffiliation;
+async function fetchVoteCountsForMergedThread(
+  nodes: any[],
+  votesObj: Record<string, { upvotes: number; downvotes: number }>
+): Promise<void> {
+  await Promise.all(
+    nodes.map(async (node: any) => {
+      const isDiscussion = node.source === 'discussion'
+      if (isDiscussion) {
+        const resp = await fetch(`/api/user-reply-votes/${node.id}`)
+        if (resp.ok) {
+          const v = await resp.json()
+          votesObj[node.id] = { upvotes: v.upvotes || 0, downvotes: v.downvotes || 0 }
+        } else {
+          votesObj[node.id] = { upvotes: 0, downvotes: 0 }
+        }
+      } else {
+        const resp = await fetch(`/api/comment-votes?commentId=${node.id}`)
+        if (resp.ok) {
+          const v = await resp.json()
+          votesObj[node.id] = { upvotes: v.upvotes || 0, downvotes: v.downvotes || 0 }
+        } else {
+          votesObj[node.id] = { upvotes: 0, downvotes: 0 }
+        }
       }
-    }
-  }
-  
-  return null;
-};
+      if (node.replies?.length) {
+        await fetchVoteCountsForMergedThread(node.replies, votesObj)
+      }
+    })
+  )
+}
 
 // Recursive component for rendering nested replies in news cards
 function NewsReplyComponent({ 
@@ -97,37 +101,51 @@ function NewsReplyComponent({
   setCommentVotes,
   isSignedIn,
   user,
-  getPreference,
-  handleDeleteComment
+  handleDeleteComment,
+  reportReturnTo,
 }: {
   reply: any;
   replyingTo: string | null;
   setReplyingTo: (id: string | null) => void;
   replyContent: string;
   setReplyContent: (content: string) => void;
-  handleSubmitReply: (e: React.FormEvent) => void;
+  handleSubmitReply: (e?: React.FormEvent) => void | Promise<void>;
   isSubmittingReply: boolean;
   handleCancelReply: () => void;
   commentVotes: Record<string, { upvotes: number; downvotes: number }>;
   setCommentVotes: (updater: (prev: Record<string, { upvotes: number; downvotes: number }>) => Record<string, { upvotes: number; downvotes: number }>) => void;
   isSignedIn: boolean;
   user: any;
-  getPreference: (key: string, defaultValue?: string) => string;
-  handleDeleteComment: (id: string) => void;
+  handleDeleteComment: (id: string, source?: 'home' | 'discussion') => void;
+  /** Current page path for report "back" navigation */
+  reportReturnTo: string;
 }) {
+  const displayName = safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous');
+  const authorUserId =
+    reply.userId || reply.user_id || reply.user?.id;
+
   return (
-    <div className="p-3 border-l-2 border-gray-300">
+    <div className={discussionReplyThreadRowClass}>
+      <div className="flex items-start gap-1.5">
+        <DiscussionAuthorAvatar
+          displayName={displayName}
+          authorUserId={authorUserId}
+          authorImageUrl={reply.authorImageUrl}
+          size="sm"
+        />
+        <div className="min-w-0 flex-1">
       <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center">
-          <span className="font-semibold text-xs text-gray-600 mr-2">
-            {safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous')}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 pr-1 font-semibold text-xs text-gray-600">
+            {displayName}
           </span>
-          {renderPoliticalAffiliation(getCommentPoliticalAffiliation(reply, user, getPreference))}
-          <ReferralBadge referralCount={(reply.user as any)?.referralCount} />
           {reply.parent && (
-            <span className="text-xs text-gray-500 mr-2 ml-1">
-              replied to {safeRender(cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown')}
-            </span>
+            <RepliedToAttribution
+              className="ml-1 mr-2"
+              parentDisplayName={safeRender(
+                cleanAuthorName(reply.parent.author) || reply.parent.user?.username || 'Unknown'
+              )}
+            />
           )}
         </div>
         <div className="flex items-center">
@@ -136,11 +154,13 @@ function NewsReplyComponent({
           </span>
           {isSignedIn && reply.userId === user?.id && (
             <button
-              onClick={() => handleDeleteComment(reply.id)}
-              className="p-1 hover:bg-gray-100 rounded transition-colors group"
+              onClick={() =>
+                handleDeleteComment(reply.id, reply.source === 'discussion' ? 'discussion' : 'home')
+              }
+              className={cn('rounded p-1 transition-colors', iconActionMuted)}
               aria-label="Delete reply"
             >
-              <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+              <Trash2 size={12} />
             </button>
           )}
         </div>
@@ -149,8 +169,9 @@ function NewsReplyComponent({
       
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1">
-          <CommentVoteButtons
-            commentId={reply.id}
+          <UserReplyVoteButtons
+            replyId={reply.id}
+            voteSource={reply.source === 'discussion' ? 'discussion' : 'home'}
             initialUpvotes={commentVotes[reply.id]?.upvotes || 0}
             initialDownvotes={commentVotes[reply.id]?.downvotes || 0}
             onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [reply.id]: newCounts }))}
@@ -164,15 +185,16 @@ function NewsReplyComponent({
                 questionId: reply.id,
                 username: safeRender(cleanAuthorName(reply.author) || reply.user?.username || 'Anonymous'),
                 content: safeRender(reply.content),
-                type: 'reply'
+                type: 'reply',
+                returnTo: reportReturnTo,
               });
-              
+
               window.location.href = `/report?${params.toString()}`;
             }}
-            className="p-1 hover:bg-red-50 rounded transition-colors group"
+            className={cn('rounded p-1 transition-colors', iconActionMuted)}
             aria-label="Report reply"
           >
-            <Flag size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+            <Flag size={12} />
           </button>
           {isSignedIn && (
             <button
@@ -188,7 +210,7 @@ function NewsReplyComponent({
 
       {/* Reply form for this reply */}
       {replyingTo === reply.id && (
-        <div className="mt-2 p-2 bg-gray-50 rounded border">
+        <form onSubmit={handleSubmitReply} className={cn('mt-2', discussionReplyComposerClass)}>
           <textarea
             ref={(el) => {
               if (el && replyingTo === reply.id) {
@@ -199,37 +221,33 @@ function NewsReplyComponent({
             value={replyContent}
             onChange={(e) => setReplyContent(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                handleSubmitReply(e);
-              }
+              if (!isPlainEnter(e)) return;
+              e.preventDefault();
+              handleSubmitReply(e);
             }}
             placeholder="Write a reply..."
-            className="w-full p-2 border rounded text-sm resize-none bg-background text-foreground"
-            rows={2}
+            className={discussionReplyTextareaClass}
+            rows={3}
           />
-          <div className="flex justify-end gap-2 mt-2">
-            <button
-              onClick={handleCancelReply}
-              className="text-sm text-gray-600 hover:text-gray-800 px-3 py-1"
-            >
+          <div className={discussionReplyFormActionsClass}>
+            <button type="button" onClick={handleCancelReply} className={discussionReplyCancelButtonClass}>
               Cancel
             </button>
             <button
-              onClick={handleSubmitReply}
+              type="submit"
               disabled={isSubmittingReply || !replyContent.trim()}
-              className="text-sm bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className={cn(submitButtonClassName, 'px-4 py-2 text-sm h-auto min-h-9 rounded-lg')}
             >
-              {isSubmittingReply ? 'Posting...' : 'Reply'}
+              {isSubmittingReply ? 'Posting...' : 'Post Reply'}
             </button>
           </div>
-        </div>
+        </form>
       )}
 
       {/* Nested replies */}
       {reply.replies && reply.replies.length > 0 && (
-        <div className="ml-4 mt-2 space-y-2">
-          {reply.replies.slice(0, 1).map((nestedReply: any) => (
+        <div className="mt-3 space-y-4 border-l-2 border-gray-200 pl-3 dark:border-border">
+          {reply.replies.map((nestedReply: any) => (
             <NewsReplyComponent
               key={nestedReply.id}
               reply={nestedReply}
@@ -244,12 +262,14 @@ function NewsReplyComponent({
               setCommentVotes={setCommentVotes}
               isSignedIn={isSignedIn}
               user={user}
-              getPreference={getPreference}
               handleDeleteComment={handleDeleteComment}
+              reportReturnTo={reportReturnTo}
             />
           ))}
         </div>
       )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -281,6 +301,8 @@ export function NewsCard({
 }: NewsCardProps) {
   // UI State for comments and interactions
   const [showComments, setShowComments] = useState(false)
+  const cardRootRef = useRef<HTMLDivElement>(null)
+  useScrollIntoViewWhenToggled(showComments, cardRootRef, { delayMs: 100 })
   const [comments, setComments] = useState<any[]>([])
   const [commentInput, setCommentInput] = useState('')
   const [commentLoading, setCommentLoading] = useState(false)
@@ -288,13 +310,13 @@ export function NewsCard({
   const [submitting, setSubmitting] = useState(false)
   const [flash, setFlash] = useState('')
   const [commentVotes, setCommentVotes] = useState<Record<string, { upvotes: number; downvotes: number }>>({})
-  const [signInAction, setSignInAction] = useState<'comment' | 'vote' | 'interact'>('comment')
   const [showDiscussionPrompt, setShowDiscussionPrompt] = useState(false)
   const [confirmationModal, setConfirmationModal] = useState<{
     isOpen: boolean;
     type: 'discussion' | 'comment' | 'user-question' | 'user-answer' | null;
     id: string | null;
     commentId?: string | null;
+    deleteSource?: 'home' | 'discussion' | null;
     title: string;
     message: string;
   }>({
@@ -302,6 +324,7 @@ export function NewsCard({
     type: null,
     id: null,
     commentId: null,
+    deleteSource: null,
     title: '',
     message: ''
   })
@@ -313,12 +336,15 @@ export function NewsCard({
   const [newComment, setNewComment] = useState('')
   const [isInterested, setIsInterested] = useState<boolean | null>(null)
   const [interestLoading, setInterestLoading] = useState(false)
+  const [isCreatingPrivate, setIsCreatingPrivate] = useState(false)
+  const [createdPrivateCode, setCreatedPrivateCode] = useState<string | null>(null)
   const { isSignedIn, getToken } = useAuthSafe()
   const { user } = useUserSafe()
   const { session } = useClerkSafe()
-  const { preferences, setPreference, getPreference } = useUserPreferences()
+  const pathname = usePathname() || '/'
+  const { preferences, setPreference, getPreference, affiliationPrefsPending } = useUserPreferences()
   const { handleAuthAction } = useAuthNotification()
-  const { upvotes, downvotes, isUpvoted, isDownvoted, handleVote, loading } = useGlobalVote({
+  const { upvotes, downvotes, isUpvoted, isDownvoted, handleVote } = useGlobalVote({
     entityId: id || '',
     entityType: 'article',
     initialUpvotes,
@@ -357,48 +383,45 @@ export function NewsCard({
 
 
   const fetchComments = async () => {
+    if (!id) return
     setCommentLoading(true)
     setCommentError('')
     try {
       const res = await fetch(`/api/comments/post/${id}`)
       if (!res.ok) throw new Error('Failed to fetch comments')
       const data = await res.json()
-      const comments = data.comments || data || []
-      setComments(comments)
-      // Fetch vote counts for each comment using the unified comment-votes API
-      const votesObj: Record<string, { upvotes: number; downvotes: number }> = {}
-      await Promise.all(
-        comments.map(async (comment: any) => {
-          // Get votes for the main comment using unified API
-          const resp = await fetch(`/api/comment-votes?commentId=${comment.id}`)
-          if (resp.ok) {
-            const v = await resp.json()
-            votesObj[comment.id] = { upvotes: v.upvotes || 0, downvotes: v.downvotes || 0 }
-          } else {
-            votesObj[comment.id] = { upvotes: 0, downvotes: 0 }
-          }
-          
-          // Get votes for replies
-          if (comment.replies) {
-            await Promise.all(
-              comment.replies.map(async (reply: any) => {
-                const resp = await fetch(`/api/comment-votes?commentId=${reply.id}`)
-                if (resp.ok) {
-                  const v = await resp.json()
-                  votesObj[reply.id] = { upvotes: v.upvotes || 0, downvotes: v.downvotes || 0 }
-                } else {
-                  votesObj[reply.id] = { upvotes: 0, downvotes: 0 }
-                }
-              })
-            )
-          }
-        })
+      const homeComments = data.comments || data || []
+
+      let merged = homeComments
+
+      const findRes = await fetch(
+        `/api/discussions/find-by-article?articleId=${encodeURIComponent(id)}`
       )
-      setCommentVotes(votesObj)
-      // Debug log for comments (only after fetch)
-      if (data && data.length > 0) {
-        // eslint-disable-next-line no-console
+      if (findRes.ok) {
+        const findData = await findRes.json()
+        const discussion = findData.discussion
+        if (discussion?.id) {
+          let discussionReplies: any[] = []
+          const urRes = await fetch(
+            `/api/discussions/user-replies?discussionId=${discussion.id}`
+          )
+          if (urRes.ok) {
+            const urData = await urRes.json()
+            discussionReplies = urData.replies || []
+          }
+          const isPrivate = discussion.is_private === true
+          merged = mergeArticleDiscussionThread({
+            supabaseHomeComments: homeComments,
+            discussionRepliesFromApi: discussionReplies,
+            mergeHomeComments: !isPrivate,
+          })
+        }
       }
+
+      setComments(merged)
+      const votesObj: Record<string, { upvotes: number; downvotes: number }> = {}
+      await fetchVoteCountsForMergedThread(merged, votesObj)
+      setCommentVotes(votesObj)
     } catch (err: any) {
       setCommentError(err.message || 'Failed to fetch comments')
     } finally {
@@ -625,6 +648,57 @@ export function NewsCard({
     }
   }
 
+  const handleCreatePrivateDiscussion = async () => {
+    const canProceed = handleAuthAction('join discussion', () => {
+      // This will only run if user is signed in
+    });
+    
+    if (!canProceed || isCreatingPrivate) {
+      return;
+    }
+    
+    setIsCreatingPrivate(true);
+    
+    try {
+      const token = await getToken();
+      
+      const response = await fetch('/api/discussions/private/create-article', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          articleId: id,
+          articleTitle: title,
+          articleSource: source,
+          userId: user?.id || null,
+        }),
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        setCreatedPrivateCode(data.privateCode);
+        toast.success('Private discussion created! Share the code to invite others.');
+        
+        // Navigate to the private discussion after a short delay
+        setTimeout(() => {
+          if (data.discussion?.id) {
+            window.location.href = `/discussions/${data.discussion.id}${user?.id ? `?userId=${encodeURIComponent(user.id)}` : ''}`;
+          }
+        }, 2000);
+      } else {
+        const error = await response.json();
+        toast.error(error.error || 'Failed to create private discussion');
+      }
+    } catch (error) {
+      console.error('Error creating private discussion:', error);
+      toast.error('Error creating private discussion');
+    } finally {
+      setIsCreatingPrivate(false);
+    }
+  };
+
   const handleDontShowAgain = () => {
     setDontShowDiscussionPrompt(true);
     setPreference('dontShowDiscussionPrompt', 'true');
@@ -679,6 +753,10 @@ export function NewsCard({
         throw new Error('Failed to save interest');
       }
 
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('politix-xp-refresh'));
+      }
+
       toast.success(interested ? 'Added to your interests!' : 'Removed from interests');
     } catch (error) {
       // Revert optimistic update
@@ -699,7 +777,8 @@ export function NewsCard({
     setReplyContent('');
   }
 
-  const handleSubmitReply = async () => {
+  const handleSubmitReply = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     if (!replyingTo || !replyContent.trim()) return;
 
     setIsSubmittingReply(true);
@@ -844,12 +923,13 @@ export function NewsCard({
     }
   }, [upvotes, downvotes, id, onVoteUpdate])
 
-  const handleDeleteComment = (commentId: string) => {
+  const handleDeleteComment = (commentId: string, source: 'home' | 'discussion' = 'home') => {
     setConfirmationModal({
       isOpen: true,
       type: 'comment',
       id: commentId,
       commentId: commentId,
+      deleteSource: source,
       title: 'Delete Comment',
       message: 'Are you sure you want to delete this comment?'
     });
@@ -861,17 +941,30 @@ export function NewsCard({
     
     setIsDeleting(true);
     try {
-      const token = await getToken();
-      const res = await fetch(`/api/comments/${confirmationModal.commentId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
-      
-      if (!res.ok) throw new Error('Failed to delete comment');
-      
-      setComments(comments.filter(c => c.id !== confirmationModal.commentId));
+      const cid = confirmationModal.commentId
+      const src = confirmationModal.deleteSource ?? 'home'
+
+      if (src === 'discussion') {
+        if (!user?.id) {
+          throw new Error('You must be signed in to delete this reply');
+        }
+        const res = await fetch(
+          `/api/discussions/user-replies?replyId=${encodeURIComponent(cid)}&userId=${encodeURIComponent(user.id)}`,
+          { method: 'DELETE' }
+        );
+        if (!res.ok) throw new Error('Failed to delete reply');
+      } else {
+        const token = await getToken();
+        const res = await fetch(`/api/comments/${cid}`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+        if (!res.ok) throw new Error('Failed to delete comment');
+      }
+
+      await fetchComments();
       toast.success('Comment deleted');
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete comment');
@@ -882,6 +975,7 @@ export function NewsCard({
         type: null,
         id: null,
         commentId: null,
+        deleteSource: null,
         title: '',
         message: ''
       });
@@ -891,9 +985,10 @@ export function NewsCard({
   return (
     <>
       <motion.div
+        ref={cardRootRef}
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-card rounded-lg shadow-lg overflow-hidden"
+        className="bg-card rounded-lg shadow-lg overflow-hidden w-full max-w-full"
       >
       {/* Image Preview - temporarily removed */}
       {/* {imageUrl && imageUrl !== 'null' && imageUrl.trim() !== '' && (
@@ -914,117 +1009,77 @@ export function NewsCard({
         </div>
       )} */}
       
-      <div className="p-6 space-y-4">
-      <div className="flex items-start justify-between">
-        <div className="space-y-3 flex-1">
-          <h3 className="text-2xl font-bold leading-tight">{title}</h3>
+      <div className="p-2 sm:p-3 md:p-6 space-y-1.5 sm:space-y-2 md:space-y-4">
+      <div className="flex items-start justify-between gap-1.5 sm:gap-2 md:gap-4">
+        <div className="space-y-1 sm:space-y-2 md:space-y-3 flex-1 min-w-0 pr-1 sm:pr-2">
+          <h3 className="text-sm sm:text-base md:text-2xl font-bold leading-tight break-words line-clamp-2 sm:line-clamp-3">{title}</h3>
           {content && content.trim() && (
-            <p className="text-gray-600 text-sm leading-relaxed line-clamp-3">{content}</p>
+            <p className="text-gray-600 text-xs sm:text-sm leading-relaxed line-clamp-2 sm:line-clamp-3">{content}</p>
           )}
-          <div className="flex items-center space-x-2">
-            <div className="w-6 h-6 bg-muted rounded-full flex items-center justify-center text-xs font-bold">
+          <div className="flex items-center space-x-1.5 sm:space-x-2 flex-wrap">
+            <div className="w-4 h-4 sm:w-5 sm:h-5 md:w-6 md:h-6 bg-muted rounded-full flex items-center justify-center text-[10px] sm:text-xs font-bold flex-shrink-0">
               {source.charAt(0)}
             </div>
-            <p className="text-sm text-muted-foreground">
-              {source} • {publishedAt ? formatTimeAgo(publishedAt) : 'Unknown date'}
+            <p className="text-[10px] sm:text-xs md:text-sm text-muted-foreground">
+              <span className="hidden md:inline">{source} • </span>{publishedAt ? formatTimeAgo(publishedAt) : 'Unknown date'}
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-center space-y-2">
+        <div className="flex flex-col items-center space-y-0.5 sm:space-y-1 md:space-y-2 flex-shrink-0">
           <Button
             variant="ghost"
             size="sm"
             onClick={() => handleVoteClick('upvote')}
-            disabled={loading}
-            className="hover:bg-gray-100 dark:hover:bg-gray-150 transition-colors"
+            className={`hover:bg-gray-100 dark:hover:bg-gray-150 transition-colors p-1 sm:p-2 flex items-center gap-1 ${isUpvoted ? 'text-green-600 dark:text-green-500' : 'text-gray-600 dark:text-muted-foreground'}`}
           >
-            <div className="relative inline-block w-12 text-center font-mono" style={{ minWidth: '2.5em', height: '1em' }}>
-            <AnimatePresence initial={false}>
-              <motion.span
-                key={upvotes}
-                  initial={{ y: 20, opacity: 0, position: 'absolute', left: 0, right: 0 }}
-                animate={{ 
-                  y: 0, 
-                  opacity: 1,
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    color: flash === 'up' ? '#22c55e' : '#000000',
-                }}
-                  exit={{ y: -20, opacity: 0, position: 'absolute', left: 0, right: 0 }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 20, color: { duration: 0.3 } }}
-                  style={{ width: '100%' }}
-              >
-                ↑ {upvotes}
-              </motion.span>
-            </AnimatePresence>
-            </div>
+            <MotionVoteUpIcon
+              className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+              animate={{ scale: flash === 'up' ? 1.1 : 1 }}
+              transition={{ scale: { duration: 0.15 } }}
+            />
+            <span className="text-xs sm:text-sm font-medium tabular-nums">{upvotes}</span>
           </Button>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => handleVoteClick('downvote')}
-            disabled={loading}
-            className="hover:bg-gray-100 dark:hover:bg-gray-150 transition-colors"
+            className={`hover:bg-gray-100 dark:hover:bg-gray-150 transition-colors p-1 sm:p-2 flex items-center gap-1 ${isDownvoted ? 'text-red-600 dark:text-red-500' : 'text-gray-600 dark:text-muted-foreground'}`}
           >
-            <div className="relative inline-block w-12 text-center font-mono" style={{ minWidth: '2.5em', height: '1em' }}>
-            <AnimatePresence initial={false}>
-              <motion.span
-                key={downvotes}
-                  initial={{ y: 20, opacity: 0, position: 'absolute', left: 0, right: 0 }}
-                animate={{ 
-                  y: 0, 
-                  opacity: 1,
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    color: flash === 'down' ? '#ef4444' : '#000000',
-                }}
-                  exit={{ y: -20, opacity: 0, position: 'absolute', left: 0, right: 0 }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 20, color: { duration: 0.3 } }}
-                  style={{ width: '100%' }}
-              >
-                ↓ {downvotes}
-              </motion.span>
-            </AnimatePresence>
-            </div>
+            <MotionVoteDownIcon
+              className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+              animate={{ scale: flash === 'down' ? 1.1 : 1 }}
+              transition={{ scale: { duration: 0.15 } }}
+            />
+            <span className="text-xs sm:text-sm font-medium tabular-nums">{downvotes}</span>
           </Button>
         </div>
       </div>
       
-        {/* Top Comment Preview (moved here) */}
-        {topComment && (commentVotes[topComment.id]?.upvotes || 0) > 0 && (
-          <div className="mb-2 p-3 bg-gray-50 border border-gray-200 rounded-lg">
-          <div className="flex items-center mb-1">
-            <span className="font-semibold text-xs text-gray-700 mr-2">
-              {safeRender(topComment.author || topComment.user?.username || 'Anonymous')}
+      {/* Top Comment Preview (moved here) */}
+      {topComment && (commentVotes[topComment.id]?.upvotes || 0) > 0 && (
+        <div className="mb-2 p-2 sm:p-3 bg-gray-50 border border-gray-200 rounded-lg">
+          <div className="flex items-center gap-2 mb-1">
+            <DiscussionAuthorAvatar
+              displayName={safeRender(cleanAuthorName(topComment.author) || topComment.user?.username || 'Anonymous')}
+              authorUserId={topComment.userId || topComment.user_id || topComment.user?.id}
+              authorImageUrl={(topComment as { authorImageUrl?: string | null }).authorImageUrl}
+              size="sm"
+            />
+            <span className="font-semibold text-xs text-gray-700">
+              {safeRender(cleanAuthorName(topComment.author) || topComment.user?.username || 'Anonymous')}
             </span>
-            {(() => {
-              let aff = topComment.user?.politicalAffiliation;
-              if (!aff) return null;
-              aff = aff.trim().toLowerCase().replace(/_/g, ' ');
-              if (aff === 'prefer not to say') return null;
-              let badgeClass = 'ml-1 px-2 py-0.5 rounded text-xs font-medium flex items-center ';
-              if (aff === 'republican') badgeClass += 'bg-red-100 text-red-600';
-              else if (aff === 'democrat') badgeClass += 'bg-blue-100 text-blue-600';
-              else if (aff === 'libertarian') badgeClass += 'bg-yellow-100 text-yellow-700';
-              else if (aff === 'green' || aff === 'green party') badgeClass += 'bg-green-100 text-green-700';
-              else if (aff === 'independent') badgeClass += 'bg-gray-200 text-gray-600';
-              else if (aff === 'not affiliated') badgeClass += 'bg-gray-100 text-gray-400';
-              else badgeClass += 'bg-gray-100 text-gray-600';
-              const affDisplay = aff.split(' ').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-              return (
-                <span className={badgeClass}>
-                  • {affDisplay}
-                </span>
-              );
-            })()}
-            <span className="ml-3 px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-semibold uppercase tracking-wide">Top Comment</span>
+            <span className="ml-auto px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-semibold uppercase tracking-wide shrink-0">Top Comment</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="text-sm text-gray-800 flex-1">{safeRender(topComment.content)}</div>
             <div className="flex items-center gap-2">
-              <CommentVoteButtons commentId={topComment.id} initialUpvotes={commentVotes[topComment.id]?.upvotes || 0} initialDownvotes={commentVotes[topComment.id]?.downvotes || 0} onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [topComment.id]: newCounts }))} />
+              <UserReplyVoteButtons
+                replyId={topComment.id}
+                voteSource={topComment.source === 'discussion' ? 'discussion' : 'home'}
+                initialUpvotes={commentVotes[topComment.id]?.upvotes || 0}
+                initialDownvotes={commentVotes[topComment.id]?.downvotes || 0}
+                onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [topComment.id]: newCounts }))}
+              />
               <button
                 onClick={() => {
                   // Redirect to report page with query parameters
@@ -1032,56 +1087,58 @@ export function NewsCard({
                     questionId: topComment.id,
                     username: safeRender(topComment.author || topComment.user?.username || 'Anonymous'),
                     content: safeRender(topComment.content),
-                    type: 'comment'
+                    type: 'comment',
+                    returnTo: pathname,
                   });
-                  
+
                   window.location.href = `/report?${params.toString()}`;
                 }}
-                className="p-1 hover:bg-red-50 rounded transition-colors group"
+                className={cn('rounded p-1 transition-colors', iconActionMuted)}
                 aria-label="Report comment"
               >
-                <Flag size={14} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                <Flag size={14} />
               </button>
             </div>
           </div>
         </div>
-        )}
-        <a
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-primary hover:underline inline-block"
-        >
-          Read more →
-        </a>
-        {/* Comments Section */}
+      )}
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary hover:underline inline-block text-xs sm:text-sm mt-1 sm:mt-2"
+      >
+        Read more →
+      </a>
+      {/* Comments Section */}
       {id && (
         <>
           {/* Inline Comment Input */}
-          <div className="mt-6 border-t pt-4">
-            <div className="flex space-x-3">
-            <div className="flex-1">
+          <div className="mt-4 sm:mt-6 border-t pt-3 sm:pt-4 -mx-2 sm:mx-0 px-2 sm:px-0">
+            <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 items-end">
+            <div className="flex-1 min-w-0 w-full">
               <textarea
                 placeholder="Share your thoughts on this article..."
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleInlineCommentSubmit();
-                  }
+                  if (!isPlainEnter(e)) return;
+                  e.preventDefault();
+                  handleInlineCommentSubmit();
                 }}
-                className="w-full p-3 border border-input rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-primary bg-background text-foreground"
+                className="w-full p-2 sm:p-3 border border-input rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-primary bg-background text-foreground text-sm sm:text-base"
                 rows={2}
               />
             </div>
             <Button
+              type="button"
+              variant="submit"
               onClick={handleInlineCommentSubmit}
               disabled={commentLoading || !newComment.trim()}
-              className="self-end bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md shadow-md"
+              className="px-2.5 md:px-4 py-1.5 md:py-2 text-[11px] md:text-base h-8 md:h-auto shrink-0 text-white"
             >
               {commentLoading ? 'Posting...' : (
-                <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
+                <svg className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-white" fill="currentColor" viewBox="0 0 24 24">
                   <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
                 </svg>
               )}
@@ -1092,54 +1149,92 @@ export function NewsCard({
         <div className="mt-4">
           {/* Recent Comments section temporarily removed */}
 
-          <div className="flex gap-2 mb-2 items-center">
+          <div className="flex gap-1 sm:gap-2 mb-2 items-center flex-wrap">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowComments((v) => !v)}
+              className="text-[11px] sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2 h-7 sm:h-auto whitespace-nowrap"
             >
-              {showComments ? 'Hide Comments' : `Show Comments (${comments.length})`}
+              {showComments ? 'Hide' : `Comments (${countDiscussionNodes(comments)})`}
             </Button>
-            <Button
-              onClick={handleJoinDiscussion}
-              variant="outline"
-              size="sm"
-            >
-              Join Discussion
-            </Button>
-            <SocialShareCompact
-              url={`/discussions?id=${id}&article=${encodeURIComponent(title)}`}
-              title={title}
-              description={content.substring(0, 100)}
-            />
+            <div className="flex items-center gap-1 sm:gap-2">
+              <Button
+                onClick={handleJoinDiscussion}
+                variant="outline"
+                size="sm"
+                className="text-[11px] sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2 h-7 sm:h-auto whitespace-nowrap"
+              >
+                Join Discussion
+              </Button>
+              <Button
+                onClick={handleCreatePrivateDiscussion}
+                variant="outline"
+                size="sm"
+                disabled={isCreatingPrivate}
+                className="text-[11px] sm:text-sm px-2 sm:px-3 py-1.5 sm:py-2 h-7 sm:h-auto whitespace-nowrap border-purple-300 text-purple-700 hover:bg-purple-50 disabled:opacity-50"
+              >
+                {isCreatingPrivate ? 'Creating...' : 'Private Discussion'}
+              </Button>
+            </div>
+            <div className="flex-shrink-0">
+              <SocialShareCompact
+                url={`/discussions?id=${id}&article=${encodeURIComponent(title)}`}
+                title={title}
+                description={content.substring(0, 100)}
+              />
+            </div>
           </div>
+          
+          {/* Private Code Display */}
+          {createdPrivateCode && (
+            <div className="mt-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-purple-900">Private Discussion Code:</p>
+                  <p className="text-2xl font-bold text-purple-600 mt-1">{createdPrivateCode}</p>
+                  <p className="text-xs text-purple-700 mt-1">Share this code with others to join</p>
+                </div>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText(createdPrivateCode);
+                    toast.success('Code copied to clipboard!');
+                  }}
+                  className="px-3 py-1.5 text-sm bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+          )}
+          
           {/* Interested? Button - Compact, below other buttons */}
-          <div className="flex items-center gap-2 mb-4 mt-4 pt-3 border-t border-gray-200">
-            <span className="text-xs font-medium text-muted-foreground">Interested?</span>
-            <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 sm:gap-2 mb-3 sm:mb-4 mt-3 sm:mt-4 pt-2 sm:pt-3 border-t border-gray-200">
+            <span className="text-[10px] sm:text-xs font-medium text-muted-foreground">Interested?</span>
+            <div className="flex items-center gap-1 sm:gap-1.5">
               <button
                 onClick={() => handleInterestClick(true)}
                 disabled={interestLoading}
-                className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-all ${
+                className={`flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] sm:text-xs transition-all ${
                   isInterested === true
                     ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
                 title={isInterested === true ? 'You\'re interested' : 'Mark as interested'}
               >
-                <ThumbsUp size={14} className={isInterested === true ? 'fill-current' : ''} />
+                <ThumbsUp size={12} className={`sm:w-3.5 sm:h-3.5 ${isInterested === true ? 'fill-current' : ''}`} />
               </button>
               <button
                 onClick={() => handleInterestClick(false)}
                 disabled={interestLoading}
-                className={`flex items-center gap-1 px-2 py-1 rounded text-xs transition-all ${
+                className={`flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-[10px] sm:text-xs transition-all ${
                   isInterested === false
                     ? 'bg-red-100 text-red-700 hover:bg-red-200'
                     : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                 } disabled:opacity-50 disabled:cursor-not-allowed`}
                 title={isInterested === false ? 'You\'re not interested' : 'Mark as not interested'}
               >
-                <ThumbsDown size={14} className={isInterested === false ? 'fill-current' : ''} />
+                <ThumbsDown size={12} className={`sm:w-3.5 sm:h-3.5 ${isInterested === false ? 'fill-current' : ''}`} />
               </button>
             </div>
           </div>
@@ -1153,33 +1248,46 @@ export function NewsCard({
               >
                 <div className="bg-muted rounded-lg p-4">
                   {commentLoading ? (
-                    <div className="text-muted-foreground text-sm">Loading comments...</div>
+                    <div className="flex items-center justify-center gap-2 py-4 text-muted-foreground text-sm">
+                      <LoadingSpinner size="sm" />
+                      Loading comments...
+                    </div>
                   ) : commentError ? (
                     <div className="text-red-500 text-sm font-medium mb-2">{commentError}</div>
                   ) : comments.length > 0 ? (
                     <>
-                      <div className="space-y-4">
-                        {comments.slice(0, 1).map((comment) => {
+                      <div className="space-y-4 max-h-[min(70vh,28rem)] overflow-y-auto pr-1">
+                        {comments.map((comment) => {
                           return (
                             <div key={comment.id} className="border border-gray-200 rounded-lg p-4 bg-white shadow-sm">
-                              <div className="flex items-center justify-between mb-2">
-                                <div className="flex items-center">
-                                  <span className="font-semibold text-sm text-gray-700 mr-2">
+                              <div className="flex items-start justify-between gap-2 mb-2">
+                                <div className="flex min-w-0 flex-1 items-start gap-2">
+                                  <DiscussionAuthorAvatar
+                                    displayName={safeRender(cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous')}
+                                    authorUserId={comment.userId || comment.user_id || comment.user?.id}
+                                    authorImageUrl={(comment as { authorImageUrl?: string | null }).authorImageUrl}
+                                  />
+                                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                                  <span className="font-semibold text-sm text-gray-700">
                                     {cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous'}
                                   </span>
-                                  {renderPoliticalAffiliation(getCommentPoliticalAffiliation(comment, user, getPreference))}
-                                  <ReferralBadge referralCount={(comment.user as any)?.referralCount} />
-                                  <span className="text-xs text-gray-500 ml-2">
+                                  <span className="text-xs text-gray-500">
                                     {formatTimeAgo(comment.createdAt)}
                                   </span>
+                                  </div>
                                 </div>
                                 {isSignedIn && comment.userId?.toString() === user?.id?.toString() && (
                                   <button
-                                    onClick={() => handleDeleteComment(comment.id)}
-                                    className="p-1 hover:bg-gray-100 rounded transition-colors group"
+                                    onClick={() =>
+                                      handleDeleteComment(
+                                        comment.id,
+                                        comment.source === 'discussion' ? 'discussion' : 'home'
+                                      )
+                                    }
+                                    className={cn('shrink-0 rounded p-1 transition-colors', iconActionMuted)}
                                     aria-label="Delete comment"
                                   >
-                                    <Trash2 size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                                    <Trash2 size={12} />
                                   </button>
                                 )}
                               </div>
@@ -1187,8 +1295,9 @@ export function NewsCard({
                               
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-1">
-                                  <CommentVoteButtons
-                                    commentId={comment.id}
+                                  <UserReplyVoteButtons
+                                    replyId={comment.id}
+                                    voteSource={comment.source === 'discussion' ? 'discussion' : 'home'}
                                     initialUpvotes={commentVotes[comment.id]?.upvotes || 0}
                                     initialDownvotes={commentVotes[comment.id]?.downvotes || 0}
                                     onVoteUpdate={(newCounts) => setCommentVotes((prev) => ({ ...prev, [comment.id]: newCounts }))}
@@ -1202,15 +1311,16 @@ export function NewsCard({
                                         questionId: comment.id,
                                         username: cleanAuthorName(comment.author) || comment.user?.username || 'Anonymous',
                                         content: comment.content,
-                                        type: 'comment'
+                                        type: 'comment',
+                                        returnTo: pathname,
                                       });
-                                      
+
                                       window.location.href = `/report?${params.toString()}`;
                                     }}
-                                    className="p-1 hover:bg-red-50 rounded transition-colors group"
+                                    className={cn('rounded p-1 transition-colors', iconActionMuted)}
                                     aria-label="Report comment"
                                   >
-                                    <Flag size={12} className="text-gray-400 group-hover:text-red-600 transition-colors" />
+                                    <Flag size={12} />
                                   </button>
                                   {isSignedIn && (
                                     <button
@@ -1226,7 +1336,7 @@ export function NewsCard({
                               {/* Replies */}
                               {comment.replies && comment.replies.length > 0 && (
                                 <div className="ml-4 mt-2 space-y-2">
-                                  {comment.replies.slice(0, 1).map((reply: any) => (
+                                  {comment.replies.map((reply: any) => (
                                     <NewsReplyComponent
                                       key={reply.id}
                                       reply={reply}
@@ -1241,15 +1351,15 @@ export function NewsCard({
                                       setCommentVotes={setCommentVotes}
                                       isSignedIn={isSignedIn || false}
                                       user={user}
-                                      getPreference={getPreference}
                                       handleDeleteComment={handleDeleteComment}
+                                      reportReturnTo={pathname}
                                     />
                                   ))}
                                 </div>
                               )}
                               {/* Reply form */}
                               {replyingTo === comment.id && (
-                                <div className="mt-2 p-2 bg-gray-50 rounded border">
+                                <form onSubmit={handleSubmitReply} className={cn('mt-2', discussionReplyComposerClass)}>
                                   <textarea
                                     ref={(el) => {
                                       if (el && replyingTo === comment.id) {
@@ -1260,48 +1370,32 @@ export function NewsCard({
                                     value={replyContent}
                                     onChange={(e) => setReplyContent(e.target.value)}
                                     onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        handleSubmitReply();
-                                      }
+                                      if (!isPlainEnter(e)) return;
+                                      e.preventDefault();
+                                      handleSubmitReply();
                                     }}
                                     placeholder="Write a reply..."
-                                    className="w-full p-2 border rounded text-sm resize-none bg-background text-foreground"
-                                    rows={2}
+                                    className={discussionReplyTextareaClass}
+                                    rows={3}
                                   />
-                                  <div className="flex justify-end gap-2 mt-2">
-                                    <button
-                                      onClick={handleCancelReply}
-                                      className="text-sm text-gray-600 hover:text-gray-800 px-3 py-1"
-                                    >
+                                  <div className={discussionReplyFormActionsClass}>
+                                    <button type="button" onClick={handleCancelReply} className={discussionReplyCancelButtonClass}>
                                       Cancel
                                     </button>
                                     <button
-                                      onClick={handleSubmitReply}
+                                      type="submit"
                                       disabled={isSubmittingReply || !replyContent.trim()}
-                                      className="text-sm bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                      className={cn(submitButtonClassName, 'px-4 py-2 text-sm h-auto min-h-9 rounded-lg')}
                                     >
-                                      {isSubmittingReply ? 'Posting...' : 'Reply'}
+                                      {isSubmittingReply ? 'Posting...' : 'Post Reply'}
                                     </button>
                                   </div>
-                                </div>
+                                </form>
                               )}
                             </div>
                           );
                         })}
                       </div>
-                      {(comments.length > 1 || comments.some(comment => comment.replies && comment.replies.length > 1)) && (
-                        <div className="mt-4 text-center">
-                          <Button
-                            onClick={handleJoinDiscussion}
-                            variant="outline"
-                            size="sm"
-                            className="w-full bg-white hover:bg-gray-50"
-                          >
-                            Join Discussion to see more comments
-                          </Button>
-                        </div>
-                      )}
                     </>
                   ) : (
                     <div className="text-muted-foreground text-sm">No comments yet.</div>
@@ -1312,7 +1406,7 @@ export function NewsCard({
           </AnimatePresence>
         </div>
         </>
-        )}
+      )}
       </div>
       </motion.div>
       
@@ -1331,6 +1425,7 @@ export function NewsCard({
           type: null,
           id: null,
           commentId: null,
+          deleteSource: null,
           title: '',
           message: ''
         })}
@@ -1346,62 +1441,3 @@ export function NewsCard({
     </>
   )
 }
-
-function CommentVoteButtons({ commentId, initialUpvotes, initialDownvotes, onVoteUpdate }: { commentId: string, initialUpvotes: number, initialDownvotes: number, onVoteUpdate: (newCounts: { upvotes: number, downvotes: number }) => void }) {
-  const { upvotes, downvotes, loading, handleVote } = useCommentVote(commentId, initialUpvotes, initialDownvotes)
-  const { isSignedIn } = useAuthSafe()
-  const [showSignInPrompt, setShowSignInPrompt] = useState(false)
-  const [flash, setFlash] = useState('')
-  
-  const handleVoteClick = async (value: number) => {
-    if (!isSignedIn) {
-      setShowSignInPrompt(true)
-      return
-    }
-    
-    const newCounts = await handleVote(value)
-    if (newCounts) {
-      onVoteUpdate(newCounts)
-      setFlash(value === 1 ? 'up' : 'down')
-      setTimeout(() => setFlash(''), 350)
-    }
-  }
-  return (
-    <>
-      <div className="flex items-center gap-1">
-        <motion.button
-          type="button"
-          disabled={loading}
-          onClick={() => handleVoteClick(1)}
-          animate={{ 
-            scale: flash === 'up' ? 1.1 : 1
-          }}
-          transition={{ scale: { duration: 0.1 } }}
-          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
-          style={{ background: 'none' }}
-        >
-          ↑ {upvotes}
-        </motion.button>
-        <motion.button
-          type="button"
-          disabled={loading}
-          onClick={() => handleVoteClick(-1)}
-          animate={{ 
-            scale: flash === 'down' ? 1.1 : 1
-          }}
-          transition={{ scale: { duration: 0.1 } }}
-          className="font-mono text-sm min-w-[2.5em] text-center bg-transparent border-none p-0 m-0 cursor-pointer focus:outline-none"
-          style={{ background: 'none' }}
-        >
-          ↓ {downvotes}
-        </motion.button>
-      </div>
-      
-      <SignInPrompt 
-        action="vote"
-        isOpen={showSignInPrompt}
-        onClose={() => setShowSignInPrompt(false)}
-      />
-    </>
-  )
-} 

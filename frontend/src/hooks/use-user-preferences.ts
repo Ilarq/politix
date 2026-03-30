@@ -1,135 +1,195 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useAuthSafe } from './use-auth-safe';
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
+import { useAuthSafe, useUserSafe } from './use-auth-safe';
 
 interface UserPreferences {
   [key: string]: string;
 }
 
+const prefsCacheKey = (userId: string) => `politix_prefs_${userId}`;
+
+function readPrefsCache(userId: string): UserPreferences {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(prefsCacheKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as UserPreferences)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePrefsCache(userId: string, prefs: UserPreferences) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(prefsCacheKey(userId), JSON.stringify(prefs));
+  } catch {
+    // quota / private mode
+  }
+}
+
 export function useUserPreferences() {
   const { isSignedIn, userId } = useAuthSafe();
-  
-  const [preferences, setPreferences] = useState<UserPreferences>(() => {
-    // Always start with empty preferences - everything comes from Supabase
-    return {};
-  });
-  const [loading, setLoading] = useState(false);
+  const { user, isLoaded: userLoaded } = useUserSafe();
 
-  // Load preferences from server
+  const [preferences, setPreferences] = useState<UserPreferences>({});
+  const [loading, setLoading] = useState(false);
+  const [fetchCompleted, setFetchCompleted] = useState(false);
+
+  const isLoadingRef = useRef(false);
+  const lastUserIdRef = useRef<string | null>(null);
+
   const loadPreferences = useCallback(async () => {
-    if (!isSignedIn) return;
-    
+    if (!isSignedIn || !userId) return;
+
+    if (isLoadingRef.current) {
+      return;
+    }
+
+    if (lastUserIdRef.current === userId) {
+      return;
+    }
+
+    isLoadingRef.current = true;
+    lastUserIdRef.current = userId;
     setLoading(true);
+
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-      
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
+
       const response = await fetch('/api/user-preferences', {
-        signal: controller.signal
+        headers: {
+          'x-user-id': userId || '',
+        },
+        signal: controller.signal,
       });
-      
+
       clearTimeout(timeoutId);
-      
+
       if (response.ok) {
         const data = await response.json();
         const serverPreferences = data.preferences || {};
-        
-        console.log('Loaded preferences from server:', serverPreferences);
-        
-        // Only use server preferences - everything comes from Supabase
-        // No localStorage - all data is stored in Supabase
         setPreferences(serverPreferences);
+        writePrefsCache(userId, serverPreferences);
       } else {
-        const errorData = await response.json().catch(() => ({}));
-        console.error('Failed to fetch preferences:', response.status, errorData);
+        await response.json().catch(() => ({}));
+        lastUserIdRef.current = null;
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        console.warn('Preferences fetch timed out');
-      } else {
+        // timeout — allow retry
       }
+      lastUserIdRef.current = null;
     } finally {
       setLoading(false);
+      isLoadingRef.current = false;
+      setFetchCompleted(true);
     }
-  }, [isSignedIn]);
+  }, [isSignedIn, userId]);
 
-  // Save preference to server and localStorage
-  const setPreference = useCallback(async (key: string, value: string) => {
-    
-    // Save to server first if signed in (to ensure it's saved before updating local state)
-    if (isSignedIn) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000); // 5 second timeout
-        
-        const response = await fetch('/api/user-preferences', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ key, value }),
-          signal: controller.signal
-        });
+  const setPreference = useCallback(
+    async (key: string, value: string) => {
+      if (isSignedIn && userId) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 8000);
 
-        clearTimeout(timeoutId);
-        
-        const responseData = await response.json();
-        
-        if (!response.ok) {
-          throw new Error(responseData.error || 'Failed to save preference');
-        }
-        
-        console.log('Server save response:', JSON.stringify(responseData, null, 2));
-        console.log('Server save successful for', key, '=', value);
-        console.log('Verification status:', responseData.verified ? '✅ VERIFIED' : '❌ NOT VERIFIED');
-        if (responseData.allPreferences) {
-          console.log('All preferences in database:', responseData.allPreferences);
-        }
-        if (responseData.verificationData) {
-          console.log('Verification data found:', responseData.verificationData);
-        }
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') {
-          console.warn('Preference save timed out');
-          throw error;
-        } else {
-          console.error('Error saving preference to server:', error);
+          const response = await fetch('/api/user-preferences', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-user-id': userId,
+            },
+            body: JSON.stringify({ key, value, userId }),
+            signal: controller.signal,
+          });
+
+          clearTimeout(timeoutId);
+
+          const responseData = await response.json();
+
+          if (!response.ok) {
+            throw new Error(responseData.error || 'Failed to save preference');
+          }
+        } catch (error) {
+          if (error instanceof Error && error.name === 'AbortError') {
+            throw error;
+          }
           throw error;
         }
       }
+
+      setPreferences((prevPreferences) => {
+        const next = { ...prevPreferences, [key]: value };
+        if (userId) {
+          writePrefsCache(userId, next);
+        }
+        return next;
+      });
+    },
+    [isSignedIn, userId]
+  );
+
+  const getPreference = useCallback(
+    (key: string, defaultValue: string = ''): string => {
+      return preferences[key] || defaultValue;
+    },
+    [preferences]
+  );
+
+  /** True while signed in and we have not finished the first prefs fetch for this session (and no cached politicalAffiliation yet). */
+  const affiliationPrefsPending =
+    Boolean(
+      isSignedIn &&
+        userId &&
+        !fetchCompleted &&
+        preferences.politicalAffiliation === undefined
+    );
+
+  useEffect(() => {
+    if (!isSignedIn || !userId) {
+      setFetchCompleted(true);
+      setLoading(false);
+      lastUserIdRef.current = null;
+      return;
     }
-    
-    // Update local state after server save succeeds (or if not signed in)
-    // All persistence is in Supabase - no localStorage
-    setPreferences(prevPreferences => {
-      const newPreferences = { ...prevPreferences, [key]: value };
-      return newPreferences;
-    });
+    setFetchCompleted(false);
+    lastUserIdRef.current = null;
   }, [isSignedIn, userId]);
 
-  // Get preference value
-  const getPreference = useCallback((key: string, defaultValue: string = ''): string => {
-    return preferences[key] || defaultValue;
-  }, [preferences]);
+  // Hydrate from localStorage before paint (instant on navigation / remount)
+  useLayoutEffect(() => {
+    if (!isSignedIn || !userId) return;
+    const cached = readPrefsCache(userId);
+    setPreferences(Object.keys(cached).length > 0 ? { ...cached } : {});
+  }, [isSignedIn, userId]);
 
-  // Load preferences when user signs in or when userId changes
-  // Also reload when isSignedIn becomes true (after auth loads)
+  // Clerk publicMetadata often arrives before Supabase responds
   useEffect(() => {
-    if (isSignedIn && userId) {
-      // Add a small delay to ensure auth is fully ready
-      const timer = setTimeout(() => {
-        console.log('Loading preferences for user:', userId, 'isSignedIn:', isSignedIn);
-        loadPreferences();
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-    // Don't clear preferences on sign out - keep them persistent
+    if (!isSignedIn || !userId || !userLoaded || !user) return;
+    const fromMeta = user.publicMetadata?.politicalAffiliation;
+    if (typeof fromMeta !== 'string' || !fromMeta.trim()) return;
+    setPreferences((prev) => {
+      if (prev.politicalAffiliation !== undefined) return prev;
+      return { ...prev, politicalAffiliation: fromMeta };
+    });
+  }, [isSignedIn, userId, userLoaded, user]);
+
+  useEffect(() => {
+    if (!isSignedIn || !userId) return;
+    loadPreferences();
   }, [isSignedIn, userId, loadPreferences]);
 
   return {
     preferences,
     loading,
+    fetchCompleted,
+    affiliationPrefsPending,
     setPreference,
     getPreference,
-    loadPreferences, // Export loadPreferences so components can manually reload
+    loadPreferences,
   };
 }

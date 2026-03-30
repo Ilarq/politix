@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { xpUpvoteDelta, isClerkUserId } from '@/lib/server-xp';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -46,54 +47,44 @@ export async function POST(
     const actualDownvotes = allVotes?.filter(v => v.vote_value === -1).length || 0;
     
 
-    // Check if user has already voted on this discussion
+    // Convert vote type to vote value
+    const voteValue = voteType === 'upvote' ? 1 : -1;
+
+    // First, check if user already has a vote (atomic check)
     const { data: existingVote, error: voteCheckError } = await supabase
       .from('discussion_votes')
-      .select('*')
+      .select('vote_value')
       .eq('discussion_id', discussionId)
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
     if (voteCheckError && voteCheckError.code !== 'PGRST116') {
       return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
     }
 
     let message = '';
-    let userVote = voteType;
+    let userVote: string | null = null;
 
-    // Convert vote type to vote value
-    const voteValue = voteType === 'upvote' ? 1 : -1;
+    // CRITICAL: ALWAYS delete ALL existing votes for this user/discussion first
+    // This ensures only ONE vote exists per user per discussion
+    // Delete ALL votes (not just one) to handle any duplicates that might exist
+    const { error: deleteAllError } = await supabase
+      .from('discussion_votes')
+      .delete()
+      .eq('discussion_id', discussionId)
+      .eq('user_id', userId);
 
-    if (existingVote) {
-      // User has voted before
-      if (existingVote.vote_value === voteValue) {
-        // Same vote, so remove it (toggle off)
-        const { error: deleteError } = await supabase
-          .from('discussion_votes')
-          .delete()
-          .eq('discussion_id', discussionId)
-          .eq('user_id', userId);
+    if (deleteAllError) {
+      return NextResponse.json({ error: 'Failed to remove existing votes' }, { status: 500 });
+    }
 
-        if (deleteError) {
-          return NextResponse.json({ error: 'Failed to remove vote' }, { status: 500 });
-        }
-        message = 'Vote removed successfully.';
-        userVote = null;
-      } else {
-        // Different vote, so update it
-        const { error: updateError } = await supabase
-          .from('discussion_votes')
-          .update({ vote_value: voteValue })
-          .eq('discussion_id', discussionId)
-          .eq('user_id', userId);
-
-        if (updateError) {
-          return NextResponse.json({ error: 'Failed to update vote' }, { status: 500 });
-        }
-        message = 'Vote updated successfully.';
-      }
+    // Check if user was toggling off their vote (same vote value)
+    if (existingVote && existingVote.vote_value === voteValue) {
+      // Vote was removed, user toggled off
+      message = 'Vote removed successfully.';
+      userVote = null;
     } else {
-      // No existing vote, insert new one
+      // Insert the new vote (only one will exist now)
       const { error: insertError } = await supabase
         .from('discussion_votes')
         .insert({ 
@@ -101,24 +92,66 @@ export async function POST(
           user_id: userId, 
           vote_value: voteValue
         });
-      
+
       if (insertError) {
-        return NextResponse.json({ 
-          error: 'Failed to record vote', 
-          details: insertError 
-        }, { status: 500 });
+        // If insert fails due to duplicate (race condition)
+        if (insertError.code === '23505' || insertError.message?.includes('duplicate') || insertError.message?.includes('unique')) {
+          // Try to update it instead
+          const { error: updateError } = await supabase
+            .from('discussion_votes')
+            .update({ vote_value: voteValue })
+            .eq('discussion_id', discussionId)
+            .eq('user_id', userId);
+
+          if (updateError) {
+            return NextResponse.json({ 
+              error: 'Failed to record vote due to conflict', 
+              details: updateError.message 
+            }, { status: 500 });
+          }
+        } else {
+          return NextResponse.json({ 
+            error: 'Failed to record vote', 
+            details: insertError.message 
+          }, { status: 500 });
+        }
       }
-      message = 'Vote recorded successfully.';
+
+      // Determine the message based on whether this was a new vote or an update
+      if (existingVote) {
+        message = 'Vote updated successfully.';
+      } else {
+        message = 'Vote recorded successfully.';
+      }
+      userVote = voteType;
     }
 
     // Recalculate vote counts: use actual user votes only (no seeded votes)
+    // CRITICAL: Select user_id to ensure we only count one vote per user (prevent duplicates)
     const { data: updatedVotes, error: updatedVotesError } = await supabase
       .from('discussion_votes')
-      .select('vote_value')
+      .select('vote_value, user_id')
       .eq('discussion_id', discussionId);
 
-    const newActualUpvotes = updatedVotes?.filter(v => v.vote_value === 1).length || 0;
-    const newActualDownvotes = updatedVotes?.filter(v => v.vote_value === -1).length || 0;
+    if (updatedVotesError) {
+      return NextResponse.json({ error: 'Failed to recalculate vote counts' }, { status: 500 });
+    }
+
+    // Count unique users who voted (prevent counting duplicates if they somehow exist)
+    const userVoteMap = new Map<string, number>();
+    if (updatedVotes) {
+      for (const vote of updatedVotes) {
+        // Only keep the most recent vote per user (if somehow duplicates exist)
+        const userId = vote.user_id;
+        if (!userVoteMap.has(userId)) {
+          userVoteMap.set(userId, vote.vote_value);
+        }
+      }
+    }
+
+    // Count upvotes and downvotes from unique users only
+    const newActualUpvotes = Array.from(userVoteMap.values()).filter(v => v === 1).length;
+    const newActualDownvotes = Array.from(userVoteMap.values()).filter(v => v === -1).length;
 
     // Use only actual user votes (no seeded votes)
     const newUpvotes = newActualUpvotes;
@@ -137,6 +170,19 @@ export async function POST(
 
     if (updateDiscussionError) {
       return NextResponse.json({ error: 'Failed to update discussion vote counts' }, { status: 500 });
+    }
+
+    const authorId = discussion.user_id as string | null | undefined;
+    const prev = existingVote?.vote_value ?? null;
+    const newNum =
+      existingVote && existingVote.vote_value === voteValue ? 0 : voteValue;
+    if (isClerkUserId(authorId) && isClerkUserId(userId)) {
+      await xpUpvoteDelta({
+        authorId,
+        voterId: userId,
+        previousValue: prev,
+        newValue: newNum,
+      });
     }
 
     return NextResponse.json({ 
@@ -216,7 +262,7 @@ export async function GET(
         .select('vote_value')
         .eq('discussion_id', discussionId)
         .eq('user_id', userId)
-        .single();
+        .maybeSingle();
 
       if (!voteError && userVoteData) {
         // Convert vote_value to vote type

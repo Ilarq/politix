@@ -3,6 +3,8 @@ import { voteStorage } from '@/lib/vote-storage';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
+import { xpAwardActivity, isClerkUserId } from '@/lib/server-xp';
+import { apiDebugEnabled } from '@/lib/server-debug';
 
 export const dynamic = 'force-dynamic';
 
@@ -135,7 +137,10 @@ export async function POST(
     if (!userId) {
       return NextResponse.json({ error: 'User ID required' }, { status: 400 });
     }
-    
+
+    const before = await voteStorage.get(articleId, userId);
+    const prevVote = before.userVote; // 1 | -1 | null
+
     // Use shared vote storage with actual user ID
     const updatedVotes = await voteStorage.vote(articleId, userId, voteType as 'upvote' | 'downvote');
     
@@ -150,7 +155,27 @@ export async function POST(
         ? Math.round((updatedVotes.upvotes / updatedVotes.totalVotes) * 100) 
         : 0
     };
-    
+
+    // News articles have no Clerk author — award the voter a small amount when their vote state changes to active
+    const afterVal = updatedVotes.userVote;
+    const willAwardXp =
+      isClerkUserId(userId) &&
+      afterVal !== null &&
+      prevVote !== afterVal;
+    if (willAwardXp) {
+      await xpAwardActivity(userId, 'CAST_VOTE');
+    }
+
+    if (apiDebugEnabled()) {
+      console.log('[api/vote] article vote', {
+        articleId,
+        userId,
+        prevVote,
+        afterVal,
+        xpAwarded: willAwardXp,
+      });
+    }
+
     return NextResponse.json({ success: true, ...voteCounts });
   } catch (error) {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

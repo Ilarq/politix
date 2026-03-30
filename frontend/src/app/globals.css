@@ -59,6 +59,23 @@
   }
   body {
     @apply bg-background text-foreground;
+    /* iOS safe area support for devices with notches/home indicators */
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+  }
+}
+
+/* iOS safe area support for devices with notches/home indicators */
+@supports (padding: max(0px)) {
+  /* Ensure content doesn't get hidden behind iOS bottom bar */
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  
+  /* Safe area for top (notch) */
+  .pt-safe {
+    padding-top: max(0px, env(safe-area-inset-top));
   }
 }
 
@@ -76,23 +93,48 @@
   }
 }
 
-/* Custom scrollbar */
+/* Global minimal scrollbars — cool light grey (not beige); thin in Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c1c1c6 #ececee;
+}
+
+html.dark,
+html.dark * {
+  scrollbar-color: #52525b #0a0a0a;
+}
+
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-secondary;
+  background: #ececee;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply rounded-full;
-  background: rgb(var(--primary) / 0.5);
+  background: #c1c1c6;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--primary));
+  background: #a8a8ae;
+}
+
+html.dark::-webkit-scrollbar-track,
+html.dark *::-webkit-scrollbar-track {
+  background: #0a0a0a;
+}
+
+html.dark::-webkit-scrollbar-thumb,
+html.dark *::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+}
+
+html.dark::-webkit-scrollbar-thumb:hover,
+html.dark *::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
 }
 
 /* Font size classes */

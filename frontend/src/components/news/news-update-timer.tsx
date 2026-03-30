@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Clock, RefreshCw } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 interface NewsUpdateStatus {
   lastUpdated: string;
@@ -94,7 +95,7 @@ export const NewsUpdateTimer: React.FC = () => {
     return (
       <div className="bg-white rounded-lg border border-gray-200 p-3 mb-4">
         <div className="flex items-center justify-center">
-          <RefreshCw className="animate-spin h-4 w-4 text-gray-400" />
+          <LoadingSpinner size="sm" />
           <span className="ml-2 text-sm text-gray-500">Loading news status...</span>
         </div>
       </div>

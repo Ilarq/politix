@@ -16,7 +16,7 @@ export default function OfflineTestPage() {
     initialDownvotes: 0
   })
   
-  const { upvotes: commentUpvotes, downvotes: commentDownvotes, handleVote: handleCommentVote } = useCommentVote(
+  const { upvotes: commentUpvotes, downvotes: commentDownvotes, applyVote: applyCommentVote } = useCommentVote(
     testCommentId,
     0,
     0
@@ -86,13 +86,13 @@ export default function OfflineTestPage() {
             </div>
             <div className="flex gap-2">
               <button
-                onClick={() => handleCommentVote(1)}
+                onClick={() => applyCommentVote(1)}
                 className="px-3 py-1 bg-green-500 text-white rounded hover:bg-green-600"
               >
                 👍 Upvote
               </button>
               <button
-                onClick={() => handleCommentVote(-1)}
+                onClick={() => applyCommentVote(-1)}
                 className="px-3 py-1 bg-red-500 text-white rounded hover:bg-red-600"
               >
                 👎 Downvote

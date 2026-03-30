@@ -1,7 +1,20 @@
 // Vote storage that uses Supabase directly with proper integer-based voting
 // This ensures each user's votes are completely isolated and properly aggregated
+//
+// IMPORTANT: Use service role on the server — RLS expects Supabase Auth uid, not Clerk ids.
+// This module is only imported from API routes (never client components).
 
-import { supabase } from './supabase';
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
+
+function getSupabaseForVotes(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !anon) return null;
+  return createClient(url, service || anon);
+}
+
+const supabase = getSupabaseForVotes();
 
 // Generate a deterministic UUID from a string
 function generateDeterministicUUID(input: string): string {
@@ -126,16 +139,16 @@ export const voteStorage = {
               .from('article_votes')
               .delete()
               .eq('id', existingVote.id);
-            if (deleteError) {
-            } else {
+            if (deleteError && process.env.NODE_ENV === 'development') {
+              console.error('[vote-storage] article_votes delete failed:', deleteError);
             }
           } else {
             const { error: updateError } = await supabase
               .from('article_votes')
               .update({ vote_value: voteValue })
               .eq('id', existingVote.id);
-            if (updateError) {
-            } else {
+            if (updateError && process.env.NODE_ENV === 'development') {
+              console.error('[vote-storage] article_votes update failed:', updateError);
             }
           }
         } else {
@@ -147,17 +160,31 @@ export const voteStorage = {
               user_id: userId,
               vote_value: voteValue
             });
-          if (insertError) {
-          } else {
+          if (insertError && process.env.NODE_ENV === 'development') {
+            console.error('[vote-storage] article_votes insert failed:', insertError);
           }
         }
       } catch (error) {
-        // Silent error handling
+        if (process.env.NODE_ENV === 'development') {
+          console.error('[vote-storage] vote error:', error);
+        }
       }
+    } else if (process.env.NODE_ENV === 'development') {
+      console.warn('[vote-storage] Supabase not configured — votes are not persisted');
     }
     
     // Return fresh data from Supabase
     const freshData = await voteStorage.get(articleId, userId);
+    if (process.env.NODE_ENV === 'development') {
+      console.log('[vote-storage] article vote result', {
+        articleId,
+        userId,
+        requested: voteType,
+        userVoteAfter: freshData.userVote,
+        upvotes: freshData.upvotes,
+        downvotes: freshData.downvotes,
+      });
+    }
     return freshData;
   }
 };

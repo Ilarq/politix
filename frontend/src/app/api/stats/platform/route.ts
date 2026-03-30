@@ -23,28 +23,40 @@ export async function GET() {
 
     // Get real statistics from Supabase
     const [
-      { count: totalComments },
-      { count: totalVotes },
-      { count: totalDiscussions },
-      { count: totalArticles }
+      { count: articleComments },
+      { count: articleVotes },
+      { count: legacyDiscussions },
+      { count: totalArticles },
+      { count: userDiscussions },
+      { count: discussionReplies }
     ] = await Promise.all([
       supabase.from('comments').select('*', { count: 'exact', head: true }),
       supabase.from('votes').select('*', { count: 'exact', head: true }),
       supabase.from('discussions').select('*', { count: 'exact', head: true }),
-      supabase.from('articles').select('*', { count: 'exact', head: true })
+      supabase.from('articles').select('*', { count: 'exact', head: true }),
+      supabase.from('user_discussions').select('*', { count: 'exact', head: true }),
+      supabase.from('user_discussion_replies').select('*', { count: 'exact', head: true })
     ]);
+
+    const totalDiscussions = (legacyDiscussions || 0) + (userDiscussions || 0);
+    const totalComments = (articleComments || 0) + (discussionReplies || 0);
+    const totalVotes = articleVotes || 0;
 
     // Get recent activity (last 24 hours)
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
 
     const [
-      { count: recentComments },
-      { count: recentVotes }
+      { count: recentArticleComments },
+      { count: recentVotes },
+      { count: recentDiscussionReplies }
     ] = await Promise.all([
       supabase.from('comments').select('*', { count: 'exact', head: true }).gte('created_at', yesterday.toISOString()),
-      supabase.from('votes').select('*', { count: 'exact', head: true }).gte('created_at', yesterday.toISOString())
+      supabase.from('votes').select('*', { count: 'exact', head: true }).gte('created_at', yesterday.toISOString()),
+      supabase.from('user_discussion_replies').select('*', { count: 'exact', head: true }).gte('created_at', yesterday.toISOString())
     ]);
+
+    const recentComments = (recentArticleComments || 0) + (recentDiscussionReplies || 0);
 
     // Estimate active users (unique users who voted or commented in last 2 hours)
     const twoHoursAgo = new Date();
@@ -53,6 +65,7 @@ export async function GET() {
     const [
       { data: recentVoters },
       { data: recentCommenters },
+      { data: recentReplyAuthors },
       { data: recentViewers }
     ] = await Promise.all([
       supabase
@@ -61,7 +74,11 @@ export async function GET() {
         .gte('created_at', twoHoursAgo.toISOString()),
       supabase
         .from('comments')
-        .select('author')
+        .select('author, user_id')
+        .gte('created_at', twoHoursAgo.toISOString()),
+      supabase
+        .from('user_discussion_replies')
+        .select('author, user_id')
         .gte('created_at', twoHoursAgo.toISOString()),
       // Try to get recent viewers from article interactions if the table exists
       supabase
@@ -74,7 +91,8 @@ export async function GET() {
 
     const allUsers = [
       ...(recentVoters?.map(u => u.user_id) || []),
-      ...(recentCommenters?.map(u => u.author) || []),
+      ...(recentCommenters?.map(u => u.user_id || u.author) || []),
+      ...(recentReplyAuthors?.map(u => u.user_id || u.author) || []),
       ...(recentViewers?.map(u => u.user_id) || [])
     ];
     const activeUsers = new Set(allUsers).size;

@@ -8,6 +8,10 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { formatTimeAgo, safeRender } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
+import { useAuthSafe } from '@/hooks/use-auth-safe';
+import { generateApiUserId } from '@/lib/user-id-manager';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { VoteUpIcon, VoteDownIcon } from '@/components/ui/vote-triangle-icons';
 
 interface SearchResult {
   id: string;
@@ -35,7 +39,127 @@ export function SearchModal({ onClose }: SearchProps) {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [navigating, setNavigating] = useState<string | null>(null); // Track which article is being navigated to
   const router = useRouter();
+  const { isSignedIn, userId: clerkUserId } = useAuthSafe();
+
+  // Reusable function to navigate to discussion (create/join if needed)
+  const navigateToDiscussion = async (article: SearchResult, event?: React.MouseEvent) => {
+    // Prevent event from bubbling if provided
+    if (event) {
+      event.stopPropagation();
+    }
+    
+    // Prevent multiple clicks
+    if (navigating === article.id) {
+      console.log('Already navigating, ignoring click');
+      return;
+    }
+    
+    setNavigating(article.id);
+    console.log('Navigating to discussion for article:', article.id, article.title);
+    
+    try {
+      // Get user ID for creating/joining discussion
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
+      console.log('User ID:', userId);
+      
+      // First, try to find an existing discussion for this article
+      let discussionResponse = await fetch(`/api/discussions/find-by-article?articleId=${encodeURIComponent(article.id)}`);
+      console.log('Discussion response status:', discussionResponse.status);
+      
+      let discussionId = null;
+      
+      if (discussionResponse.ok) {
+        const discussionData = await discussionResponse.json();
+        console.log('Discussion data:', discussionData);
+        
+        if (discussionData.discussion && discussionData.discussion.id) {
+          discussionId = discussionData.discussion.id;
+          console.log('Found existing discussion:', discussionId);
+        }
+      }
+      
+      // If no discussion exists, create one automatically
+      if (!discussionId) {
+        console.log('No discussion found, creating new one...');
+        const sourceName = typeof article.source === 'string' ? article.source : article.source?.name || 'Unknown';
+        const discussionContent = article.description || article.title || '';
+        
+        const createResponse = await fetch('/api/discussions/user', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(userId ? { 'x-persistent-user-id': userId } : {})
+          },
+          body: JSON.stringify({
+            title: article.title,
+            content: discussionContent,
+            articleId: article.id,
+            articleUrl: article.url, // Pass the article URL so it can be stored/used
+            type: 'user',
+            articleSource: sourceName,
+            persistentUserId: userId
+          })
+        });
+        
+        console.log('Create response status:', createResponse.status);
+        
+        if (createResponse.ok) {
+          const createData = await createResponse.json();
+          console.log('Create data:', createData);
+          if (createData.discussion && createData.discussion.id) {
+            discussionId = createData.discussion.id;
+            console.log('Created discussion:', discussionId);
+          }
+        } else {
+          const errorText = await createResponse.text();
+          console.error('Failed to create discussion:', errorText);
+        }
+      }
+      
+      // If we have a discussion ID, navigate to it
+      if (discussionId) {
+        // Also join the discussion if user is signed in
+        if (userId) {
+          try {
+            await fetch('/api/discussions/participants', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-persistent-user-id': userId
+              },
+              body: JSON.stringify({ discussionId })
+            });
+            console.log('Joined discussion');
+          } catch (joinError) {
+            // Ignore join errors - user can still view the discussion
+            console.error('Error joining discussion:', joinError);
+          }
+        }
+        
+        const discussionUrl = `/discussions/${discussionId}`;
+        console.log('Navigating to:', discussionUrl);
+        // Use window.location for full page navigation to ensure it works
+        // Don't call onClose() - let the navigation handle it
+        window.location.href = discussionUrl;
+      } else {
+        // Fallback: navigate to discussions page if creation failed
+        const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
+        console.log('Fallback: navigating to:', url);
+        // Don't call onClose() - let the navigation handle it
+        window.location.href = url;
+      }
+    } catch (error) {
+      console.error('Error creating/joining discussion:', error);
+      // Fallback on error
+      const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
+      // Don't call onClose() - let the navigation handle it
+      window.location.href = url;
+    } finally {
+      setNavigating(null);
+    }
+  };
 
   const handleSearch = async (searchQuery: string) => {
     if (!searchQuery.trim()) {
@@ -166,7 +290,7 @@ export function SearchModal({ onClose }: SearchProps) {
         <div className="overflow-y-auto max-h-[60vh]">
           {loading && (
             <div className="p-8 text-center text-muted-foreground">
-              <div className="animate-spin w-6 h-6 border-2 border-primary border-t-transparent rounded-full mx-auto mb-2"></div>
+              <LoadingSpinner size="md" className="mx-auto mb-2" />
               Searching articles...
             </div>
           )}
@@ -199,25 +323,12 @@ export function SearchModal({ onClose }: SearchProps) {
           {results.map((article) => (
             <Card 
               key={article.id} 
-              className="m-4 p-4 hover:bg-muted/50 transition-colors cursor-pointer"
-              onClick={() => {
-                const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
-                
-                // Try router.push first
-                try {
-                  router.push(url);
-                  
-                  // Check if navigation worked after a short delay
-                  setTimeout(() => {
-                    if (window.location.href === 'https://www.debatepolitix.com/') {
-                      window.location.href = url;
-                    }
-                  }, 100);
-                } catch (error) {
-                  window.location.href = url;
-                }
-                
-                onClose(); // Close the search modal
+              className={`m-4 p-4 hover:bg-muted/50 transition-colors ${navigating === article.id ? 'opacity-50 cursor-wait' : 'cursor-pointer'}`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                console.log('Card clicked for article:', article.id);
+                navigateToDiscussion(article, e);
               }}
             >
               <div className="space-y-3">
@@ -248,9 +359,15 @@ export function SearchModal({ onClose }: SearchProps) {
                     <MessageCircle className="w-4 h-4" />
                     {article.commentCount} comments
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-green-600">↑ {article.upvotes}</span>
-                    <span className="text-red-600">↓ {article.downvotes}</span>
+                  <div className="flex items-center gap-3 text-muted-foreground tabular-nums">
+                    <span className="inline-flex items-center gap-0.5 text-green-600">
+                      <VoteUpIcon className="h-2.5 w-2.5 shrink-0" />
+                      {article.upvotes ?? 0}
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 text-red-600">
+                      <VoteDownIcon className="h-2.5 w-2.5 shrink-0" />
+                      {article.downvotes ?? 0}
+                    </span>
                   </div>
                 </div>
 
@@ -272,23 +389,7 @@ export function SearchModal({ onClose }: SearchProps) {
                     variant="outline"
                     onClick={(e) => {
                       e.stopPropagation();
-                      const url = `/discussions?article=${encodeURIComponent(article.title)}&id=${article.id}`;
-                      
-                      // Try router.push first
-                      try {
-                        router.push(url);
-                        
-                        // Check if navigation worked after a short delay
-                        setTimeout(() => {
-                          if (window.location.href === 'https://www.debatepolitix.com/') {
-                            window.location.href = url;
-                          }
-                        }, 100);
-                      } catch (error) {
-                        window.location.href = url;
-                      }
-                      
-                      onClose();
+                      navigateToDiscussion(article, e);
                     }}
                     className="text-xs"
                   >

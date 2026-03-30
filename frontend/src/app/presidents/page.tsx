@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
+import { useScrollIntoViewWhenToggled } from '@/hooks/use-scroll-into-view-when-toggled';
 import Image from 'next/image';
 import { ChevronDown, ChevronUp, ExternalLink, ArrowUpDown, Filter } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -280,9 +281,12 @@ export default function PresidentsPage() {
 function CurrentPresidentCard({ president, isExpanded, onToggle }: { president: President; isExpanded: boolean; onToggle: () => void }) {
   const [imageError, setImageError] = useState(false);
   const [imageLoading, setImageLoading] = useState(true);
+  const cardRef = useRef<HTMLDivElement>(null);
+  useScrollIntoViewWhenToggled(isExpanded, cardRef, { delayMs: 220 });
 
   return (
     <motion.div
+      ref={cardRef}
       layout
       className="bg-white border-4 border-blue-600 rounded-xl shadow-2xl overflow-hidden flex flex-col md:flex-row items-center p-8 mb-6 relative"
       style={{ minHeight: 220 }}
@@ -375,8 +379,12 @@ function CurrentPresidentCard({ president, isExpanded, onToggle }: { president: 
 }
 
 function PresidentCard({ president, isExpanded, onToggle }: { president: President; isExpanded: boolean; onToggle: () => void }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useScrollIntoViewWhenToggled(isExpanded, cardRef, { delayMs: 220 });
+
   return (
     <motion.div
+      ref={cardRef}
       layout
       className="bg-white rounded-lg shadow-lg overflow-hidden"
     >

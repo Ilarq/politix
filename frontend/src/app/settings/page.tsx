@@ -1,6 +1,7 @@
 "use client";
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
+import { useScrollIntoViewWhenToggled } from '@/hooks/use-scroll-into-view-when-toggled';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -24,6 +25,8 @@ import {
   Award,
   Gift
 } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
+import { handleTextareaEnterSubmit } from '@/lib/keyboard-submit';
 
 const PARTIES = [
   'Democrat',
@@ -44,11 +47,10 @@ export default function SettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('profile');
-  const [fontSize, setFontSize] = useState('medium');
-  const [originalFontSize, setOriginalFontSize] = useState('medium');
-  const [hasUnsavedAppearanceChanges, setHasUnsavedAppearanceChanges] = useState(false);
   const [showAllSavedMessage, setShowAllSavedMessage] = useState(false);
   const [privacyExpanded, setPrivacyExpanded] = useState(false);
+  const privacyPolicyCardRef = useRef<HTMLDivElement>(null);
+  useScrollIntoViewWhenToggled(privacyExpanded, privacyPolicyCardRef, { delayMs: 120 });
   const [feedbackState, setFeedbackState] = useState({
     submitting: false,
     submitted: false,
@@ -126,40 +128,6 @@ export default function SettingsPage() {
     };
   }, [router]);
 
-  // Load preferences when they're available
-  useEffect(() => {
-    if (!preferencesLoading && isSignedIn) {
-      // Load font size from Supabase preferences
-      const savedFontSize = preferences.fontSize || 'medium';
-      setFontSize(savedFontSize);
-      setOriginalFontSize(savedFontSize);
-    }
-  }, [preferencesLoading, isSignedIn, preferences.fontSize]);
-
-  // Cleanup effect to revert font size changes if user navigates away without saving
-  useEffect(() => {
-    return () => {
-      // Only revert if there are unsaved changes
-      if (hasUnsavedAppearanceChanges && typeof window !== 'undefined') {
-        const root = document.documentElement;
-        root.className = root.className.replace(/font-\w+/g, '');
-        root.classList.add('font-' + originalFontSize);
-      }
-    };
-  }, [hasUnsavedAppearanceChanges, originalFontSize]);
-
-
-  const handleFontSizeChange = (size: string) => {
-    setFontSize(size);
-    setHasUnsavedAppearanceChanges(size !== originalFontSize);
-    
-    // Apply font size immediately for preview
-    if (typeof window !== 'undefined') {
-      const root = document.documentElement;
-      root.className = root.className.replace(/font-\w+/g, '');
-      root.classList.add('font-' + size);
-    }
-  };
 
   const handleFeedbackSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -172,7 +140,12 @@ export default function SettingsPage() {
     }
 
     const formData = new FormData(e.currentTarget);
-    const email = formData.get('email') as string;
+    // Disabled inputs are omitted from FormData; prefer Clerk account email when the field is missing.
+    const fromForm = (formData.get('email') as string | null)?.trim() || '';
+    const email =
+      fromForm ||
+      user?.emailAddresses?.[0]?.emailAddress?.trim() ||
+      'anonymous@example.com';
     const message = formData.get('message') as string;
 
     if (!message.trim()) {
@@ -181,73 +154,43 @@ export default function SettingsPage() {
     }
 
     try {
-      const formDataToSend = new FormData();
-      formDataToSend.append('email', email || user?.emailAddresses?.[0]?.emailAddress || 'anonymous');
-      formDataToSend.append('message', message);
-
-      const response = await fetch('https://formspree.io/f/movdbqae', {
+      const response = await fetch('/api/report/submit', {
         method: 'POST',
-        body: formDataToSend,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          message,
+          forwardToFormspree: true,
+          formspreeEndpoint: 'https://formspree.io/f/movdbqae'
+        }),
       });
 
-      // Regardless of response status, consider it successful (Formspree often returns CORS errors but processes the form)
-      setFeedbackState({ submitting: false, submitted: true, error: null });
-      // Reset form if it exists
-      if (e.currentTarget) {
-        e.currentTarget.reset();
-      }
-    } catch (error) {
-      // Even if there's a network error (like CORS), the form might have been submitted successfully
-      // Formspree processes the form before redirecting, so we consider it a success
+      if (response.ok) {
         setFeedbackState({ submitting: false, submitted: true, error: null });
-        // Reset form if it exists
         if (e.currentTarget) {
           e.currentTarget.reset();
+        }
+      } else {
+        const result = await response.json().catch(() => null);
+        setFeedbackState({
+          submitting: false,
+          submitted: false,
+          error: result?.error || 'Failed to submit feedback. Please try again.',
+        });
       }
+    } catch (error) {
+      setFeedbackState({ submitting: false, submitted: false, error: 'Network error. Please try again.' });
     }
   };
 
-  const saveAllChanges = async () => {
-    
-    // Check if there are any changes to save
-    if (!hasUnsavedAppearanceChanges) {
-      return;
-    }
-
-    setIsLoading(true);
-    setError(null);
-    setSuccess(null);
-    
-    try {
-      let successMessages = [];
-
-      // Save font size if there are changes
-      if (hasUnsavedAppearanceChanges) {
-        // Store in Supabase preferences
-        await setPreference('fontSize', fontSize);
-        
-        setOriginalFontSize(fontSize);
-        setHasUnsavedAppearanceChanges(false);
-        successMessages.push('Font size updated successfully');
-      }
-
-      if (successMessages.length > 0) {
-        setSuccess(successMessages.join(', '));
-        setShowAllSavedMessage(true);
-        setTimeout(() => setShowAllSavedMessage(false), 3000);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save changes');
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   // Show loading state while auth is being determined
   if (!isLoaded) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        <LoadingSpinner size="xl" />
       </div>
     );
   }
@@ -287,12 +230,12 @@ export default function SettingsPage() {
     );
   }
 
-  // Show a minimal loading state only if preferences are still loading and we haven't loaded them yet
-  if (preferencesLoading && !fontSize) {
+  // Show a minimal loading state only if preferences are still loading
+  if (preferencesLoading) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+          <LoadingSpinner size="md" className="mx-auto mb-2" />
           <p className="text-gray-600 text-sm">Loading settings...</p>
         </div>
       </div>
@@ -357,17 +300,6 @@ export default function SettingsPage() {
                     Profile
                   </button>
                   <button
-                    onClick={() => setActiveTab('appearance')}
-                    className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
-                      activeTab === 'appearance'
-                        ? 'bg-blue-100 text-blue-700'
-                        : 'text-gray-600 hover:bg-gray-100'
-                    }`}
-                  >
-                    <Palette className="w-5 h-5" />
-                    Appearance
-                  </button>
-                  <button
                     onClick={() => setActiveTab('privacy')}
                     className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left transition-colors ${
                       activeTab === 'privacy'
@@ -419,50 +351,11 @@ export default function SettingsPage() {
                   </div>
                 )}
 
-                {activeTab === 'appearance' && (
-                  <div className="space-y-6">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-4">Appearance Settings</h2>
-                    
-                    <div>
-                      <Label htmlFor="font-size">Font Size</Label>
-                      <div className="mt-1">
-                        <Select
-                          key={`font-size-${fontSize}`}
-                          value={fontSize}
-                          onValueChange={handleFontSizeChange}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select font size">
-                              {fontSize === 'small' ? 'Small' : fontSize === 'medium' ? 'Medium' : fontSize === 'large' ? 'Large' : 'Select font size'}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="small">Small</SelectItem>
-                            <SelectItem value="medium">Medium</SelectItem>
-                            <SelectItem value="large">Large</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                    
-                    {/* Save Button for Appearance Settings */}
-                    <div className="flex justify-end pt-4">
-                      <Button
-                        onClick={saveAllChanges}
-                        disabled={isLoading || !hasUnsavedAppearanceChanges}
-                        className="bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-400 disabled:cursor-not-allowed"
-                      >
-                        {isLoading ? 'Saving...' : 'Save Appearance Settings'}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
                 {activeTab === 'privacy' && (
                   <div className="space-y-6">
                     <h2 className="text-xl font-semibold text-gray-900 mb-4">Privacy Policy</h2>
                     <div className="prose prose-sm max-w-none text-gray-700">
-                      <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
+                      <div ref={privacyPolicyCardRef} className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
                         <div className="mb-6">
                           <h3 className="text-lg font-semibold text-gray-900 mb-2">Privacy Policy for Politix (debatepolitix.com)</h3>
                           <p className="text-sm text-gray-600">
@@ -662,7 +555,7 @@ export default function SettingsPage() {
                           )}
                           <div>
                             <label htmlFor="feedback-email" className="block text-sm font-medium text-gray-700 mb-1">
-                              Email {isSignedIn ? '(from your account)' : '(optional)'}
+                              Email{isSignedIn ? '' : ' (optional)'}
                             </label>
                             <input
                               type="email"
@@ -670,8 +563,7 @@ export default function SettingsPage() {
                               name="email"
                               defaultValue={user?.emailAddresses?.[0]?.emailAddress || ''}
                               readOnly={isSignedIn}
-                              disabled={isSignedIn}
-                              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:cursor-not-allowed"
+                              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent read-only:bg-gray-100 read-only:cursor-not-allowed"
                               placeholder="your@email.com"
                             />
                             {isSignedIn && (
@@ -688,18 +580,20 @@ export default function SettingsPage() {
                               id="feedback-message"
                               name="message"
                               rows={4}
+                              onKeyDown={(e) => handleTextareaEnterSubmit(e)}
                               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                               placeholder="Tell us what you think, report a bug, or suggest an improvement..."
                               required
                             />
                           </div>
-                          <button
+                          <Button
                             type="submit"
+                            variant="submit"
                             disabled={feedbackState.submitting}
-                            className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+                            className="w-full"
                           >
                             {feedbackState.submitting ? 'Sending...' : 'Send Feedback'}
-                          </button>
+                          </Button>
                         </form>
                       )}
                     </div>

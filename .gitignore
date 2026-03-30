@@ -18,8 +18,12 @@ Thumbs.db
 
 # Specific to your project
 /frontend/.env
+/frontend/.env.production
 /backend/.env
 .vercel
 
 # Next.js build output (never commit — large binaries break GitHub push)
 frontend/.next/
+
+# TypeScript incremental build cache
+*.tsbuildinfo

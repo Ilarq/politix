@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { useUserSafe, useAuthSafe } from '@/hooks/use-auth-safe';
+import { submitButtonClassName } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { handleTextareaEnterSubmit } from '@/lib/keyboard-submit';
 
 export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { isSignedIn } = useAuthSafe();
@@ -21,7 +24,12 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
     }
 
     const formData = new FormData(e.currentTarget);
-    const email = formData.get('email') as string;
+    // Disabled inputs are omitted from FormData; signed-in users had disabled email → always use Clerk when present.
+    const fromForm = (formData.get('email') as string | null)?.trim() || '';
+    const email =
+      fromForm ||
+      user?.emailAddresses?.[0]?.emailAddress?.trim() ||
+      'anonymous@example.com';
     const message = formData.get('message') as string;
 
     if (!message.trim()) {
@@ -30,37 +38,38 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
     }
 
     try {
-      const formData = new FormData();
-      formData.append('email', email || 'anonymous');
-      formData.append('message', message);
-
-      const response = await fetch('https://formspree.io/f/movdbqae', {
+      const response = await fetch('/api/report/submit', {
         method: 'POST',
-        body: formData,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email,
+          message,
+          forwardToFormspree: true,
+          formspreeEndpoint: 'https://formspree.io/f/movdbqae'
+        }),
       });
 
-      // If we get here, the request was successful
-      setState({ submitting: false, submitted: true, error: null });
-      // Reset form if it exists
-      if (e.currentTarget) {
-        e.currentTarget.reset();
-      }
-    } catch (error) {
-      // Even if there's a network error (like CORS), the form might have been submitted successfully
-      // Formspree processes the form before redirecting, so we consider this a success
-      if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
+      if (response.ok) {
         setState({ submitting: false, submitted: true, error: null });
-        // Reset form if it exists
         if (e.currentTarget) {
           e.currentTarget.reset();
         }
       } else {
-        setState({ 
-          submitting: false, 
-          submitted: false, 
-          error: 'Network error. Please try again.' 
+        const result = await response.json().catch(() => null);
+        setState({
+          submitting: false,
+          submitted: false,
+          error: result?.error || 'Failed to submit feedback. Please try again.',
         });
       }
+    } catch (error) {
+      setState({
+        submitting: false,
+        submitted: false,
+        error: 'Network error. Please try again.'
+      });
     }
   };
 
@@ -95,17 +104,14 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
                 {state.error}
               </div>
             )}
-            <label htmlFor="email" className="text-sm font-medium">Email Address {isSignedIn && '(from your account)'}</label>
+            <label htmlFor="email" className="text-sm font-medium">Email Address</label>
             <input
               id="email"
               type="email"
               name="email"
               defaultValue={user?.emailAddresses?.[0]?.emailAddress || ''}
               readOnly={isSignedIn}
-              disabled={isSignedIn}
-              aria-disabled={isSignedIn}
-              title={isSignedIn ? 'Email comes from your account' : undefined}
-              className="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary bg-white disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
+              className="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary bg-white read-only:bg-gray-100 read-only:text-gray-500 read-only:cursor-not-allowed"
               placeholder="you@example.com"
             />
             {isSignedIn && (
@@ -115,6 +121,7 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
             <textarea
               id="message"
               name="message"
+              onKeyDown={(e) => handleTextareaEnterSubmit(e)}
               className="border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-primary min-h-[80px] bg-white"
               placeholder="Your feedback..."
               required
@@ -122,7 +129,7 @@ export function FeedbackModal({ open, onClose }: { open: boolean; onClose: () =>
             <button
               type="submit"
               disabled={state.submitting}
-              className="mt-2 px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700 disabled:bg-gray-300 disabled:text-gray-500 transition"
+              className={cn(submitButtonClassName, 'mt-2 w-full px-4 py-2')}
             >
               {state.submitting ? 'Submitting...' : 'Submit'}
             </button>

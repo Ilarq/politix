@@ -1,6 +1,7 @@
 "use client";
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import { NewsCard } from './news-card';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { Article } from '@/types/article';
 
 interface NewsFeedProps {
@@ -131,15 +132,13 @@ export function NewsFeed({ articles, loading, error, nextFetchTime }: NewsFeedPr
       fetchVoteCounts();
   }, [displayedArticleIds]); // Only re-fetch when article IDs change
 
-  const handleVoteUpdate = (postId: string, newCounts: { upvotes: number; downvotes: number }) => {
-    setVoteCounts(prev => {
-      const updated = {
-        ...prev,
-        [postId]: newCounts
-      };
-      return updated;
-    });
-  };
+  // Stable callback so NewsCard's useEffect([..., onVoteUpdate]) does not loop infinitely
+  const handleVoteUpdate = useCallback((postId: string, newCounts: { upvotes: number; downvotes: number }) => {
+    setVoteCounts(prev => ({
+      ...prev,
+      [postId]: newCounts,
+    }));
+  }, []);
 
   // Handle notification dismissal
   const handleDismissNotification = () => {
@@ -152,7 +151,14 @@ export function NewsFeed({ articles, loading, error, nextFetchTime }: NewsFeedPr
   // REMOVED PAGINATION - No more load more functionality
 
   // Show loading only if loading is true AND we have no articles yet
-  if (loading && articles.length === 0) return <div>Loading news...</div>;
+  if (loading && articles.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground">
+        <LoadingSpinner size="xl" />
+        <p className="text-sm">Loading news...</p>
+      </div>
+    );
+  }
   if (error && articles.length === 0) return <div className="text-red-500">Error: {error}</div>;
   
   // If we have articles, show them even if loading is still true (for background updates)
@@ -160,7 +166,7 @@ export function NewsFeed({ articles, loading, error, nextFetchTime }: NewsFeedPr
   const hasMoreArticles = articles.length > displayedArticles.length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 md:space-y-6 w-full">
       {/* News Refresh Notification */}
       {!notificationDismissed && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 flex items-center justify-between">

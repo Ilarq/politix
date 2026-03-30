@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
-import { clerkClient } from '@clerk/nextjs/server';
+import { clerkClient, auth } from '@clerk/nextjs/server';
 import crypto from 'crypto';
+import { xpPostArgument } from '@/lib/server-xp';
+import { enforceRateLimit } from '@/lib/api-security';
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { postId: string } }
 ) {
   try {
+    const rl = enforceRateLimit(request, {
+      routeId: 'comments-get',
+      max: 120,
+      windowMs: 60_000,
+    });
+    if (rl) return rl;
+
     const { postId } = params;
     
       if (!supabase) {
@@ -77,6 +86,23 @@ export async function POST(
 ) {
   try {
     const { postId } = params;
+
+    let clerkUserId: string | null = null;
+    try {
+      const { userId } = await auth();
+      clerkUserId = userId ?? null;
+    } catch {
+      clerkUserId = null;
+    }
+
+    const rl = enforceRateLimit(request, {
+      routeId: 'comments-post',
+      max: clerkUserId ? 80 : 35,
+      windowMs: 60_000,
+      userId: clerkUserId,
+    });
+    if (rl) return rl;
+
     const body = await request.json();
     
     // Handle different request formats
@@ -117,24 +143,41 @@ export async function POST(
     const commentHash = crypto.createHash('md5').update(`comment-${Date.now()}-${Math.random()}`).digest('hex');
     const commentId = `${commentHash.substring(0, 8)}-${commentHash.substring(8, 12)}-${commentHash.substring(12, 16)}-${commentHash.substring(16, 20)}-${commentHash.substring(20, 32)}`;
     
+    const insertPayload: Record<string, unknown> = {
+      id: commentId,
+      article_id: uuidArticleId,
+      content,
+      author: `${author}|${politicalAffiliation || 'none'}`, // Store political affiliation with author
+      upvotes: 0,
+      downvotes: 0,
+    };
+    if (clerkUserId) {
+      insertPayload.user_id = clerkUserId;
+    }
+
     // Create new comment
     const { data: newComment, error: insertError } = await supabase
       .from('comments')
-      .insert({
-        id: commentId,
-        article_id: uuidArticleId,
-        content,
-        author: `${author}|${politicalAffiliation || 'none'}`, // Store political affiliation with author
-        upvotes: 0,
-        downvotes: 0
-      })
+      .insert(insertPayload)
       .select()
       .single();
     
     if (insertError) {
       return NextResponse.json({ error: 'Failed to create comment' }, { status: 500 });
     }
-    
+
+    await xpPostArgument(clerkUserId);
+
+    let authorImageUrl: string | null = null;
+    if (clerkUserId) {
+      try {
+        const u = await clerkClient.users.getUser(clerkUserId);
+        authorImageUrl = u.imageUrl ?? null;
+      } catch {
+        authorImageUrl = null;
+      }
+    }
+
     return NextResponse.json({ 
       success: true, 
       comment: {
@@ -145,12 +188,14 @@ export async function POST(
         upvotes: newComment.upvotes,
         downvotes: newComment.downvotes,
         created_at: newComment.created_at,
-        createdAt: newComment.created_at, // Add both formats for compatibility
+        createdAt: newComment.created_at,
         timestamp: newComment.created_at,
         replies: [],
+        authorImageUrl,
         user: {
           politicalAffiliation: politicalAffiliation
-        }
+        },
+        userId: clerkUserId,
       }
     });
   } catch (error) {
@@ -164,7 +209,14 @@ async function structureCommentsWithReplies(comments: any[]): Promise<any[]> {
   const commentMap = new Map();
   
   // Get unique user IDs from comments
-  const userIds = Array.from(new Set(comments.map(comment => comment.user_id).filter(Boolean)));
+  const userIds = Array.from(
+    new Set(
+      comments
+        .map((comment) => comment.user_id)
+        .filter(Boolean)
+        .map((id: string) => String(id).trim())
+    )
+  );
   
   // Fetch referral counts for all users in one query
   const referralMap = new Map();
@@ -181,18 +233,64 @@ async function structureCommentsWithReplies(comments: any[]): Promise<any[]> {
     }
   }
   
-  // Fetch current usernames from Clerk
-  const userMap = new Map();
-  for (const userId of userIds) {
+  const userMap = new Map<string, { username: string; imageUrl: string | null }>();
+
+  const clerkUserIds = Array.from(
+    new Set(
+      userIds
+        .map((id) => String(id).trim())
+        .filter((id) => id.startsWith('user_'))
+    )
+  );
+
+  const chunk = <T,>(arr: T[], size: number) => {
+    const out: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  };
+
+  for (const batch of chunk(clerkUserIds, 100)) {
     try {
-      const clerkUser = await clerkClient.users.getUser(userId);
-      const currentUsername = clerkUser.username || 
-                            clerkUser.firstName || 
-                            clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 
-                            'Anonymous';
-      userMap.set(userId, currentUsername);
-    } catch (error) {
-      userMap.set(userId, 'Anonymous');
+      const res = await clerkClient.users.getUserList({ userId: batch });
+      const list = (
+        Array.isArray(res) ? res : (res as { data?: unknown[] }).data ?? []
+      ) as Array<{
+        id: string;
+        imageUrl?: string | null;
+        username?: string | null;
+        firstName?: string | null;
+        emailAddresses?: Array<{ emailAddress: string }>;
+      }>;
+      for (const clerkUser of list) {
+        const currentUsername =
+          clerkUser.username ||
+          clerkUser.firstName ||
+          clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] ||
+          'Anonymous';
+        userMap.set(clerkUser.id, {
+          username: currentUsername,
+          imageUrl: clerkUser.imageUrl ?? null,
+        });
+      }
+    } catch {
+      await Promise.all(
+        batch.map(async (userId) => {
+          try {
+            const clerkUser = await clerkClient.users.getUser(userId);
+            const currentUsername =
+              clerkUser.username ||
+              clerkUser.firstName ||
+              clerkUser.emailAddresses?.[0]?.emailAddress?.split('@')[0] ||
+              'Anonymous';
+            userMap.set(userId, {
+              username: currentUsername,
+              imageUrl: clerkUser.imageUrl ?? null,
+            });
+          } catch {
+            userMap.set(userId, { username: 'Anonymous', imageUrl: null });
+          }
+        })
+      );
     }
   }
   
@@ -205,27 +303,28 @@ async function structureCommentsWithReplies(comments: any[]): Promise<any[]> {
     // Clean up author name - remove any trailing "|none" or similar
     const cleanAuthorName = authorName.replace(/\|\w+$/, '');
     
-    // Use current username from Clerk if available, otherwise use stored name
-    const displayName = comment.user_id && userMap.has(comment.user_id) 
-      ? userMap.get(comment.user_id) 
-      : cleanAuthorName;
-    
+    const uid = comment.user_id ? String(comment.user_id).trim() : '';
+    const clerkProfile = uid && userMap.has(uid) ? userMap.get(uid)! : null;
+    const displayName = clerkProfile ? clerkProfile.username : cleanAuthorName;
+    const authorImageUrl = clerkProfile?.imageUrl ?? null;
+
     commentMap.set(comment.id, {
       id: comment.id,
       article_id: comment.article_id,
       content: comment.content,
-      author: displayName, // Use current username from Clerk
+      author: displayName,
       upvotes: comment.upvotes,
       downvotes: comment.downvotes,
       created_at: comment.created_at,
-      createdAt: comment.created_at, // Add both formats for compatibility
+      createdAt: comment.created_at,
       timestamp: comment.created_at,
       replies: [],
       parent_id: comment.parent_id,
-      userId: comment.user_id || null, // Add user_id for delete functionality
+      userId: uid || null,
+      authorImageUrl,
       user: {
         politicalAffiliation: politicalAffiliation,
-        referralCount: comment.user_id ? (referralMap.get(comment.user_id) || 0) : 0
+        referralCount: uid ? referralMap.get(uid) || 0 : 0
       }
     });
   });

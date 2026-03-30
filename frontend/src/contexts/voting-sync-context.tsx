@@ -23,7 +23,7 @@ const VotingSyncContext = createContext<VotingSyncContextType | undefined>(undef
 
 export function VotingSyncProvider({ children }: { children: React.ReactNode }) {
   const [voteStates, setVoteStates] = useState<Record<string, VoteState>>({});
-  const { isSignedIn, getToken } = useAuthSafe();
+  const { isSignedIn, userId: clerkUserId, isLoaded, getToken } = useAuthSafe();
 
   const getEntityKey = (entityId: string, entityType: string) => `${entityType}:${entityId}`;
 
@@ -64,7 +64,11 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
 
   const loadUserVote = useCallback(async (entityId: string, entityType: string) => {
     try {
-      const userId = generateApiUserId(null, isSignedIn);
+      // Wait for Clerk — otherwise we look up votes with a stale anon id before auth hydrates
+      if (!isLoaded) {
+        return;
+      }
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
       if (!userId) {
         updateVoteState(entityId, entityType, { userVote: null });
         return;
@@ -106,23 +110,19 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
     } catch (error) {
       updateVoteState(entityId, entityType, { userVote: null });
     }
-  }, [isSignedIn, updateVoteState]);
+  }, [isSignedIn, isLoaded, clerkUserId, updateVoteState]);
 
   const handleVote = useCallback(async (entityId: string, entityType: string, voteType: 'upvote' | 'downvote'): Promise<boolean> => {
     if (!isSignedIn) {
       toast.error('Please sign in to vote');
       return false;
     }
-
-    const currentState = getVoteState(entityId, entityType);
-    
-    // Prevent multiple simultaneous vote requests
-    if (currentState.loading) {
+    if (!isLoaded) {
+      toast.error('Please wait, signing in…');
       return false;
     }
 
-    // Set loading state
-    updateVoteState(entityId, entityType, { loading: true });
+    const currentState = getVoteState(entityId, entityType);
 
     // Store original values for rollback (use 0 as fallback if undefined)
     const previousUpvotes = currentState.upvotes ?? 0;
@@ -131,17 +131,31 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
 
     // Determine if this is a toggle-off case
     const isToggleOff = previousUserVote === voteType;
-    
-    if (!isToggleOff) {
-      // Calculate optimistic updates (use 0 as fallback if undefined)
-      const currentUpvotes = currentState.upvotes ?? 0;
-      const currentDownvotes = currentState.downvotes ?? 0;
+
+    const currentUpvotes = currentState.upvotes ?? 0;
+    const currentDownvotes = currentState.downvotes ?? 0;
+
+    if (isToggleOff) {
+      // Instant UI when removing vote (parity with live debate submissions)
+      const optimisticUpvotes =
+        voteType === 'upvote'
+          ? Math.max(0, currentUpvotes - 1)
+          : currentUpvotes;
+      const optimisticDownvotes =
+        voteType === 'downvote'
+          ? Math.max(0, currentDownvotes - 1)
+          : currentDownvotes;
+      updateVoteState(entityId, entityType, {
+        upvotes: optimisticUpvotes,
+        downvotes: optimisticDownvotes,
+        userVote: null,
+      });
+    } else {
       let optimisticUpvotes = currentUpvotes;
       let optimisticDownvotes = currentDownvotes;
-      let optimisticUserVote: 'upvote' | 'downvote' | null = voteType;
+      const optimisticUserVote: 'upvote' | 'downvote' | null = voteType;
 
       if (previousUserVote) {
-        // Switch vote type
         if (voteType === 'upvote') {
           optimisticUpvotes = currentUpvotes + 1;
           optimisticDownvotes = Math.max(0, currentDownvotes - 1);
@@ -150,7 +164,6 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
           optimisticUpvotes = Math.max(0, currentUpvotes - 1);
         }
       } else {
-        // New vote
         if (voteType === 'upvote') {
           optimisticUpvotes = currentUpvotes + 1;
         } else {
@@ -158,17 +171,16 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
         }
       }
 
-      // Apply optimistic update
       updateVoteState(entityId, entityType, {
         upvotes: optimisticUpvotes,
         downvotes: optimisticDownvotes,
-        userVote: optimisticUserVote
+        userVote: optimisticUserVote,
       });
     }
 
     try {
       const token = await getToken();
-      const userId = generateApiUserId(null, isSignedIn);
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -217,8 +229,6 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
         userVote: data.userVote || (data.message && data.message.includes('removed') ? null : voteType)
       });
       
-      toast.success(data.message || (voteType === 'upvote' ? 'Upvoted!' : 'Downvoted!'));
-      
       // Dispatch custom event to notify other components
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('voteUpdated', { 
@@ -227,35 +237,34 @@ export function VotingSyncProvider({ children }: { children: React.ReactNode }) 
             entityType,
             voteType,
             upvotes: data.upvotes,
-            downvotes: data.downvotes
+            downvotes: data.downvotes,
+            userVote: data.userVote ?? null,
           } 
         }));
       }
       
       return true;
     } catch (error) {
-      
-      // Revert to previous state on error
-      if (!isToggleOff) {
-        updateVoteState(entityId, entityType, {
-          upvotes: previousUpvotes,
-          downvotes: previousDownvotes,
-          userVote: previousUserVote
-        });
-      }
-      
+      updateVoteState(entityId, entityType, {
+        upvotes: previousUpvotes,
+        downvotes: previousDownvotes,
+        userVote: previousUserVote,
+      });
+
       toast.error('Failed to vote. Please try again.');
       return false;
-    } finally {
-      updateVoteState(entityId, entityType, { loading: false });
     }
-  }, [isSignedIn, getToken, getVoteState, updateVoteState]);
+  }, [isSignedIn, isLoaded, clerkUserId, getToken, getVoteState, updateVoteState]);
 
   // Listen for vote update events from other components
   useEffect(() => {
     const handleVoteUpdate = (event: CustomEvent) => {
-      const { entityId, entityType, upvotes, downvotes } = event.detail;
-      updateVoteState(entityId, entityType, { upvotes, downvotes });
+      const { entityId, entityType, upvotes, downvotes, userVote: uv } = event.detail;
+      updateVoteState(entityId, entityType, {
+        ...(upvotes !== undefined ? { upvotes } : {}),
+        ...(downvotes !== undefined ? { downvotes } : {}),
+        ...(uv !== undefined ? { userVote: uv } : {}),
+      });
     };
 
     if (typeof window !== 'undefined') {

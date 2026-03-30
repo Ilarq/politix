@@ -1,13 +1,14 @@
 "use client";
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import Image from 'next/image';
-import { UserButton, useUser, useClerk } from '@clerk/nextjs';
+import { useUser, useClerk } from '@clerk/nextjs';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
-import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown, UserCog, Sparkles } from 'lucide-react';
+import { MessageSquare, MessageCircle, LineChart, Settings as SettingsIcon, LogIn, LogOut, User, ChevronDown, UserCog, Sparkles, Mic } from 'lucide-react';
 import { FeedbackModal } from './feedback-modal';
+import { XPBar } from '@/components/ui/xp-bar';
+import { useXP } from '@/hooks/use-xp';
 
 const navLinks = [
   { href: '/', label: 'Home', icon: (
@@ -15,6 +16,9 @@ const navLinks = [
   ) },
   { href: '/for-you', label: 'For You', icon: (
     <Sparkles size={20} />
+  ) },
+  { href: '/debate', label: 'Live Debate', icon: (
+    <Mic size={20} aria-hidden />
   ) },
   { href: '/discussions', label: 'Discussions', icon: (
     <MessageSquare size={20} />
@@ -27,8 +31,53 @@ const navLinks = [
   ) },
 ];
 
+/** Set to `true` when XP bar + `/api/xp/info` are ready to show again */
+const SHOW_XP_BAR = false;
+
+const SIDEBAR_COLLAPSED_KEY = 'politix_sidebar_collapsed_v1';
+
+function readCollapsedFromStorage(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+// XP Bar Component for Sidebar
+function SidebarXPBar() {
+  const { xpInfo, loading } = useXP();
+
+  if (loading || !xpInfo) {
+    return (
+      <div className="mb-3 px-2">
+        <div className="w-full bg-gray-200 rounded-full h-1.5">
+          <div className="h-full bg-gray-300 rounded-full w-0" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-3 px-2">
+      <XPBar
+        xp={xpInfo.xp}
+        level={xpInfo.level}
+        topThinker={xpInfo.badges?.some((b) => b.id === 'top_thinker' && b.earned)}
+      />
+    </div>
+  );
+}
+
 // Custom Profile Dropdown Component
-function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
+function CustomProfileDropdown({
+  collapsed,
+  onNavigate,
+}: {
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [isClient, setIsClient] = useState(false);
   const router = useRouter();
@@ -59,11 +108,12 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
   const handleSignOut = async () => {
     try {
       setIsOpen(false);
+      onNavigate?.();
       await signOut();
       // Redirect to welcome page after sign out
       router.push('/welcome');
     } catch (error) {
-      // Fallback: redirect to welcome page
+      onNavigate?.();
       router.push('/welcome');
     }
   };
@@ -76,8 +126,8 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
 
   const handleClerkProfileClick = () => {
     setIsOpen(false);
-    // Use window.location for more reliable navigation
-    window.location.href = '/account-settings';
+    onNavigate?.();
+    router.push('/account-settings');
   };
 
   if (!isClient || !isSignedIn || !user) {
@@ -89,28 +139,46 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
       <button
         onClick={handleProfileClick}
         className={cn(
-          "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2 w-full",
-          collapsed && 'justify-center px-2 text-base'
+          'flex w-full items-center rounded-lg px-3 py-2 text-lg font-medium text-foreground transition-colors hover:bg-primary/10 whitespace-nowrap',
+          collapsed && 'justify-center px-2 text-base',
+          !collapsed && 'gap-3'
         )}
       >
-        <div className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
-          {user.imageUrl ? (
-            <img
-              src={user.imageUrl}
-              alt="Profile"
-              className="w-full h-full rounded-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full bg-primary/20 rounded-full flex items-center justify-center">
-              <User className="w-5 h-5 text-primary" />
-            </div>
-          )}
-        </div>
-        {!collapsed && (
+        {!collapsed ? (
           <>
-            <span className="truncate">{user.username || user.firstName || 'User'}</span>
-            <ChevronDown className={cn("w-4 h-4 transition-transform", isOpen && "rotate-180")} />
+            {/* Same icon→label gap as nav links (gap-3); flex-1 on wrapper keeps chevron aligned end */}
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+                {user.imageUrl ? (
+                  <img
+                    src={user.imageUrl}
+                    alt="Profile"
+                    className="h-10 w-10 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/20">
+                    <User className="h-5 w-5 text-primary" />
+                  </div>
+                )}
+              </div>
+              <span className="min-w-0 truncate">{user.username || user.firstName || 'User'}</span>
+            </div>
+            <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', isOpen && 'rotate-180')} />
           </>
+        ) : (
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center">
+            {user.imageUrl ? (
+              <img
+                src={user.imageUrl}
+                alt="Profile"
+                className="h-10 w-10 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/20">
+                <User className="h-5 w-5 text-primary" />
+              </div>
+            )}
+          </div>
         )}
       </button>
 
@@ -140,64 +208,68 @@ function CustomProfileDropdown({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-export function Sidebar() {
-  const [open, setOpen] = useState(false);
+export function Sidebar({
+  isMobile = false,
+  mobileOpen = false,
+  onMobileOpenChange,
+}: {
+  isMobile?: boolean;
+  mobileOpen?: boolean;
+  onMobileOpenChange?: (open: boolean) => void;
+} = {}) {
   const [collapsed, setCollapsed] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [isClient, setIsClient] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const { isSignedIn } = useAuthSafe();
 
-  // Ensure we're on the client side before checking pathname
-  useEffect(() => {
-    setIsClient(true);
+  useLayoutEffect(() => {
+    setCollapsed(readCollapsedFromStorage());
   }, []);
 
-  // Always show sidebar for navigation - don't hide it based on auth state
-  // Users should be able to navigate to other pages even when not signed in
+  const setCollapsedPersisted = (next: boolean) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  };
+
+  const closeMobile = () => {
+    onMobileOpenChange?.(false);
+  };
+
+  /** Drawer visible: always on desktop; on mobile only when `mobileOpen`. */
+  const drawerOpen = !isMobile || mobileOpen;
 
   return (
     <>
-      {/* Hamburger button for mobile */}
-      <button
-        className="fixed top-4 left-4 z-40 md:hidden p-2 rounded bg-primary text-primary-foreground shadow-lg"
-        onClick={() => setOpen(true)}
-        aria-label="Open sidebar"
-      >
-        <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="feather feather-menu"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
-      </button>
-
-      {/* Overlay for mobile */}
-      {open && (
-        <div
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
       <aside
         className={cn(
-          'fixed top-0 left-0 z-40 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-300 ease-in-out flex flex-col gap-2 md:translate-x-0 md:shadow-none md:block',
-          open ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
-          collapsed ? 'w-20 md:w-20 p-2' : 'w-64 md:w-64 p-6'
+          'fixed top-0 left-0 h-screen bg-card border-r border-border shadow-lg transform transition-transform duration-200 ease-out flex flex-col gap-2',
+          drawerOpen ? 'z-50 translate-x-0' : 'z-40 -translate-x-full',
+          'md:shadow-none',
+          collapsed && !isMobile ? 'w-20 p-2 md:w-20' : 'w-64 p-6 md:w-64'
         )}
         aria-label="Sidebar navigation"
+        aria-hidden={isMobile && !mobileOpen}
       >
         <div className="flex items-center justify-between mb-8">
           <span className={cn("font-bold text-primary transition-all flex items-center gap-2", collapsed ? 'text-2xl justify-center w-full' : 'text-2xl md:text-3xl')}>{collapsed ? <span>P</span> : <span>Politix</span>}</span>
           <button
+            type="button"
             className="md:hidden p-2 rounded bg-secondary text-secondary-foreground"
-            onClick={() => setOpen(false)}
+            onClick={closeMobile}
             aria-label="Close sidebar"
           >
             <svg width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="feather feather-x"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
           {/* Collapse/Expand button for desktop */}
           <button
+            type="button"
             className="hidden md:inline-flex p-2 rounded bg-secondary text-secondary-foreground ml-2"
-            onClick={() => setCollapsed((c) => !c)}
+            onClick={() => setCollapsedPersisted(!collapsed)}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? (
@@ -211,58 +283,48 @@ export function Sidebar() {
           {navLinks.map((link) => {
             const isActive = pathname === link.href;
             return (
-              <button
+              <Link
                 key={link.href}
-                onClick={() => {
-                  // Close mobile sidebar when link is clicked
-                  setOpen(false);
-                  // Use window.location for direct navigation
-                  window.location.href = link.href;
-                }}
+                href={link.href}
+                prefetch
+                onClick={closeMobile}
                 className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap group relative cursor-pointer w-full text-left",
+                  "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors duration-150 ease-out whitespace-nowrap group relative cursor-pointer w-full text-left",
                   collapsed && 'justify-center px-2 text-base',
                   isActive && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
                 )}
                 style={{ pointerEvents: 'auto', zIndex: 9999 }}
               >
                 <span className={cn(
-                  "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
+                  "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-150 ease-out",
                   isActive && 'scale-110',
                   "group-hover:scale-105"
                 )}>{link.icon}</span>
                 {!collapsed && (
                   <span className={cn(
-                    "truncate transition-all duration-200 ease-in-out",
+                    "truncate transition-[font-weight,opacity] duration-150 ease-out",
                     isActive && 'font-semibold'
                   )}>{link.label}</span>
                 )}
                 {isActive && !collapsed && (
                   <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full shadow-sm" />
                 )}
-              </button>
+              </Link>
             );
           })}
-          {/* Settings link above Profile */}
-          <button
-            onClick={() => {
-              // Close mobile sidebar when link is clicked
-              setOpen(false);
-              // Use window.location for direct navigation
-              try {
-                window.location.href = '/settings';
-              } catch (error) {
-              }
-            }}
+          <Link
+            href="/settings"
+            prefetch
+            onClick={closeMobile}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-all duration-200 ease-in-out whitespace-nowrap mb-2 group relative cursor-pointer w-full text-left",
+              "flex items-center gap-3 rounded-lg px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors duration-150 ease-out whitespace-nowrap group relative cursor-pointer w-full text-left",
               collapsed && 'justify-center px-2 text-base',
               pathname === '/settings' && 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary shadow-md border border-primary/20'
             )}
             style={{ pointerEvents: 'auto', zIndex: 9999 }}
           >
             <span className={cn(
-              "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-200 ease-in-out",
+              "flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px] transition-transform duration-150 ease-out",
               pathname === '/settings' && 'scale-110',
               "group-hover:scale-105"
             )}>
@@ -270,53 +332,43 @@ export function Sidebar() {
             </span>
             {!collapsed && (
               <span className={cn(
-                "truncate transition-all duration-200 ease-in-out",
+                "truncate transition-[font-weight,opacity] duration-150 ease-out",
                 pathname === '/settings' && 'font-semibold'
               )}>Settings</span>
             )}
             {pathname === '/settings' && !collapsed && (
               <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-6 bg-primary rounded-r-full shadow-sm" />
             )}
-          </button>
-        </nav>
-        {/* Custom Profile Dropdown or Sign Up/In */}
-        {isSignedIn ? (
-          <CustomProfileDropdown collapsed={collapsed} />
-        ) : (
-          <button
-            onClick={() => {
-              
-              try {
+          </Link>
+          {isSignedIn ? (
+            <CustomProfileDropdown collapsed={collapsed} onNavigate={closeMobile} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
                 router.push('/welcome');
-                
-                // Fallback navigation after a short delay
-                setTimeout(() => {
-                  if (window.location.pathname !== '/welcome') {
-                    window.location.href = '/welcome';
-                  }
-                }, 100);
-              } catch (error) {
-                window.location.href = '/welcome';
-              }
-              
-              setOpen(false);
-            }}
-            className={cn(
-              "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap mb-2",
-              collapsed && 'justify-center px-2 text-base'
-            )}
-          >
-            <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
-              <LogIn size={20} />
-            </span>
-            {!collapsed && <span className="truncate">Sign Up</span>}
-          </button>
-        )}
+                closeMobile();
+              }}
+              className={cn(
+                "flex items-center gap-3 rounded px-3 py-2 text-lg font-medium text-foreground hover:bg-primary/10 transition-colors whitespace-nowrap",
+                collapsed && 'justify-center px-2 text-base'
+              )}
+            >
+              <span className="flex items-center justify-center w-10 h-10 min-w-[40px] min-h-[40px]">
+                <LogIn size={20} />
+              </span>
+              {!collapsed && <span className="truncate">Sign Up</span>}
+            </button>
+          )}
+        </nav>
+        {/* XP Bar — hidden until XP pipeline is stable (see SHOW_XP_BAR) */}
+        {SHOW_XP_BAR && isSignedIn && !collapsed && <SidebarXPBar />}
       </aside>
       {/* Feedback Button absolutely at the bottom */}
-      {!collapsed && (
+      {drawerOpen && !collapsed && (
         <button
-          className="fixed left-0 bottom-0 w-64 md:w-64 p-4 bg-primary text-black font-medium flex items-center justify-center hover:bg-gray-200 transition z-50"
+          type="button"
+          className="fixed bottom-0 left-0 z-50 flex w-64 items-center justify-center bg-primary p-4 font-medium text-black transition hover:bg-gray-200 md:w-64"
           style={{ borderTopLeftRadius: '1rem' }}
           onClick={() => {
             setFeedbackOpen(true);

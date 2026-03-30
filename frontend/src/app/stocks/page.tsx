@@ -1,8 +1,19 @@
 "use client";
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, useLayoutEffect } from 'react';
+import { scrollIntoViewComfortably } from '@/lib/scroll-into-view';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { ExternalLink, TrendingUp, TrendingDown } from 'lucide-react';
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { ExternalLink, Search, TrendingUp, TrendingDown } from 'lucide-react';
+import { StockSectorBadge } from '@/components/ui/stock-sector-badge';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 interface Stock {
   symbol: string;
@@ -31,14 +42,16 @@ interface StockNews {
 export default function StocksPage() {
   // UI State for stocks and interactions
   const [stocks, setStocks] = useState<Stock[]>([])
-  const [filteredStocks, setFilteredStocks] = useState<Stock[]>([])
   const [stockNews, setStockNews] = useState<Record<string, StockNews[]>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [expandedStocks, setExpandedStocks] = useState<Set<string>>(new Set())
+  const stockCardRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const pendingStockScrollRef = useRef<string | null>(null)
   const [loadingNews, setLoadingNews] = useState<Set<string>>(new Set())
   const [sortBy, setSortBy] = useState<'symbol' | 'name' | 'price' | 'change' | 'changePercent' | 'alphabetical' | 'sector'>('symbol')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc')
+  const [searchQuery, setSearchQuery] = useState('')
 
   // Fetch news for a specific stock
   const fetchStockNews = async (symbol: string, change?: number, changePercent?: number) => {
@@ -79,6 +92,7 @@ export default function StocksPage() {
 
   // Toggle expanded state for a stock
   const toggleExpanded = (symbol: string, change?: number, changePercent?: number) => {
+    pendingStockScrollRef.current = symbol;
     const newExpanded = new Set(expandedStocks);
     if (newExpanded.has(symbol)) {
       newExpanded.delete(symbol);
@@ -95,44 +109,65 @@ export default function StocksPage() {
     setExpandedStocks(newExpanded);
   };
 
-  // Sort stocks based on current sort settings
-  const sortStocks = (stocksToSort: Stock[]) => {
-    return [...stocksToSort].sort((a, b) => {
-      let comparison = 0;
-      
-      switch (sortBy) {
-        case 'price':
-          comparison = a.price - b.price;
-          break;
-        case 'change':
-          comparison = a.changePercent - b.changePercent;
-          break;
-        case 'alphabetical':
-          comparison = a.symbol.localeCompare(b.symbol);
-          // Alphabetical should always be A-Z, ignore sortOrder
-          return comparison;
-        case 'sector':
-          comparison = a.sector?.localeCompare(b.sector || '') || 0;
-          break;
-        default:
-          comparison = a.price - b.price;
-      }
-      
-      return sortOrder === 'asc' ? comparison : -comparison;
-    });
-  };
+  useLayoutEffect(() => {
+    const sym = pendingStockScrollRef.current;
+    if (!sym) return;
+    pendingStockScrollRef.current = null;
+    const el = stockCardRefs.current.get(sym);
+    if (!el) return;
+    const delayMs = expandedStocks.has(sym) ? 400 : 80;
+    scrollIntoViewComfortably(el, { delayMs, block: 'nearest' });
+  }, [expandedStocks]);
 
-  // Update filtered stocks when stocks or sort settings change
-  useEffect(() => {
-    if (stocks.length > 0) {
-      setFilteredStocks(sortStocks(stocks));
-    }
-  }, [stocks, sortBy, sortOrder]);
+  // Sort stocks based on current sort settings
+  const sortStocks = useCallback(
+    (stocksToSort: Stock[]) => {
+      return [...stocksToSort].sort((a, b) => {
+        let comparison = 0;
+
+        switch (sortBy) {
+          case 'symbol':
+            comparison = a.symbol.localeCompare(b.symbol);
+            break;
+          case 'price':
+            comparison = a.price - b.price;
+            break;
+          case 'change':
+            comparison = a.changePercent - b.changePercent;
+            break;
+          case 'alphabetical':
+            comparison = a.symbol.localeCompare(b.symbol);
+            return comparison;
+          case 'sector':
+            comparison = a.sector?.localeCompare(b.sector || '') || 0;
+            break;
+          default:
+            comparison = a.price - b.price;
+        }
+
+        return sortOrder === 'asc' ? comparison : -comparison;
+      });
+    },
+    [sortBy, sortOrder]
+  );
+
+  const filteredStocks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const base = q
+      ? stocks.filter(
+          (s) =>
+            s.symbol.toLowerCase().includes(q) ||
+            s.name.toLowerCase().includes(q) ||
+            (s.sector || '').toLowerCase().includes(q)
+        )
+      : stocks;
+    return sortStocks(base);
+  }, [stocks, searchQuery, sortStocks]);
 
   useEffect(() => {
     const fetchStocks = async () => {
       try {
-        const response = await fetch('/api/stocks');
+        const response = await fetch('/api/stocks', { cache: 'no-store' });
         if (!response.ok) throw new Error('Failed to fetch stocks');
         const data = await response.json();
         setStocks(data);
@@ -156,56 +191,93 @@ export default function StocksPage() {
   }, []);
 
   return (
-    <main className="container mx-auto py-8">
+    <div className="w-full min-w-0">
+      <main className="container mx-auto px-4 py-8">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-bold">Most Popular Stocks</h1>
-          <p className="text-muted-foreground">More stocks will appear over time as the website continues to grow.</p>
+          <p className="text-muted-foreground">
+            Live quotes for major U.S. mega-caps, popular tech & growth names, and broad market ETFs (SPY, QQQ, IWM).
+          </p>
         </div>
         
         {/* Filter Controls */}
         <div className="flex flex-wrap gap-4 items-center bg-gray-50 p-4 rounded-lg">
+          <div className="relative flex-1 min-w-[200px] max-w-md">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              type="search"
+              placeholder="Search symbol, company, or sector…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9 border-gray-300 bg-white"
+              aria-label="Search stocks"
+            />
+          </div>
           <div className="flex items-center gap-2">
-            <label htmlFor="sortBy" className="text-sm font-medium text-gray-700">Sort by:</label>
-            <select
-              id="sortBy"
+            <span id="sortBy-label" className="text-sm font-medium text-gray-700">Sort by:</span>
+            <Select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'price' | 'change' | 'alphabetical' | 'sector')}
-              className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onValueChange={(v) =>
+                setSortBy(v as 'symbol' | 'name' | 'price' | 'change' | 'changePercent' | 'alphabetical' | 'sector')
+              }
             >
-              <option value="price">Price</option>
-              <option value="change">Change %</option>
-              <option value="alphabetical">Alphabetical</option>
-              <option value="sector">Sector</option>
-            </select>
+              <SelectTrigger className="w-[180px] h-9 border-gray-300 bg-white" aria-labelledby="sortBy-label">
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="symbol">Symbol</SelectItem>
+                <SelectItem value="price">Price</SelectItem>
+                <SelectItem value="change">Change %</SelectItem>
+                <SelectItem value="alphabetical">Alphabetical</SelectItem>
+                <SelectItem value="sector">Sector</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           
           <div className="flex items-center gap-2">
-            <label htmlFor="sortOrder" className="text-sm font-medium text-gray-700">Order:</label>
-            <select
-              id="sortOrder"
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value as 'asc' | 'desc')}
-              className="px-3 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="desc">High to Low</option>
-              <option value="asc">Low to High</option>
-            </select>
+            <span id="sortOrder-label" className="text-sm font-medium text-gray-700">Order:</span>
+            <Select value={sortOrder} onValueChange={(v) => setSortOrder(v as 'asc' | 'desc')}>
+              <SelectTrigger className="w-[160px] h-9 border-gray-300 bg-white" aria-labelledby="sortOrder-label">
+                <SelectValue placeholder="Order" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="desc">High to Low</SelectItem>
+                <SelectItem value="asc">Low to High</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           
-          <div className="text-sm text-gray-600">
-            Showing {filteredStocks.length} stocks
+          <div className="text-sm text-gray-600 whitespace-nowrap">
+            {searchQuery.trim()
+              ? `Showing ${filteredStocks.length} of ${stocks.length} stocks`
+              : `Showing ${filteredStocks.length} stocks`}
           </div>
         </div>
         {loading ? (
           <div>Loading stocks...</div>
         ) : error ? (
           <div className="text-red-500">{error}</div>
+        ) : stocks.length === 0 ? (
+          <div className="text-muted-foreground">No stock data.</div>
+        ) : filteredStocks.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-muted-foreground">
+              No stocks match &quot;{searchQuery}&quot;. Try a different symbol, company name, or sector.
+            </p>
+          </div>
         ) : (
           <ScrollArea className="h-[600px] rounded-md border p-4">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredStocks.map((stock) => (
-                <Card key={stock.symbol} className="hover:shadow-lg transition-shadow">
+                <Card
+                  key={stock.symbol}
+                  ref={(el) => {
+                    if (el) stockCardRefs.current.set(stock.symbol, el);
+                    else stockCardRefs.current.delete(stock.symbol);
+                  }}
+                  className="hover:shadow-lg transition-shadow"
+                >
                   <CardHeader>
                     <CardTitle className="flex justify-between items-center">
                       <span>{stock.symbol}</span>
@@ -222,16 +294,21 @@ export default function StocksPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="flex justify-between items-start mb-2 gap-3">
-                      <span className="text-2xl font-bold flex-shrink-0">${(stock.price || 0).toFixed(2)}</span>
-                      <span className="text-sm text-muted-foreground text-right leading-tight">{stock.name}</span>
+                    <div className="mb-3 space-y-1">
+                      <div className="text-2xl font-bold tabular-nums tracking-tight">
+                        ${(stock.price || 0).toFixed(2)}
+                      </div>
+                      <p
+                        className="text-xs text-muted-foreground leading-snug line-clamp-2 text-left"
+                        title={stock.name}
+                      >
+                        {stock.name}
+                      </p>
                     </div>
                     
-                    {/* Sector info */}
-                    <div className="flex justify-start items-center mb-4 text-xs text-gray-500">
-                      <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-                        {stock.sector || 'Unknown'}
-                      </span>
+                    {/* Sector — same chip shape as political affiliation badges */}
+                    <div className="flex justify-start items-center mb-4">
+                      <StockSectorBadge sector={stock.sector} />
                     </div>
                     
                     {/* Toggle button for news */}
@@ -249,7 +326,7 @@ export default function StocksPage() {
                           <div className="space-y-3">
                             <div className="text-center py-2">
                               <div className="inline-flex items-center gap-2 text-gray-500 text-sm">
-                                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
+                                <LoadingSpinner size="sm" />
                                 Loading news...
                               </div>
                             </div>
@@ -290,7 +367,7 @@ export default function StocksPage() {
                                 </div>
                                 {article.sentiment && (
                                   <div className="mt-2">
-                                    <span className={`inline-block px-2 py-1 text-xs rounded-full ${
+                                    <span className={`inline-block px-2 py-1 text-xs rounded-full capitalize ${
                                       article.sentiment === 'positive' ? 'bg-green-100 text-green-800' :
                                       article.sentiment === 'negative' ? 'bg-red-100 text-red-800' :
                                       'bg-gray-100 text-gray-800'
@@ -309,7 +386,7 @@ export default function StocksPage() {
                         ) : (
                           <div className="text-center py-4 text-gray-500 text-sm">
                             <div className="inline-flex items-center gap-2">
-                              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500"></div>
+                              <LoadingSpinner size="sm" />
                               Loading news...
                             </div>
                           </div>
@@ -323,11 +400,12 @@ export default function StocksPage() {
           </ScrollArea>
         )}
       </div>
+      </main>
 
-      {/* Credits and Attribution Footer */}
-      <footer className="bg-gray-50 border-t border-gray-200 py-8 mt-16">
-        <div className="max-w-6xl mx-auto px-4">
-          <div className="text-center">
+      {/* Full-bleed within page column so gray background isn’t clipped by the container */}
+      <footer className="w-full bg-gray-50 border-t border-gray-200 py-8 mt-16">
+        <div className="container mx-auto px-4">
+          <div className="text-center max-w-6xl mx-auto">
             <h3 className="text-lg font-semibold text-gray-800 mb-4">Data Sources & Credits</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 text-sm text-gray-600">
               <div>
@@ -345,7 +423,7 @@ export default function StocksPage() {
             </div>
             <div className="mt-6 pt-4 border-t border-gray-200">
               <p className="text-xs text-gray-500">
-                © 2024 Politix. All rights reserved. This platform aggregates news and facilitates political discussions. 
+                © 2026 Politix. All rights reserved. This platform aggregates news and facilitates political discussions. 
                 We do not claim ownership of the news content displayed. All trademarks and copyrights belong to their respective owners.
               </p>
               <p className="text-xs text-gray-500 mt-2">
@@ -356,6 +434,6 @@ export default function StocksPage() {
           </div>
         </div>
       </footer>
-    </main>
+    </div>
   );
 } 

@@ -5,6 +5,7 @@ import { NewsFeed } from '@/components/news/news-feed';
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
 import { generateApiUserId } from '@/lib/user-id-manager';
 import { Sparkles } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 export default function ForYouPage() {
   const [articles, setArticles] = useState<any[]>([]);
@@ -134,7 +135,7 @@ export default function ForYouPage() {
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <div className="text-center">
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+              <LoadingSpinner size="xl" className="mx-auto mb-4" />
               <p className="text-muted-foreground">Finding articles you'll love...</p>
             </div>
           </div>

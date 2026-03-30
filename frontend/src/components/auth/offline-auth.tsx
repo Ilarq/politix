@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react'
 import { useUserPreferences } from '@/hooks/use-user-preferences'
+import { LoadingSpinner } from '@/components/ui/loading-spinner'
 
 interface OfflineAuthProps {
   children: React.ReactNode
@@ -18,7 +19,7 @@ export function OfflineAuth({ children }: OfflineAuthProps) {
   if (!isClient) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <LoadingSpinner size="md" />
       </div>
     )
   }

@@ -1,124 +1,211 @@
-import { useState, useEffect } from 'react'
-import { useAuthSafe } from './use-auth-safe'
-import { useUserPreferences } from './use-user-preferences'
-import toast from 'react-hot-toast'
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useAuthSafe } from './use-auth-safe';
+import { useUserPreferences } from './use-user-preferences';
+import toast from 'react-hot-toast';
+
+type UserVote = 1 | -1 | 0;
+
+function nextVoteState(
+  prevUp: number,
+  prevDown: number,
+  prevUser: UserVote,
+  clicked: 1 | -1
+): { upvotes: number; downvotes: number; userVote: UserVote; apiValue: UserVote } {
+  const hadUp = prevUser === 1;
+  const hadDown = prevUser === -1;
+
+  if (clicked === 1) {
+    if (hadUp) {
+      return {
+        upvotes: Math.max(0, prevUp - 1),
+        downvotes: prevDown,
+        userVote: 0,
+        apiValue: 0,
+      };
+    }
+    if (hadDown) {
+      return {
+        upvotes: prevUp + 1,
+        downvotes: Math.max(0, prevDown - 1),
+        userVote: 1,
+        apiValue: 1,
+      };
+    }
+    return { upvotes: prevUp + 1, downvotes: prevDown, userVote: 1, apiValue: 1 };
+  }
+
+  if (hadDown) {
+    return {
+      upvotes: prevUp,
+      downvotes: Math.max(0, prevDown - 1),
+      userVote: 0,
+      apiValue: 0,
+    };
+  }
+  if (hadUp) {
+    return {
+      upvotes: Math.max(0, prevUp - 1),
+      downvotes: prevDown + 1,
+      userVote: -1,
+      apiValue: -1,
+    };
+  }
+  return { upvotes: prevUp, downvotes: prevDown + 1, userVote: -1, apiValue: -1 };
+}
 
 export function useCommentVote(commentId: string, initialUpvotes: number, initialDownvotes: number) {
-  const { isSignedIn, getToken } = useAuthSafe()
-  const { getPreference, setPreference } = useUserPreferences()
-  const [upvotes, setUpvotes] = useState(initialUpvotes)
-  const [downvotes, setDownvotes] = useState(initialDownvotes)
-  const [loading, setLoading] = useState(false)
+  const { isSignedIn, getToken } = useAuthSafe();
+  const { getPreference, setPreference } = useUserPreferences();
+  const [upvotes, setUpvotes] = useState(initialUpvotes);
+  const [downvotes, setDownvotes] = useState(initialDownvotes);
+  const [userVote, setUserVote] = useState<UserVote>(0);
+  const countsRef = useRef({ upvotes: initialUpvotes, downvotes: initialDownvotes, userVote: 0 as UserVote });
 
-  const handleVote = async (value: number) => {
-    // Optimistic update - immediately update UI
-    const previousUpvotes = upvotes
-    const previousDownvotes = downvotes
+  useEffect(() => {
+    setUpvotes(initialUpvotes);
+    setDownvotes(initialDownvotes);
+    countsRef.current.upvotes = initialUpvotes;
+    countsRef.current.downvotes = initialDownvotes;
+  }, [initialUpvotes, initialDownvotes]);
 
-    // Calculate optimistic vote counts
-    let newUpvotes = upvotes
-    let newDownvotes = downvotes
+  useEffect(() => {
+    countsRef.current = { ...countsRef.current, upvotes, downvotes, userVote };
+  }, [upvotes, downvotes, userVote]);
 
-    if (value === 1) {
-      // Upvote
-      if (previousDownvotes > 0) {
-        newDownvotes = Math.max(0, previousDownvotes - 1)
-      }
-      newUpvotes = previousUpvotes + 1
-    } else if (value === -1) {
-      // Downvote
-      if (previousUpvotes > 0) {
-        newUpvotes = Math.max(0, previousUpvotes - 1)
-      }
-      newDownvotes = previousDownvotes + 1
-    } else {
-      // Remove vote (value === 0)
-      if (previousUpvotes > 0) {
-        newUpvotes = Math.max(0, previousUpvotes - 1)
-      }
-      if (previousDownvotes > 0) {
-        newDownvotes = Math.max(0, previousDownvotes - 1)
-      }
+  const loadUserVote = useCallback(async () => {
+    if (!commentId) {
+      setUserVote(0);
+      countsRef.current.userVote = 0;
+      return;
     }
-
-    // Apply optimistic update immediately
-    setUpvotes(newUpvotes)
-    setDownvotes(newDownvotes)
-    
-    setLoading(true)
     try {
-      // Generate a consistent user ID
-      let userId = null;
+      const headers: Record<string, string> = {};
+      let url = `/api/comment-votes?commentId=${encodeURIComponent(commentId)}`;
+
       if (isSignedIn) {
-        // For signed-in users, let the API route handle getting the Clerk userId
-        userId = 'signed-in-user'; // Placeholder - API will get real userId
+        const token = await getToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
       } else if (typeof window !== 'undefined') {
-        // For anonymous users, generate a consistent ID
+        const anonymousId = getPreference('anonymousId', '');
+        if (!anonymousId) {
+          setUserVote(0);
+          countsRef.current.userVote = 0;
+          return;
+        }
+        url += `&userId=${encodeURIComponent(anonymousId)}`;
+      } else {
+        return;
+      }
+
+      const res = await fetch(url, { headers, cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const v = data.userVote;
+      const uv: UserVote = v === 1 ? 1 : v === -1 ? -1 : 0;
+      setUserVote(uv);
+      countsRef.current.userVote = uv;
+    } catch {
+      /* ignore */
+    }
+  }, [commentId, isSignedIn, getToken, getPreference]);
+
+  useEffect(() => {
+    loadUserVote();
+  }, [loadUserVote]);
+
+  const applyVote = useCallback(
+    async (clicked: 1 | -1) => {
+      const snap = countsRef.current;
+      const previousUpvotes = snap.upvotes;
+      const previousDownvotes = snap.downvotes;
+      const previousUserVote = snap.userVote;
+
+      const next = nextVoteState(snap.upvotes, snap.downvotes, snap.userVote, clicked);
+      countsRef.current = {
+        upvotes: next.upvotes,
+        downvotes: next.downvotes,
+        userVote: next.userVote,
+      };
+      setUpvotes(next.upvotes);
+      setDownvotes(next.downvotes);
+      setUserVote(next.userVote);
+
+      let userId: string | null = null;
+      if (isSignedIn) {
+        userId = 'signed-in-user';
+      } else if (typeof window !== 'undefined') {
         let anonymousId = getPreference('anonymousId', '');
         if (!anonymousId) {
-          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+          anonymousId = `anon-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
           setPreference('anonymousId', anonymousId);
         }
         userId = anonymousId;
       }
 
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
+      if (!userId) {
+        countsRef.current = {
+          upvotes: previousUpvotes,
+          downvotes: previousDownvotes,
+          userVote: previousUserVote,
+        };
+        setUpvotes(previousUpvotes);
+        setDownvotes(previousDownvotes);
+        setUserVote(previousUserVote);
+        return null;
+      }
 
-      // Add authorization header if user is signed in
-      if (isSignedIn) {
-        try {
-          const token = await getToken();
-          if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (isSignedIn) {
+          try {
+            const token = await getToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+          } catch {
+            /* continue */
           }
-        } catch (tokenError) {
-          // Continue without token
         }
-      }
 
-      const requestBody = { commentId, voteValue: value, userId };
+        const response = await fetch('/api/comment-votes', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ commentId, voteValue: next.apiValue, userId }),
+        });
 
-      const response = await fetch('/api/comment-votes', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requestBody),
-      })
-      
-      if (!response.ok) {
-        throw new Error(`Failed to vote: ${response.status}`)
+        if (!response.ok) {
+          throw new Error(`Failed to vote: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const finalUp = data.upvotes ?? next.upvotes;
+        const finalDown = data.downvotes ?? next.downvotes;
+        const uv = data.userVote;
+        const finalUser: UserVote = uv === 1 ? 1 : uv === -1 ? -1 : 0;
+        countsRef.current = { upvotes: finalUp, downvotes: finalDown, userVote: finalUser };
+        setUpvotes(finalUp);
+        setDownvotes(finalDown);
+        setUserVote(finalUser);
+
+        return { upvotes: finalUp, downvotes: finalDown };
+      } catch {
+        countsRef.current = {
+          upvotes: previousUpvotes,
+          downvotes: previousDownvotes,
+          userVote: previousUserVote,
+        };
+        setUpvotes(previousUpvotes);
+        setDownvotes(previousDownvotes);
+        setUserVote(previousUserVote);
+        toast.error('Failed to vote. Please try again.');
+        return null;
       }
-      
-      const data = await response.json()
-      
-      // Update with server response (in case of discrepancies)
-      setUpvotes(data.upvotes ?? newUpvotes)
-      setDownvotes(data.downvotes ?? newDownvotes)
-      
-      // Return updated vote counts from server
-      const result = { 
-        upvotes: data.upvotes ?? newUpvotes, 
-        downvotes: data.downvotes ?? newDownvotes 
-      };
-      return result;
-    } catch (error) {
-      
-      // Revert optimistic update on error
-      setUpvotes(previousUpvotes)
-      setDownvotes(previousDownvotes)
-      
-      toast.error('Failed to vote. Please try again.')
-      return null
-    } finally {
-      setLoading(false)
-    }
-  }
+    },
+    [commentId, isSignedIn, getToken, getPreference, setPreference]
+  );
 
   return {
     upvotes,
     downvotes,
-    loading,
-    handleVote,
-  }
+    userVote,
+    applyVote,
+  };
 }

@@ -55,19 +55,19 @@ export async function POST(request: NextRequest) {
     }
     
     
-    // 1. Seed Presidential Approval Rating votes (~44% approval)
+    // 1. Seed Presidential Approval Rating votes (5 approve, 8 disapprove)
     const approvalArticleId = '00000000-0000-0000-0000-000000000001';
     
-    // Seed votes to maintain approximately 44% approval rating
-    // With 50 additional votes to each side: 88 approve, 112 disapprove = 88/200 = 44%
-    const approveVotes = 88;
-    const disapproveVotes = 112;
+    // Seed a small number of votes: 5 approve, 8 disapprove = 5/13 = ~38% approval
+    const approveVotes = 5;
+    const disapproveVotes = 8;
     
-    // Clear existing votes for approval rating
+    // Clear existing fake votes for approval rating (only fake ones, keep real user votes)
     await supabase
       .from('votes')
       .delete()
-      .eq('article_id', approvalArticleId);
+      .eq('article_id', approvalArticleId)
+      .like('user_id', 'fake-%');
     
     
     // Insert approve votes

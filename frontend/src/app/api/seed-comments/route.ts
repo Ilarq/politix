@@ -1,53 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import {
+  SEED_USERNAMES,
+  buildThreadContext,
+  weaveArticleHook,
+  generateReplyToParent,
+  generateNestedReply,
+} from '@/lib/seed-narrative';
 
 export const dynamic = 'force-dynamic';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
-
-// Varied usernames list - mix of lengths, some with numbers, some without
-const USERNAMES = [
-  // Short usernames (3-8 chars) - mix with/without numbers
-  'mx3', 'j4m', 'lxr', 'tina92', 'aj7', 'sam', 'k8y', 'zoe',
-  'nate48', 'marc', 'jin', 'ray5', 'pam', 'dave', 'kim2',
-  
-  // Medium usernames (9-15 chars) - various patterns
-  'jsmith819', 'nbernard', 'ellamarie', 'andrewjones', 'theodore_x',
-  'mariebaker03', 'mitch_ross', 'lucaswrites', 'samuelT', 'hannahcole',
-  'alexcarter', 'kevinlaw', 'zoemarx', 'ryderby', 'danielb',
-  'mattjournalist', 'emmaprogress', 'aaronsmith', 'lylabee', 'georgereacts',
-  'kylereads', 'tarapolls', 'maxwinston', 'clairemod', 'edwardb',
-  
-  // Longer usernames (16-25 chars) - descriptive
-  'civicwatcher22', 'voteaware', 'policynerd', 'bluerightnow', 'factchecked',
-  'swingdistrictkid', 'urbanlefty', 'centrismexplained', 'debateaddict', 'politicaljunkie',
-  'campusconservative', 'pollingdatenerd', 'redtide2020', 'libertarianlatte', 'thegreenballot',
-  'moderatethinker', 'factfindr', 'mediabiasaware', 'wokeandbroke', 'genzforchange',
-  'unregisteredvoter', 'ballotwatch', 'bipartisanblues', 'libertyrising', 'poliscigeek',
-  
-  // Very varied patterns - underscores, dots, numbers, mixed case
-  'throwaway_932', 'ironicpeanut', 'justhere4chaos', 'latecapybara', 'okbutlisten',
-  'sarcasticowl', 'sleepdeprived', 'mildlyupset', 'usernameideas', 'deleteduser99',
-  'notanalttrustme', 'intellectualpotato', 'unverifiedsource', 'loweffort', 'wokeintraining',
-  'datanotdrama', 'banmepls', 'smolgovernment', 'thealgorithmknows', 'disassociated',
-  'modmaildenied', 'upvoteforclarity', 'user404found', 'factsoverfeels', 'questionabletake',
-  
-  // More variety - different styles
-  'jdoe95', 'ashlynnmichelle', 'tommystats', 'readingpolitix', 'cyberdebater',
-  'coldbrewmod', 'verifiednot', 'timmyohio', 'claireincrisis', 'chillpolicydude',
-  'dataguru', 'nobias', 'anticlickbait', 'jackhills', 'catsofreedom',
-  'willvotepizza', 'modernpundit', 'late2forum', 'neutralbutnosleep', 'politicsncoffee',
-  'anonfreethinker', 'subredditcitizen', 'rationalleft', 'ideapeddler', 'newsfeedwanderer',
-  
-  // Additional varied usernames
-  'newsreader', 'voter2024', 'politicslover', 'debatesenjoyer', 'opinionated_user',
-  'thinker99', 'analysis_guy', 'factchecker', 'truthseeker', 'informed_citizen',
-  'politicalgeek', 'newsjunkie', 'discussionfan', 'debateaddict', 'policynerd',
-  'currentevents', 'worldnews_fan', 'politics_watcher', 'election_follower', 'govt_observer'
-];
 
 // Generate topic-relevant comments based on article title/description (more realistic and human-like)
 // This function now includes more variation to reduce duplicates and length variety
@@ -448,7 +414,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     message: 'Seed Comments API',
     endpoint: 'POST /api/seed-comments to seed comments for all articles',
-    description: 'Creates 5 unique comments per article with realistic usernames and topic-relevant content, plus votes (10-30 upvotes, 0-10 downvotes per comment)'
+    description:
+      'Creates 3–8 top-level comments per article with shared username pool, topic-aware text, optional hooks to the article body/headline, 1–2 replies that quote the parent, and occasional nested replies that reference both parent and root. Comment votes are not seeded.',
   });
 }
 
@@ -587,14 +554,14 @@ export async function POST(request: NextRequest) {
     
     // Create a weighted distribution: some usernames will comment more frequently
     // We'll create "top commenters" by allowing certain usernames to be selected more often
-    const shuffledUsernames = [...USERNAMES].sort(() => Math.random() - 0.5);
+    const shuffledUsernames = [...SEED_USERNAMES].sort(() => Math.random() - 0.5);
     
     // Create a weighted username pool where some usernames appear multiple times
     // This allows for natural variation: some users comment 1-2 times, others 5-15+ times
     const weightedUsernamePool: string[] = [];
     
     // First 20% of usernames = "top commenters" (appear 8-15 times in pool)
-    const topCommenterCount = Math.floor(USERNAMES.length * 0.2);
+    const topCommenterCount = Math.floor(SEED_USERNAMES.length * 0.2);
     const topCommenters = shuffledUsernames.slice(0, topCommenterCount);
     topCommenters.forEach(username => {
       const occurrences = Math.floor(Math.random() * 8) + 8; // 8-15 times
@@ -604,7 +571,7 @@ export async function POST(request: NextRequest) {
     });
     
     // Next 30% of usernames = "active commenters" (appear 3-7 times in pool)
-    const activeCommenterCount = Math.floor(USERNAMES.length * 0.3);
+    const activeCommenterCount = Math.floor(SEED_USERNAMES.length * 0.3);
     const activeCommenters = shuffledUsernames.slice(topCommenterCount, topCommenterCount + activeCommenterCount);
     activeCommenters.forEach(username => {
       const occurrences = Math.floor(Math.random() * 5) + 3; // 3-7 times
@@ -643,6 +610,7 @@ export async function POST(request: NextRequest) {
       
       const title = article.title || '';
       const description = article.description || article.content || '';
+      const threadCtx = buildThreadContext(title, description);
 
       // CRITICAL: Ensure the article exists in the articles table (for foreign key constraint)
       // Articles table schema: id, title, content, source, url, published_at, created_at
@@ -772,6 +740,12 @@ export async function POST(request: NextRequest) {
             break; // Force it through at this point
           }
         } while (attempts < maxAttempts);
+
+        commentContent = weaveArticleHook(
+          commentContent,
+          threadCtx,
+          randomSeed + i * 991 + (commentContent.length % 200)
+        );
         
         const commentId = crypto.randomUUID();
 
@@ -862,138 +836,12 @@ export async function POST(request: NextRequest) {
               usernameAffiliations.set(baseUsername, replyAffiliation);
             }
             
-            // Generate reply content that actually responds to the parent comment
-            const generateContextualReply = (parentComment: string): string => {
-              const parentLower = parentComment.toLowerCase();
-              
-              // Extract key points from parent comment
-              const hasConcern = parentLower.includes('concern') || parentLower.includes('worried') || parentLower.includes('scary') || parentLower.includes('problem');
-              const hasAgreement = parentLower.includes('exactly') || parentLower.includes('agree') || parentLower.includes('right');
-              const hasCriticism = parentLower.includes('screw') || parentLower.includes('wrong') || parentLower.includes('sketchy') || parentLower.includes('exhausting');
-              const hasQuestion = parentComment.includes('?');
-              const hasSports = parentLower.includes('game') || parentLower.includes('play') || parentLower.includes('team') || parentLower.includes('player');
-              const hasPolitics = parentLower.includes('election') || parentLower.includes('vote') || parentLower.includes('politic') || parentLower.includes('government');
-              const hasEconomy = parentLower.includes('economy') || parentLower.includes('inflation') || parentLower.includes('jobs') || parentLower.includes('price');
-              const hasTech = parentLower.includes('ai') || parentLower.includes('tech') || parentLower.includes('privacy') || parentLower.includes('data');
-              
-              // Agreement replies
-              const agreementReplies = [
-                "Exactly what I was thinking.",
-                "Couldn't have said it better myself.",
-                "This right here. This is it.",
-                "You nailed it.",
-                "Spot on. This is exactly the problem.",
-                "This is the take I needed to see.",
-                "Finally someone gets it.",
-                "Perfect summary of how I feel.",
-                "You're absolutely right about this.",
-                "This is so accurate it hurts."
-              ];
-              
-              // Disagreement/pushback replies
-              const disagreementReplies = [
-                "I see where you're coming from but I have to disagree.",
-                "Not sure I buy that argument tbh.",
-                "I think you're missing the bigger picture here.",
-                "That's one way to look at it, but consider this...",
-                "Hard disagree on this one.",
-                "I don't think that's the full story.",
-                "Respectfully, I think you're wrong about that.",
-                "We'll have to agree to disagree on this.",
-                "I see your point but that doesn't add up for me.",
-                "That's a valid perspective but I see it differently."
-              ];
-              
-              // Expansion/clarification replies
-              const expansionReplies = [
-                "Good point. Also worth noting that most people don't realize how much this affects them.",
-                "Exactly, and on top of that we have to deal with the long-term consequences too.",
-                "That's true. Another thing people aren't talking about is how this impacts everyday workers.",
-                "You're right. I'd add that this is going to create more problems down the line.",
-                "Good point. Don't forget that there are multiple angles to consider here.",
-                "Exactly. This also ties into what happened last year with similar issues.",
-                "True. This reminds me of other situations where they rushed things and it backfired.",
-                "Right, and it's even worse when you consider the impact on families.",
-                "That's a big part of it. The other issue is that they're not being transparent.",
-                "You nailed it. What's also concerning is how quickly they're pushing this through."
-              ];
-              
-              // Question responses
-              const questionReplies = [
-                "Good question. From what I understand...",
-                "I've been wondering the same thing tbh.",
-                "I don't think anyone really knows the answer to that.",
-                "That's the million dollar question right there.",
-                "I wish I had an answer for you but honestly...",
-                "That's what I've been trying to figure out too.",
-                "I'm not sure but my guess is...",
-                "If I had to guess, probably...",
-                "That's been bugging me too. No idea.",
-                "I've seen people say it's about... but who knows."
-              ];
-              
-              // Topic-specific replies
-              let topicReplies: string[] = [];
-              if (hasSports) {
-                topicReplies = [
-                  "That game was wild. Can't believe how it ended.",
-                  "Yeah the intensity was insane. Both teams wanted it bad.",
-                  "You're right about that play. Changed everything.",
-                  "The refs were questionable but overall solid game.",
-                  "That comeback was legendary. Never count them out."
-                ];
-              } else if (hasPolitics) {
-                topicReplies = [
-                  "The timing of this is super suspicious tbh.",
-                  "This is going to affect way more people than they're letting on.",
-                  "Why can't we just have normal discourse for once?",
-                  "I'm so tired of the same political BS.",
-                  "When do we get actual solutions instead of arguing?",
-                  "This feels like it's being rushed through.",
-                  "Transparency would be nice but I'm not holding my breath."
-                ];
-              } else if (hasEconomy) {
-                topicReplies = [
-                  "These numbers don't match what I'm seeing in real life.",
-                  "Working harder but making less. Makes no sense.",
-                  "Housing is completely out of control now.",
-                  "The gap between rich and poor keeps getting wider.",
-                  "When do we get actual relief? Not just promises."
-                ];
-              } else if (hasTech) {
-                topicReplies = [
-                  "Privacy is basically dead at this point.",
-                  "They're not regulating this fast enough.",
-                  "Tech companies have too much power.",
-                  "The ethics around AI are super murky.",
-                  "Data privacy is a joke. We're all being tracked."
-                ];
-              }
-              
-              // Determine reply type based on parent comment
-              let replyOptions: string[] = [];
-              
-              if (hasQuestion) {
-                replyOptions = [...questionReplies];
-              } else if (hasAgreement || parentLower.includes('exactly') || parentLower.includes('right')) {
-                replyOptions = [...agreementReplies];
-              } else if (hasCriticism || hasConcern) {
-                // Mix of agreement and expansion
-                replyOptions = [...agreementReplies, ...expansionReplies, ...topicReplies];
-              } else {
-                // Mix of all types
-                replyOptions = [...agreementReplies, ...disagreementReplies, ...expansionReplies, ...topicReplies];
-              }
-              
-              // Ensure we have options
-              if (replyOptions.length === 0) {
-                replyOptions = agreementReplies;
-              }
-              
-              return replyOptions[Math.floor(Math.random() * replyOptions.length)];
-            };
-            
-            const replyContent = generateContextualReply(comment.content);
+            const replySeed =
+              randomSeed +
+              r * 503 +
+              (comment.id?.charCodeAt(0) || 0) +
+              (comment.content?.length || 0);
+            const replyContent = generateReplyToParent(comment.content, threadCtx, replySeed);
             const replyId = crypto.randomUUID();
             const replyAuthor = replyAffiliation ? `${replyUsername}|${replyAffiliation}` : `${replyUsername}|none`;
             
@@ -1021,8 +869,58 @@ export async function POST(request: NextRequest) {
         if (repliesError) {
         } else if (insertedReplies) {
           totalCommentsCreated += insertedReplies.length;
-          
-          // REMOVED: Vote seeding for reply comments - replies now start with 0-0 votes
+
+          // Occasional reply-to-reply: references both the immediate parent and the root comment
+          const nestedRepliesToCreate: any[] = [];
+          for (const reply of insertedReplies) {
+            if (Math.random() > 0.28) continue;
+            const rootComment = insertedComments.find((c) => c.id === reply.parent_id);
+            if (!rootComment?.content) continue;
+
+            if (usernamePoolIndex >= finalWeightedPool.length) {
+              usernamePoolIndex = 0;
+            }
+            const nestBase = finalWeightedPool[usernamePoolIndex++];
+            let nestAffiliation: string | null;
+            if (usernameAffiliations.has(nestBase)) {
+              nestAffiliation = usernameAffiliations.get(nestBase)!;
+            } else {
+              const affiliations = ['Democrat', 'Republican', 'Independent', 'Libertarian', null, null, null];
+              nestAffiliation = affiliations[Math.floor(Math.random() * affiliations.length)];
+              usernameAffiliations.set(nestBase, nestAffiliation);
+            }
+            const nestAuthor = nestAffiliation ? `${nestBase}|${nestAffiliation}` : `${nestBase}|none`;
+            const nestSeed =
+              randomSeed +
+              (reply.id?.charCodeAt(1) || 0) * 17 +
+              (rootComment.content.length % 300);
+            const nestedContent = generateNestedReply(
+              reply.content,
+              rootComment.content,
+              threadCtx,
+              nestSeed
+            );
+            nestedRepliesToCreate.push({
+              id: crypto.randomUUID(),
+              article_id: articleUUID,
+              parent_id: reply.id,
+              content: nestedContent,
+              author: nestAuthor,
+              upvotes: 0,
+              downvotes: 0,
+              created_at: new Date(Date.now() - Math.random() * 3 * 24 * 60 * 60 * 1000).toISOString(),
+            });
+          }
+
+          if (nestedRepliesToCreate.length > 0) {
+            const { data: nestedInserted, error: nestedErr } = await supabase
+              .from('comments')
+              .insert(nestedRepliesToCreate)
+              .select();
+            if (!nestedErr && nestedInserted) {
+              totalCommentsCreated += nestedInserted.length;
+            }
+          }
         }
       }
 

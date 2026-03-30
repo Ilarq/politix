@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { auth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
+import { xpUpvoteDelta, isClerkUserId } from '@/lib/server-xp';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,12 @@ export async function POST(
       return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
     }
 
+    const { data: commentRow } = await supabase
+      .from('comments')
+      .select('user_id')
+      .eq('id', commentId)
+      .maybeSingle();
+    const authorId = commentRow?.user_id ?? null;
 
     if (!supabase) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 500 });
@@ -75,7 +82,12 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
     }
 
-    let result;
+    const previousValue = existingVote
+      ? existingVote.vote_type === 'upvote'
+        ? 1
+        : -1
+      : null;
+
     if (existingVote) {
       // Update existing vote
       if (existingVote.vote_type === voteTypeText) {
@@ -137,9 +149,21 @@ export async function POST(
       .select('vote_type')
       .eq('comment_id', commentId)
       .eq('user_id', userId)
-      .single();
+      .maybeSingle();
 
     const userVote = userVoteData?.vote_type === 'upvote' ? 1 : userVoteData?.vote_type === 'downvote' ? -1 : null;
+
+    const newValue =
+      userVote === 1 ? 1 : userVote === -1 ? -1 : 0;
+
+    if (isClerkUserId(authorId) && isClerkUserId(userId)) {
+      await xpUpvoteDelta({
+        authorId,
+        voterId: userId,
+        previousValue,
+        newValue,
+      });
+    }
 
     return NextResponse.json({
       success: true,

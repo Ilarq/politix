@@ -1,53 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import {
+  SEED_USERNAMES,
+  buildThreadContext,
+  weaveDiscussionHook,
+  generateReplyToParent,
+  generateNestedReply,
+  rng,
+} from '@/lib/seed-narrative';
 
 export const dynamic = 'force-dynamic';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
-
-// Varied usernames list - mix of lengths, some with numbers, some without
-const USERNAMES = [
-  // Short usernames (3-8 chars) - mix with/without numbers
-  'mx3', 'j4m', 'lxr', 'tina92', 'aj7', 'sam', 'k8y', 'zoe',
-  'nate48', 'marc', 'jin', 'ray5', 'pam', 'dave', 'kim2',
-  
-  // Medium usernames (9-15 chars) - various patterns
-  'jsmith819', 'nbernard', 'ellamarie', 'andrewjones', 'theodore_x',
-  'mariebaker03', 'mitch_ross', 'lucaswrites', 'samuelT', 'hannahcole',
-  'alexcarter', 'kevinlaw', 'zoemarx', 'ryderby', 'danielb',
-  'mattjournalist', 'emmaprogress', 'aaronsmith', 'lylabee', 'georgereacts',
-  'kylereads', 'tarapolls', 'maxwinston', 'clairemod', 'edwardb',
-  
-  // Longer usernames (16-25 chars) - descriptive
-  'civicwatcher22', 'voteaware', 'policynerd', 'bluerightnow', 'factchecked',
-  'swingdistrictkid', 'urbanlefty', 'centrismexplained', 'debateaddict', 'politicaljunkie',
-  'campusconservative', 'pollingdatenerd', 'redtide2020', 'libertarianlatte', 'thegreenballot',
-  'moderatethinker', 'factfindr', 'mediabiasaware', 'wokeandbroke', 'genzforchange',
-  'unregisteredvoter', 'ballotwatch', 'bipartisanblues', 'libertyrising', 'poliscigeek',
-  
-  // Very varied patterns - underscores, dots, numbers, mixed case
-  'throwaway_932', 'ironicpeanut', 'justhere4chaos', 'latecapybara', 'okbutlisten',
-  'sarcasticowl', 'sleepdeprived', 'mildlyupset', 'usernameideas', 'deleteduser99',
-  'notanalttrustme', 'intellectualpotato', 'unverifiedsource', 'loweffort', 'wokeintraining',
-  'datanotdrama', 'banmepls', 'smolgovernment', 'thealgorithmknows', 'disassociated',
-  'modmaildenied', 'upvoteforclarity', 'user404found', 'factsoverfeels', 'questionabletake',
-  
-  // More variety - different styles
-  'jdoe95', 'ashlynnmichelle', 'tommystats', 'readingpolitix', 'cyberdebater',
-  'coldbrewmod', 'verifiednot', 'timmyohio', 'claireincrisis', 'chillpolicydude',
-  'dataguru', 'nobias', 'anticlickbait', 'jackhills', 'catsofreedom',
-  'willvotepizza', 'modernpundit', 'late2forum', 'neutralbutnosleep', 'politicsncoffee',
-  'anonfreethinker', 'subredditcitizen', 'rationalleft', 'ideapeddler', 'newsfeedwanderer',
-  
-  // Additional varied usernames
-  'newsreader', 'voter2024', 'politicslover', 'debatesenjoyer', 'opinionated_user',
-  'thinker99', 'analysis_guy', 'factchecker', 'truthseeker', 'informed_citizen',
-  'politicalgeek', 'newsjunkie', 'discussionfan', 'debateaddict', 'policynerd',
-  'currentevents', 'worldnews_fan', 'politics_watcher', 'election_follower', 'govt_observer'
-];
 
 // Extract key terms from discussion to make replies more relevant
 function extractKeyTerms(title: string, content: string = ''): string[] {
@@ -306,7 +273,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     message: 'Seed Discussion Replies API',
     endpoint: 'POST /api/seed-discussion-replies to seed replies for all user discussions',
-    description: 'Creates 3-8 replies per discussion with realistic usernames, upvotes (5-20), and downvotes (0-5)'
+    description:
+      'Creates 3–6 top-level replies per discussion (hooks to title/body), ~half get a direct reply that quotes the parent, some threads get a nested reply that references both parent and root. Shared username pool with seed-comments. Reply votes are not seeded.',
   });
 }
 
@@ -419,12 +387,12 @@ export async function POST(request: NextRequest) {
       }
     }
     
-    const availableUsernames = forceReseed ? [...USERNAMES] : USERNAMES.filter(u => !usedUsernames.has(u));
+    const availableUsernames = forceReseed ? [...SEED_USERNAMES] : SEED_USERNAMES.filter(u => !usedUsernames.has(u));
     
     // Ensure we always have usernames available
     if (availableUsernames.length === 0) {
       console.warn('⚠️ No available usernames, resetting and using all usernames');
-      availableUsernames.push(...USERNAMES);
+      availableUsernames.push(...SEED_USERNAMES);
     }
     
     const shuffledUsernames = [...availableUsernames].sort(() => Math.random() - 0.5);
@@ -456,129 +424,184 @@ export async function POST(request: NextRequest) {
       }
       // If forcing (without add mode), we always create replies (deletion happened earlier)
       
-      // Determine random number of replies for this discussion (3-8)
       const randomSeed = Date.now() + discussion.id.charCodeAt(0) + (usernameIndex * 17);
-      const randomValue = (randomSeed % 1000) / 1000;
-      const repliesCount = Math.floor(randomValue * 6) + 3; // Random 3-8
-      
-      
-      const repliesToCreate: any[] = [];
-      
-      for (let i = 0; i < repliesCount; i++) {
-        // Cycle through usernames if needed
+      const threadCtx = buildThreadContext(discussion.title, discussion.content || '');
+      const dRng = rng(randomSeed);
+
+      const pickUser = (): { author: string; affiliation: string } => {
         if (usernameIndex >= shuffledUsernames.length) {
           usernameIndex = 0;
           usernameCycleCount++;
         }
-        
         const baseUsername = shuffledUsernames[usernameIndex++];
-        
-        // Ensure baseUsername is valid - STRICT validation
+
         let username: string;
-        if (!baseUsername || 
-            typeof baseUsername !== 'string' || 
-            baseUsername === 'undefined' || 
-            baseUsername.trim() === '' ||
-            baseUsername.startsWith('undefined')) {
-          const fallbackIndex = Math.abs((usernameIndex - 1)) % USERNAMES.length;
-          const fallbackUsername = USERNAMES[fallbackIndex];
+        if (
+          !baseUsername ||
+          typeof baseUsername !== 'string' ||
+          baseUsername === 'undefined' ||
+          baseUsername.trim() === '' ||
+          baseUsername.startsWith('undefined')
+        ) {
+          const fallbackIndex = Math.abs((usernameIndex - 1)) % SEED_USERNAMES.length;
+          const fallbackUsername = SEED_USERNAMES[fallbackIndex];
           if (!fallbackUsername || fallbackUsername === 'undefined') {
-            // Emergency fallback if even the fallback fails
             username = `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
           } else {
-            if (usernameCycleCount === 0) {
-              username = fallbackUsername;
-            } else {
-              username = `${fallbackUsername}_${usernameCycleCount + 1}`;
-            }
+            username =
+              usernameCycleCount === 0 ? fallbackUsername : `${fallbackUsername}_${usernameCycleCount + 1}`;
           }
         } else {
-          if (usernameCycleCount === 0) {
-            username = baseUsername;
-          } else {
-            username = `${baseUsername}_${usernameCycleCount + 1}`;
-          }
+          username =
+            usernameCycleCount === 0 ? baseUsername : `${baseUsername}_${usernameCycleCount + 1}`;
         }
-        
-        // Final safety check - STRICT validation
-        if (!username || 
-            typeof username !== 'string' || 
-            username === 'undefined' || 
-            username.trim() === '' ||
-            username.startsWith('undefined')) {
+
+        if (
+          !username ||
+          typeof username !== 'string' ||
+          username === 'undefined' ||
+          username.trim() === '' ||
+          username.startsWith('undefined')
+        ) {
           username = `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
         }
-        
-        // ONE MORE CHECK - ensure we never save undefined
         username = username.trim();
         if (!username || username === 'undefined') {
           username = `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
         }
-        
-        // Get or assign political affiliation
+
+        const finalUsername =
+          username && typeof username === 'string' && username !== 'undefined' && username.trim() !== ''
+            ? username.trim()
+            : `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+
+        const affKey =
+          baseUsername &&
+          typeof baseUsername === 'string' &&
+          baseUsername !== 'undefined' &&
+          baseUsername.trim() !== '' &&
+          !baseUsername.startsWith('undefined')
+            ? baseUsername
+            : finalUsername;
+
         let affiliation: string | null;
-        if (usernameAffiliations.has(baseUsername)) {
-          affiliation = usernameAffiliations.get(baseUsername)!;
+        if (usernameAffiliations.has(affKey)) {
+          affiliation = usernameAffiliations.get(affKey)!;
         } else {
           const affiliations = ['Democrat', 'Republican', 'Independent', 'Libertarian', null, null, null];
           affiliation = affiliations[Math.floor(Math.random() * affiliations.length)];
-          usernameAffiliations.set(baseUsername, affiliation);
+          usernameAffiliations.set(affKey, affiliation);
         }
-        
-        const replyContent = generateDiscussionReply(discussion.title, discussion.content || '');
+
+        usedUsernames.add(finalUsername);
+        return {
+          author: finalUsername,
+          affiliation: affiliation || 'Not Affiliated',
+        };
+      };
+
+      // 3–6 top-level replies tied to title/body, then threaded replies with real callbacks
+      const topCount = Math.floor(dRng() * 4) + 3;
+      const topRows: any[] = [];
+      for (let i = 0; i < topCount; i++) {
+        const { author, affiliation } = pickUser();
+        let content = generateDiscussionReply(discussion.title, discussion.content || '');
+        content = weaveDiscussionHook(content, threadCtx, randomSeed + i * 443 + discussion.id.length);
         const replyId = crypto.randomUUID();
-        
-        // FINAL VALIDATION before inserting
-        const finalUsername = (username && typeof username === 'string' && username !== 'undefined' && username.trim() !== '') 
-          ? username.trim() 
-          : `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-        
-        repliesToCreate.push({
+        topRows.push({
           id: replyId,
           discussion_id: discussion.id,
           user_id: `fake-discussion-user-${replyId.substring(0, 8)}`,
-          content: replyContent,
-          author: finalUsername, // Store just username, political_affiliation is separate column
-          political_affiliation: affiliation || 'Not Affiliated',
-          parent_reply_id: null, // Top-level replies only for now
-          upvotes: 0, // Will be updated after votes are seeded
+          content,
+          author,
+          political_affiliation: affiliation,
+          parent_reply_id: null,
+          upvotes: 0,
           downvotes: 0,
-          created_at: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString()
+          created_at: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString(),
         });
-        
-        usedUsernames.add(username);
       }
-      
-      if (repliesToCreate.length === 0) {
-        continue;
-      }
-      
-      // Insert replies
-      const { data: insertedReplies, error: insertError } = await supabase
+
+      const { data: insertedTop, error: topErr } = await supabase
         .from('user_discussion_replies')
-        .insert(repliesToCreate)
+        .insert(topRows)
         .select();
-      
-      if (insertError) {
+
+      if (topErr || !insertedTop || insertedTop.length === 0) {
         continue;
       }
-      
-      if (!insertedReplies || insertedReplies.length === 0) {
-        continue;
+
+      let batchTotal = insertedTop.length;
+
+      const childRows: any[] = [];
+      for (const parent of insertedTop) {
+        if (dRng() > 0.48) continue;
+        const { author, affiliation } = pickUser();
+        const childSeed = randomSeed + (parent.id?.charCodeAt(0) || 0) + (parent.content?.length || 0);
+        const content = generateReplyToParent(parent.content, threadCtx, childSeed);
+        const replyId = crypto.randomUUID();
+        childRows.push({
+          id: replyId,
+          discussion_id: discussion.id,
+          user_id: `fake-discussion-user-${replyId.substring(0, 8)}`,
+          content,
+          author,
+          political_affiliation: affiliation,
+          parent_reply_id: parent.id,
+          upvotes: 0,
+          downvotes: 0,
+          created_at: new Date(Date.now() - Math.random() * 5 * 24 * 60 * 60 * 1000).toISOString(),
+        });
       }
-      
-      totalRepliesCreated += insertedReplies.length;
-      
-      // REMOVED: Vote seeding for replies - replies now start with 0-0 votes
-      
-      // Update discussion comment_count
-      const { error: countError } = await supabase
-        .from('user_discussions')
-        .update({ comment_count: insertedReplies.length })
-        .eq('id', discussion.id);
-      
-      if (countError) {
+
+      let insertedChildren: any[] = [];
+      if (childRows.length > 0) {
+        const { data: ch, error: chErr } = await supabase
+          .from('user_discussion_replies')
+          .insert(childRows)
+          .select();
+        if (!chErr && ch?.length) {
+          insertedChildren = ch;
+          batchTotal += ch.length;
+        }
       }
+
+      const nestRows: any[] = [];
+      for (const child of insertedChildren) {
+        if (dRng() > 0.72) continue;
+        const root = insertedTop.find((t) => t.id === child.parent_reply_id);
+        if (!root?.content) continue;
+        const { author, affiliation } = pickUser();
+        const nestSeed = randomSeed + (child.id?.charCodeAt(2) || 0) * 13 + child.content.length;
+        const content = generateNestedReply(child.content, root.content, threadCtx, nestSeed);
+        const replyId = crypto.randomUUID();
+        nestRows.push({
+          id: replyId,
+          discussion_id: discussion.id,
+          user_id: `fake-discussion-user-${replyId.substring(0, 8)}`,
+          content,
+          author,
+          political_affiliation: affiliation,
+          parent_reply_id: child.id,
+          upvotes: 0,
+          downvotes: 0,
+          created_at: new Date(Date.now() - Math.random() * 2 * 24 * 60 * 60 * 1000).toISOString(),
+        });
+      }
+
+      if (nestRows.length > 0) {
+        const { data: ne, error: neErr } = await supabase
+          .from('user_discussion_replies')
+          .insert(nestRows)
+          .select();
+        if (!neErr && ne?.length) {
+          batchTotal += ne.length;
+        }
+      }
+
+      totalRepliesCreated += batchTotal;
+
+      await supabase.from('user_discussions').update({ comment_count: batchTotal }).eq('id', discussion.id);
     }
     
     return NextResponse.json({

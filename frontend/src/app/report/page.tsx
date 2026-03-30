@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,10 +11,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { AlertCircle, Flag, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { useAuthSafe, useUserSafe } from '@/hooks/use-auth-safe';
+import { sanitizeReportReturnTo, reportBackLabel } from '@/lib/report-return-to';
+import { isPlainEnter } from '@/lib/keyboard-submit';
+import { cn } from '@/lib/utils';
 
 export default function ReportPage() {
   const { isSignedIn } = useAuthSafe();
   const { user } = useUserSafe();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [formData, setFormData] = useState({
     email: '',
@@ -29,7 +33,7 @@ export default function ReportPage() {
     }
   }, [isSignedIn, user]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [submitStatus, setSubmitStatus] = useState<'idle' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
   // Get report data from URL parameters
@@ -39,6 +43,20 @@ export default function ReportPage() {
     content: searchParams.get('content'),
     title: searchParams.get('title'),
     type: searchParams.get('type') || 'comment'
+  };
+
+  const returnTo = sanitizeReportReturnTo(searchParams.get('returnTo'));
+  const backHref = returnTo ?? '/discussions';
+  const backLinkLabel = returnTo ? reportBackLabel(returnTo) : 'Back to Discussions';
+
+  const navigateBack = () => {
+    if (returnTo) {
+      router.push(returnTo);
+    } else if (typeof window !== 'undefined' && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push('/discussions');
+    }
   };
 
   const reportReasons = [
@@ -55,7 +73,11 @@ export default function ReportPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!formData.email || !formData.reason) {
+    const submitEmail =
+      formData.email?.trim() ||
+      user?.emailAddresses?.[0]?.emailAddress?.trim() ||
+      '';
+    if (!submitEmail || !formData.reason) {
       alert('Please fill in all required fields');
       return;
     }
@@ -75,7 +97,7 @@ export default function ReportPage() {
           type: reportData.type,
           targetId: reportData.questionId || 'unknown',
           reason: formData.reason,
-          email: formData.email,
+          email: submitEmail,
           message: formData.message,
           content: reportData.content,
           username: reportData.username,
@@ -88,8 +110,9 @@ export default function ReportPage() {
       const result = await response.json();
 
       if (response.ok) {
-        setSubmitStatus('success');
-        setFormData({ email: '', reason: '', message: '' });
+        const q = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : '';
+        router.push(`/report/thank-you${q}`);
+        return;
       } else {
         setSubmitStatus('error');
         setErrorMessage(result.error || 'Failed to submit report. Please try again.');
@@ -107,23 +130,24 @@ export default function ReportPage() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      if (formData.email && formData.reason && !isSubmitting) {
-        handleSubmit(e as any);
-      }
+    // Optional message field uses <Textarea submitOnEnter>; avoid double-submit on bubble
+    if (e.target instanceof HTMLTextAreaElement) return;
+    if (!isPlainEnter(e)) return;
+    e.preventDefault();
+    if (formData.email && formData.reason && !isSubmitting) {
+      handleSubmit(e as React.FormEvent);
     }
   };
 
   return (
     <div className="container mx-auto py-8 max-w-2xl">
       <div className="mb-6">
-        <Link 
-          href="/discussions" 
+        <Link
+          href={backHref}
           className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 transition-colors"
         >
           <ArrowLeft size={16} />
-          Back to Discussions
+          {backLinkLabel}
         </Link>
       </div>
 
@@ -139,7 +163,7 @@ export default function ReportPage() {
         </CardHeader>
         <CardContent>
           {/* Report Context */}
-          {reportData.questionId && (
+          {(reportData.questionId || reportData.title || reportData.content) && (
             <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
               <h3 className="font-medium text-gray-900 mb-2">Content Being Reported:</h3>
               <div className="space-y-1 text-sm text-gray-600">
@@ -155,19 +179,6 @@ export default function ReportPage() {
                   </div>
                 )}
               </div>
-            </div>
-          )}
-
-          {/* Success Message */}
-          {submitStatus === 'success' && (
-            <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg">
-              <div className="flex items-center gap-2 text-green-800">
-                <AlertCircle size={16} />
-                <span className="font-medium">Report Submitted Successfully</span>
-              </div>
-              <p className="text-green-700 text-sm mt-1">
-                Thank you for your report. We'll review it and take appropriate action if necessary.
-              </p>
             </div>
           )}
 
@@ -194,10 +205,12 @@ export default function ReportPage() {
                 value={formData.email}
                 onChange={(e) => !isSignedIn && handleInputChange('email', e.target.value)}
                 placeholder="your@email.com"
-                className="mt-1"
+                className={cn(
+                  'mt-1',
+                  'read-only:bg-muted/60 read-only:text-muted-foreground read-only:cursor-not-allowed'
+                )}
                 required
                 readOnly={isSignedIn}
-                disabled={isSignedIn}
               />
               <p className="text-xs text-gray-500 mt-1">
                 {isSignedIn ? 'Your email is automatically used for report submission.' : 'Required for report submission and follow-up.'}
@@ -235,15 +248,16 @@ export default function ReportPage() {
             <div className="flex gap-3 pt-4">
               <Button
                 type="submit"
+                variant="submit"
                 disabled={isSubmitting || !formData.reason || !formData.email}
-                className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                className="flex-1"
               >
                 {isSubmitting ? 'Submitting...' : 'Submit Report'}
               </Button>
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => window.history.back()}
+                onClick={navigateBack}
                 disabled={isSubmitting}
               >
                 Cancel

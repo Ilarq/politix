@@ -5,13 +5,10 @@ export async function POST(request: NextRequest) {
   try {
     
     if (!supabaseAdmin) {
-      return NextResponse.json({ 
-        error: 'Supabase admin not configured',
-        debug: {
-          hasUrl: !!process.env.NEXT_PUBLIC_SUPABASE_URL,
-          hasServiceKey: !!process.env.SUPABASE_SERVICE_ROLE_KEY
-        }
-      }, { status: 500 });
+      return NextResponse.json(
+        { error: 'Supabase admin not configured' },
+        { status: 500 }
+      );
     }
     
     // Step 1: Drop the view that depends on articles.id

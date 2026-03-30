@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import crypto from 'crypto';
+import { auth } from '@clerk/nextjs/server';
+import { xpPostArgument, isClerkUserId } from '@/lib/server-xp';
 
 export async function POST(
   request: NextRequest,
@@ -12,7 +14,17 @@ export async function POST(
     const content = body.content || body.text || body.message;
     const author = body.author || body.username || 'Anonymous';
     const politicalAffiliation = body.politicalAffiliation || null;
-    const userId = body.userId || `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+    let clerkUserId: string | null = null;
+    try {
+      const { userId: authId } = await auth();
+      clerkUserId = authId ?? null;
+    } catch {
+      clerkUserId = null;
+    }
+    const userId =
+      clerkUserId ||
+      (isClerkUserId(body.userId) ? body.userId : null) ||
+      `user-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
 
     if (!content) {
       return NextResponse.json({ 
@@ -64,6 +76,8 @@ export async function POST(
         error: 'Failed to create reply' 
       }, { status: 500 });
     }
+
+    await xpPostArgument(clerkUserId);
 
     return NextResponse.json({ 
       success: true, 

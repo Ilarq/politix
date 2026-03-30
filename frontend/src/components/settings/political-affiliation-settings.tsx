@@ -35,18 +35,15 @@ export function PoliticalAffiliationSettings({
     // Wait for loading to complete, then load preference
     if (!loading) {
       const currentAffiliation = preferences['politicalAffiliation'];
-      console.log('Loading preferences - politicalAffiliation:', currentAffiliation, 'preferences:', preferences);
-      
+
       // Only update if user hasn't manually changed it (to avoid overwriting their selection)
       if (!userHasChanged) {
         // Check if preference exists (even if it's 'Not Affiliated', which is a valid saved value)
         if (currentAffiliation !== undefined) {
           // Load saved preference - use the exact value from preferences (including 'Not Affiliated')
-          console.log('Setting affiliation from preferences:', currentAffiliation);
           setSelectedAffiliation(currentAffiliation);
         } else {
           // No preference saved yet - default to 'Not Affiliated'
-          console.log('No preference found, defaulting to Not Affiliated');
           setSelectedAffiliation('Not Affiliated');
         }
       }
@@ -90,8 +87,7 @@ export function PoliticalAffiliationSettings({
       
       // Verify the save
       const savedValue = preferences['politicalAffiliation'] || getPreference('politicalAffiliation');
-      console.log('After reload, saved political affiliation:', savedValue, 'Expected:', selectedAffiliation);
-      
+
       if (savedValue !== selectedAffiliation) {
         console.warn('Save verification failed - reloading again...');
         await loadPreferences();
@@ -104,9 +100,7 @@ export function PoliticalAffiliationSettings({
       // Ensure dropdown shows the saved value
       const finalValue = preferences['politicalAffiliation'] || getPreference('politicalAffiliation') || selectedAffiliation;
       setSelectedAffiliation(finalValue);
-      
-      console.log('Final saved political affiliation:', finalValue);
-      
+
       setUpdateMessage('Political affiliation updated successfully!');
       setTimeout(() => setUpdateMessage(null), 3000);
     } catch (error) {

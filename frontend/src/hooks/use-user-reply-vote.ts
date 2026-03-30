@@ -5,28 +5,26 @@ import { generateApiUserId } from '@/lib/user-id-manager'
 import toast from 'react-hot-toast'
 
 export function useUserReplyVote(replyId: string, initialUpvotes: number, initialDownvotes: number) {
-  const { isSignedIn, userId } = useAuthSafe()
+  const { isSignedIn, userId, isLoaded } = useAuthSafe()
   const { getPreference, setPreference } = useUserPreferences()
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
   const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [isProcessing, setIsProcessing] = useState(false)
 
   useEffect(() => {
     setUpvotes(initialUpvotes)
     setDownvotes(initialDownvotes)
   }, [initialUpvotes, initialDownvotes])
 
-  // Load user's current vote status
+  // Load user's current vote status after Clerk hydrates (same id as POST)
   useEffect(() => {
-    if (isSignedIn && userId) {
-      loadUserVote()
-    }
-  }, [isSignedIn, userId, replyId])
+    if (!isLoaded || !isSignedIn || !userId) return;
+    loadUserVote();
+  }, [isLoaded, isSignedIn, userId, replyId])
 
   const loadUserVote = async () => {
     try {
+      if (!isLoaded) return;
       const idToUse = generateApiUserId(userId, isSignedIn);
       if (!idToUse) {
         setUserVote(null);
@@ -37,10 +35,14 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       if (response.ok) {
         const data = await response.json()
         setUserVote(data.userVote)
+      } else if (response.status === 404) {
+        // 404 is expected if reply doesn't exist or user hasn't voted - silently handle
+        setUserVote(null)
       } else {
         setUserVote(null)
       }
     } catch (error) {
+      // Silently handle errors - user just hasn't voted yet
       setUserVote(null)
     }
   }
@@ -51,38 +53,34 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       return null
     }
 
-    // Prevent multiple simultaneous vote requests
-    if (loading || isProcessing) {
-      return null;
-    }
-
-    // Store original values for rollback on error
     const previousUpvotes = upvotes
     const previousDownvotes = downvotes
     const previousUserVote = userVote
 
-    // Determine if this is a toggle-off case
     const isToggleOff = previousUserVote === voteType
-    
-    if (!isToggleOff) {
-      // Only calculate optimistic updates for new votes and vote switches
+
+    if (isToggleOff) {
+      const optimisticUpvotes =
+        voteType === 'upvote' ? Math.max(0, upvotes - 1) : upvotes
+      const optimisticDownvotes =
+        voteType === 'downvote' ? Math.max(0, downvotes - 1) : downvotes
+      setUpvotes(optimisticUpvotes)
+      setDownvotes(optimisticDownvotes)
+      setUserVote(null)
+    } else {
       let optimisticUpvotes = upvotes
       let optimisticDownvotes = downvotes
-      let optimisticUserVote: 'upvote' | 'downvote' | null = voteType
+      const optimisticUserVote: 'upvote' | 'downvote' | null = voteType
 
       if (previousUserVote) {
-        // Switch vote type
         if (voteType === 'upvote') {
-          // Switching from downvote to upvote
           optimisticUpvotes = upvotes + 1
           optimisticDownvotes = Math.max(0, downvotes - 1)
         } else {
-          // Switching from upvote to downvote
           optimisticDownvotes = downvotes + 1
           optimisticUpvotes = Math.max(0, upvotes - 1)
         }
       } else {
-        // New vote
         if (voteType === 'upvote') {
           optimisticUpvotes = upvotes + 1
         } else {
@@ -90,14 +88,10 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
         }
       }
 
-      // Apply optimistic update immediately for better UX
       setUpvotes(optimisticUpvotes)
       setDownvotes(optimisticDownvotes)
       setUserVote(optimisticUserVote)
     }
-
-    setIsProcessing(true)
-    setLoading(true)
     try {
       // Use centralized user ID manager for consistent user identification
       const currentUserId = generateApiUserId(userId, isSignedIn);
@@ -121,18 +115,16 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
       setDownvotes(data.downvotes)
       
       // Update user's vote status based on server response
-      if (data.message.includes('removed')) {
+      if (data.message?.includes('removed')) {
         setUserVote(null)
-      } else if (data.message.includes('updated')) {
+      } else if (data.message?.includes('updated')) {
         setUserVote(voteType)
-      } else if (data.message.includes('recorded')) {
+      } else if (data.message?.includes('recorded')) {
         setUserVote(voteType)
       } else {
         // Fallback: check if userVote is provided in response
         setUserVote(data.userVote || null)
       }
-      
-      toast.success(data.message)
       
       // Dispatch custom event to notify other components of vote update
       if (typeof window !== 'undefined') {
@@ -153,19 +145,12 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
         downvotes: data.downvotes 
       }
     } catch (error) {
-      
-      // Revert to previous state on error (only if we used optimistic updates)
-      if (!isToggleOff) {
-        setUpvotes(previousUpvotes)
-        setDownvotes(previousDownvotes)
-        setUserVote(previousUserVote)
-      }
-      
+      setUpvotes(previousUpvotes)
+      setDownvotes(previousDownvotes)
+      setUserVote(previousUserVote)
+
       toast.error('Failed to vote. Please try again.')
       return null
-    } finally {
-      setLoading(false)
-      setIsProcessing(false)
     }
   }
 
@@ -173,8 +158,6 @@ export function useUserReplyVote(replyId: string, initialUpvotes: number, initia
     upvotes,
     downvotes,
     userVote,
-    loading,
-    isProcessing,
     handleVote,
   }
 }

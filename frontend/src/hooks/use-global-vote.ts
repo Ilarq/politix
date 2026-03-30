@@ -3,6 +3,14 @@
 import { useVoting, VoteableEntity, VoteType } from '@/contexts/voting-context';
 import { useCallback, useEffect, useRef } from 'react';
 import { useAuthSafe } from './use-auth-safe';
+import { generateApiUserId } from '@/lib/user-id-manager';
+
+/** GET endpoints mix string labels and numeric (1 / -1) userVote — normalize for context + highlight after refresh */
+function userVoteFromApiPayload(raw: unknown): VoteType {
+  if (raw === 'upvote' || raw === 1) return 'upvote';
+  if (raw === 'downvote' || raw === -1) return 'downvote';
+  return null;
+}
 
 interface UseGlobalVoteProps {
   entityId: string;
@@ -27,14 +35,16 @@ export function useGlobalVote({
     setLoading,
   } = useVoting();
   
-  const { isSignedIn, getToken } = useAuthSafe();
+  const { isSignedIn, userId: clerkUserId, isLoaded, getToken } = useAuthSafe();
   
   // Track if we're currently loading to prevent race conditions
   const isLoadingRef = useRef(false);
-  const hasLoadedRef = useRef(false);
   
   // Function to load vote state from server
   const loadVoteStateFromServer = useCallback(async () => {
+    if (!isLoaded) {
+      return;
+    }
     // Prevent multiple simultaneous calls
     if (isLoadingRef.current) {
       return;
@@ -67,6 +77,13 @@ export function useGlobalVote({
         default:
           return;
       }
+
+      // APIs that scope userVote by query param need the same id as POST (Clerk id when signed in)
+      if (entityType === 'discussion' || entityType === 'user-question' || entityType === 'user-reply') {
+        const uid = generateApiUserId(clerkUserId ?? null, isSignedIn);
+        const sep = endpoint.includes('?') ? '&' : '?';
+        endpoint = `${endpoint}${sep}userId=${encodeURIComponent(uid)}&t=${Date.now()}`;
+      }
       
       const headers: Record<string, string> = {};
       if (token) {
@@ -81,30 +98,20 @@ export function useGlobalVote({
       if (response.ok) {
         const data = await response.json();
         
-        // Update global state with server data
-        const voteType = data.userVote === 1 ? 'upvote' : data.userVote === -1 ? 'downvote' : null;
+        const voteType = userVoteFromApiPayload(data.userVote);
         setVoteState(entityId, voteType, data.upvotes || initialUpvotes, data.downvotes || initialDownvotes);
-        hasLoadedRef.current = true;
       }
     } catch (error) {
     } finally {
       isLoadingRef.current = false;
     }
-  }, [entityId, entityType, getToken, setVoteState, initialUpvotes, initialDownvotes]);
+  }, [entityId, entityType, isLoaded, clerkUserId, isSignedIn, getToken, setVoteState, initialUpvotes, initialDownvotes]);
   
-  // Load vote state from server when component mounts or auth state changes
+  // Reload when entity or auth identity changes (fixes missing highlight after refresh)
   useEffect(() => {
-    if (entityId && !hasLoadedRef.current) {
-      loadVoteStateFromServer();
-    }
-  }, [entityId, loadVoteStateFromServer]);
-  
-  // Load vote state when authentication state changes (but only once per auth change)
-  useEffect(() => {
-    if (entityId && isSignedIn && !hasLoadedRef.current) {
-      loadVoteStateFromServer();
-    }
-  }, [isSignedIn, entityId, loadVoteStateFromServer]);
+    if (!entityId || !isLoaded) return;
+    loadVoteStateFromServer();
+  }, [entityId, isLoaded, clerkUserId, isSignedIn, loadVoteStateFromServer]);
   
   // Get current vote counts (from global state or initial values)
   const voteCounts = getVoteCounts(entityId) || { upvotes: initialUpvotes, downvotes: initialDownvotes };
@@ -117,17 +124,17 @@ export function useGlobalVote({
   
   // Handle voting with optimistic updates
   const handleVoteClick = useCallback(async (voteType: VoteType) => {
-    if (isCurrentlyLoading) {
+    if (voteType !== 'upvote' && voteType !== 'downvote') {
       return false;
     }
-    
-    // Determine the new vote type
+
+    // Target UI state after this click (null = removed)
     let newVoteType: VoteType = voteType;
-    
+
     if (voteType === 'upvote' && isUpvoted) {
-      newVoteType = null; // Toggle off upvote
+      newVoteType = null;
     } else if (voteType === 'downvote' && isDownvoted) {
-      newVoteType = null; // Toggle off downvote
+      newVoteType = null;
     }
     
     // Calculate optimistic vote counts
@@ -163,22 +170,19 @@ export function useGlobalVote({
     
     // Apply optimistic update immediately and persist it
     setVoteState(entityId, newVoteType, optimisticUpvotes, optimisticDownvotes);
-    
-    // Handle the actual vote
-    const success = await handleVote(entityId, entityType, newVoteType);
-    
+
+    // Always send the clicked direction; APIs toggle when it matches the existing vote
+    const success = await handleVote(entityId, entityType, voteType);
+
     if (!success) {
       // Rollback on failure - restore original state
       const originalVoteType = isUpvoted ? 'upvote' : isDownvoted ? 'downvote' : null;
       setVoteState(entityId, originalVoteType, upvotes, downvotes);
-    } else {
-      // Ensure the state persists even after API call
-      setVoteState(entityId, newVoteType, optimisticUpvotes, optimisticDownvotes);
     }
-    
+    // On success, VotingProvider applies server upvotes/downvotes — do not overwrite with optimistic.
+
     return success;
   }, [
-    isCurrentlyLoading,
     isUpvoted,
     isDownvoted,
     upvotes,

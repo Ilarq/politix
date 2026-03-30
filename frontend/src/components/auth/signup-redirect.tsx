@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowRight, Users, MessageSquare, TrendingUp } from 'lucide-react';
 import Script from 'next/script';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 declare global {
   interface Window {
@@ -35,7 +36,7 @@ export function SignupRedirect() {
   if (!isLoaded || !isClient) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+        <LoadingSpinner size="3xl" />
       </div>
     );
   }

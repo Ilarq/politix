@@ -1,4 +1,4 @@
--- SQL commands to create user_discussion_reply_votes table
+o-- SQL commands to create user_discussion_reply_votes table
 -- Run this SQL in your Supabase SQL editor
 
 CREATE TABLE IF NOT EXISTS user_discussion_reply_votes (

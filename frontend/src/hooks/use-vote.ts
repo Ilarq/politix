@@ -11,7 +11,7 @@ interface UseVoteProps {
 }
 
 export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVoteProps) {
-  const { isSignedIn, getToken, isLoaded } = useAuthSafe()
+  const { isSignedIn, userId: clerkUserId, getToken, isLoaded } = useAuthSafe()
   const { getPreference, setPreference } = useUserPreferences()
   
   // Local state for optimistic updates
@@ -29,8 +29,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     try {
       const token = await getToken();
       
-      // Generate a consistent user ID using the centralized manager
-      const userId = generateApiUserId(null, isSignedIn);
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -61,7 +60,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     } catch (error) {
       // Silent error handling
     }
-  }, [isLoaded, isSignedIn, postId, getToken, getPreference, setPreference]);
+  }, [isLoaded, isSignedIn, clerkUserId, postId, getToken, getPreference, setPreference]);
 
   // Track if vote status has been loaded (prevents double voting)
   const [voteStatusLoaded, setVoteStatusLoaded] = useState(false);
@@ -131,7 +130,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
     if (isLoaded && postId) {
       fetchUserVote();
     }
-  }, [isLoaded, postId]); // Only depend on isLoaded and postId
+  }, [isLoaded, postId, clerkUserId, isSignedIn]); // Re-sync when auth id is available
 
   const handleVote = async (value: number) => {
     if (!postId) {
@@ -213,8 +212,7 @@ export function useVote({ postId, initialUpvotes, initialDownvotes }: UseVotePro
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      // Generate a consistent user ID using the centralized manager
-      const userId = generateApiUserId(null, isSignedIn);
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
 
       const response = await fetch(`/api/vote/${postId}`, {
         method: 'POST',

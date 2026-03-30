@@ -5,27 +5,27 @@ import { generateApiUserId } from '@/lib/user-id-manager'
 import toast from 'react-hot-toast'
 
 export function useDiscussionVote(discussionId: string, initialUpvotes: number, initialDownvotes: number) {
-  const { isSignedIn, getToken } = useAuthSafe()
+  const { isSignedIn, userId: clerkUserId, isLoaded, getToken } = useAuthSafe()
   const { getPreference, setPreference } = useUserPreferences()
   const [upvotes, setUpvotes] = useState(initialUpvotes)
   const [downvotes, setDownvotes] = useState(initialDownvotes)
   const [userVote, setUserVote] = useState<'upvote' | 'downvote' | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [isProcessing, setIsProcessing] = useState(false)
 
   useEffect(() => {
     setUpvotes(initialUpvotes)
     setDownvotes(initialDownvotes)
   }, [initialUpvotes, initialDownvotes])
 
-  // Load user's current vote status
+  // Load user's current vote status (re-run when Clerk hydrates so userVote matches DB)
   useEffect(() => {
+    if (!isLoaded) return;
     loadUserVote();
-  }, [isSignedIn, discussionId])
+  }, [isSignedIn, discussionId, isLoaded, clerkUserId])
 
   const loadUserVote = async () => {
     try {
-      const idToUse = generateApiUserId(null, isSignedIn);
+      if (!isLoaded) return;
+      const idToUse = generateApiUserId(clerkUserId ?? null, isSignedIn);
       if (!idToUse) {
         setUserVote(null);
         return;
@@ -50,42 +50,34 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
       return null
     }
 
-    // Prevent multiple simultaneous vote requests - set processing state immediately
-    if (loading || isProcessing) {
-      return null;
-    }
-
-    // Set processing state immediately to prevent race conditions
-    setIsProcessing(true)
-    setLoading(true)
-
-    // Store original values for rollback on error
     const previousUpvotes = upvotes
     const previousDownvotes = downvotes
     const previousUserVote = userVote
 
-    // Determine if this is a toggle-off case
     const isToggleOff = previousUserVote === voteType
-    
-    if (!isToggleOff) {
-      // Only calculate optimistic updates for new votes and vote switches
+
+    if (isToggleOff) {
+      const optimisticUpvotes =
+        voteType === 'upvote' ? Math.max(0, upvotes - 1) : upvotes
+      const optimisticDownvotes =
+        voteType === 'downvote' ? Math.max(0, downvotes - 1) : downvotes
+      setUpvotes(optimisticUpvotes)
+      setDownvotes(optimisticDownvotes)
+      setUserVote(null)
+    } else {
       let optimisticUpvotes = upvotes
       let optimisticDownvotes = downvotes
-      let optimisticUserVote: 'upvote' | 'downvote' | null = voteType
+      const optimisticUserVote: 'upvote' | 'downvote' | null = voteType
 
       if (previousUserVote) {
-        // Switch vote type
         if (voteType === 'upvote') {
-          // Switching from downvote to upvote
           optimisticUpvotes = upvotes + 1
           optimisticDownvotes = Math.max(0, downvotes - 1)
         } else {
-          // Switching from upvote to downvote
           optimisticDownvotes = downvotes + 1
           optimisticUpvotes = Math.max(0, upvotes - 1)
         }
       } else {
-        // New vote
         if (voteType === 'upvote') {
           optimisticUpvotes = upvotes + 1
         } else {
@@ -93,7 +85,6 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
         }
       }
 
-      // Apply optimistic update immediately for better UX
       setUpvotes(optimisticUpvotes)
       setDownvotes(optimisticDownvotes)
       setUserVote(optimisticUserVote)
@@ -102,8 +93,8 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
     try {
       const token = await getToken()
       
-      // Use centralized user ID manager for consistent user identification
-      const userId = generateApiUserId(null, isSignedIn);
+      // Use centralized user ID manager — Clerk id when signed in
+      const userId = generateApiUserId(clerkUserId ?? null, isSignedIn);
 
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -141,8 +132,6 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
         setUserVote(data.userVote || null)
       }
       
-      toast.success(data.message || (voteType === 'upvote' ? 'Discussion upvoted!' : 'Discussion downvoted!'))
-      
       // Dispatch custom event to notify other components of vote update
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('voteUpdated', { 
@@ -162,19 +151,12 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
         downvotes: data.downvotes 
       }
     } catch (error) {
-      
-      // Revert to previous state on error (only if we used optimistic updates)
-      if (!isToggleOff) {
-        setUpvotes(previousUpvotes)
-        setDownvotes(previousDownvotes)
-        setUserVote(previousUserVote)
-      }
-      
+      setUpvotes(previousUpvotes)
+      setDownvotes(previousDownvotes)
+      setUserVote(previousUserVote)
+
       toast.error('Failed to vote. Please try again.')
       return null
-    } finally {
-      setLoading(false)
-      setIsProcessing(false)
     }
   }
 
@@ -182,8 +164,6 @@ export function useDiscussionVote(discussionId: string, initialUpvotes: number, 
     upvotes,
     downvotes,
     userVote,
-    loading,
-    isProcessing,
     handleVote,
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { auth, getAuth } from '@clerk/nextjs/server';
 import { getUserIdFromRequest } from '@/lib/user-id-helper';
+import { xpAwardActivity, isClerkUserId } from '@/lib/server-xp';
 
 export async function GET() {
   try {
@@ -23,7 +24,7 @@ export async function GET() {
     
     const { data: votesData, error } = await supabase
       .from('votes')
-      .select('vote_type')
+      .select('vote_type, user_id')
       .eq('article_id', articleId);
 
     if (error) {
@@ -39,9 +40,12 @@ export async function GET() {
       });
     }
 
-    // Calculate totals from individual votes using integers
-    const approve = votesData?.filter(v => v.vote_type === 1).length || 0;
-    const disapprove = votesData?.filter(v => v.vote_type === -1).length || 0;
+    // Filter out fake votes (votes with user_id starting with 'fake-')
+    const realVotes = votesData?.filter(v => !v.user_id?.startsWith('fake-')) || [];
+    
+    // Calculate totals from real votes only (excluding fake votes)
+    const approve = realVotes.filter(v => v.vote_type === 1).length || 0;
+    const disapprove = realVotes.filter(v => v.vote_type === -1).length || 0;
     const totalVotes = approve + disapprove;
     const percentage = totalVotes > 0 ? Math.round((approve / totalVotes) * 100) : 0;
 
@@ -152,7 +156,7 @@ export async function POST(request: NextRequest) {
     // Get updated totals from Supabase
     const { data: votesData, error: fetchError } = await supabase
       .from('votes')
-      .select('vote_type')
+      .select('vote_type, user_id')
       .eq('article_id', articleId);
 
     if (fetchError) {
@@ -162,9 +166,12 @@ export async function POST(request: NextRequest) {
       }, { status: 500 });
     }
 
-    // Calculate totals using integers
-    const approve = votesData?.filter(v => v.vote_type === 1).length || 0;
-    const disapprove = votesData?.filter(v => v.vote_type === -1).length || 0;
+    // Filter out fake votes (votes with user_id starting with 'fake-')
+    const realVotes = votesData?.filter(v => !v.user_id?.startsWith('fake-')) || [];
+    
+    // Calculate totals from real votes only (excluding fake votes)
+    const approve = realVotes.filter(v => v.vote_type === 1).length || 0;
+    const disapprove = realVotes.filter(v => v.vote_type === -1).length || 0;
     const totalVotes = approve + disapprove;
     const percentage = totalVotes > 0 ? Math.round((approve / totalVotes) * 100) : 0;
 
@@ -175,7 +182,11 @@ export async function POST(request: NextRequest) {
       totalVotes,
       lastUpdated: new Date()
     };
-    
+
+    if (!isToggleOff && vote !== null && isClerkUserId(userId)) {
+      await xpAwardActivity(userId, 'CAST_VOTE');
+    }
+
     return NextResponse.json({
       success: true,
       message: `Vote recorded: ${vote}`,

@@ -1,105 +1,322 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { supabaseAdmin } from '@/lib/supabase-admin';
+import { buildGnewsTopHeadlinesUrl } from '@/lib/gnews-config';
+import { filterFeedArticles } from '@/lib/article-filters';
 
 export const dynamic = 'force-dynamic';
+
+// Shorter window in dev so localhost isn’t stuck on months-old Supabase rows between GNews pulls
+const REFRESH_INTERVAL_MS =
+  process.env.NODE_ENV === 'development' ? 5 * 60 * 1000 : 30 * 60 * 1000;
+
+const fetchOptionsGnews = {
+  headers: { 'User-Agent': 'Politix/1.0' },
+  cache: 'no-store' as RequestCache,
+};
+
+/** Map GNews article to our shape */
+function mapGnewsArticle(article: any) {
+  return {
+    ...article,
+    source: typeof article.source === 'string' ? article.source : article.source?.name || 'GNews',
+    id: article.id || article.url || `${article.title}-${Date.now()}`,
+    imageUrl: article.image || article.urlToImage || null,
+  };
+}
+
+/** Upsert one article: full row first, then legacy columns if PostgREST rejects unknown fields. */
+async function upsertArticleRow(supabaseWrite: any, article: any) {
+  const id = article.id || article.url || `${article.title}-${Date.now()}`;
+  const source =
+    typeof article.source === 'string'
+      ? article.source
+      : article.source?.name || 'GNews';
+  const publishedAt = article.publishedAt;
+  const description = article.description;
+  const fullRow = {
+    id,
+    title: article.title,
+    description,
+    content: description,
+    source,
+    url: article.url,
+    published_at: publishedAt,
+    image_url: article.imageUrl || article.image || article.urlToImage,
+    category: article.category || 'politics',
+    upvotes: 0,
+    downvotes: 0,
+    comments: 0,
+  };
+  const { error } = await supabaseWrite.from('articles').upsert(fullRow, { onConflict: 'id' });
+  if (!error) return;
+  if (process.env.NODE_ENV === 'development') {
+    console.warn('[news-cache] article upsert failed (retrying minimal columns):', error.message);
+  }
+  const minimalRow = {
+    id,
+    title: article.title,
+    content: description,
+    source,
+    url: article.url,
+    published_at: publishedAt,
+  };
+  const { error: err2 } = await supabaseWrite.from('articles').upsert(minimalRow, { onConflict: 'id' });
+  if (err2 && process.env.NODE_ENV === 'development') {
+    console.warn('[news-cache] article minimal upsert failed:', err2.message);
+  }
+}
+
+async function upsertNewsCacheMetadataRow(supabaseWrite: any, row: Record<string, unknown>) {
+  const { error } = await supabaseWrite.from('news_cache_metadata').upsert(row, { onConflict: 'id' });
+  if (!error) return;
+  if (process.env.NODE_ENV === 'development') {
+    console.warn('[news-cache] news_cache_metadata upsert failed (retrying base columns):', error.message);
+  }
+  const minimal = {
+    id: 'global',
+    last_fetch_time: row.last_fetch_time,
+    next_fetch_time: row.next_fetch_time,
+  };
+  const { error: err2 } = await supabaseWrite.from('news_cache_metadata').upsert(minimal, { onConflict: 'id' });
+  if (err2 && process.env.NODE_ENV === 'development') {
+    console.warn('[news-cache] news_cache_metadata minimal upsert failed:', err2.message);
+  }
+}
+
+/** Persist articles + metadata (shared by main GET and background refresh). Uses service role when available. */
+async function upsertArticlesAndUpdateMetadata(
+  supabaseWrite: any,
+  uniqueArticles: any[],
+  windowStartTime: string | null,
+  callCount: number,
+  refreshIntervalMs: number
+) {
+  const currentFetchTime = new Date().toISOString();
+  if (uniqueArticles.length > 0 && supabaseWrite) {
+    for (const article of uniqueArticles) {
+      await upsertArticleRow(supabaseWrite, article);
+    }
+  }
+
+  const now = Date.now();
+  let newCallCount = 1;
+  let newWindowStartTime = windowStartTime || currentFetchTime;
+  let calculatedNextFetchTime: number;
+
+  if (windowStartTime) {
+    const windowStart = new Date(windowStartTime).getTime();
+    const windowElapsed = now - windowStart;
+    if (windowElapsed >= refreshIntervalMs) {
+      newCallCount = 1;
+      newWindowStartTime = currentFetchTime;
+      calculatedNextFetchTime = new Date(currentFetchTime).getTime() + refreshIntervalMs;
+    } else {
+      newCallCount = (callCount || 0) + 1;
+      calculatedNextFetchTime = new Date(windowStartTime).getTime() + refreshIntervalMs;
+    }
+  } else {
+    newWindowStartTime = currentFetchTime;
+    calculatedNextFetchTime = new Date(currentFetchTime).getTime() + refreshIntervalMs;
+  }
+
+  const nextFetchTimeISO = new Date(calculatedNextFetchTime).toISOString();
+
+  if (supabaseWrite) {
+    await upsertNewsCacheMetadataRow(supabaseWrite, {
+      id: 'global',
+      last_fetch_time: currentFetchTime,
+      next_fetch_time: nextFetchTimeISO,
+      call_count: newCallCount,
+      window_start_time: newWindowStartTime,
+      updated_at: currentFetchTime,
+    });
+  }
+}
+
+/**
+ * When we return cached rows immediately, this actually updates Supabase so the next
+ * request (and other clients) see fresh headlines. Previously this was a no-op.
+ */
+async function fetchFreshArticlesInBackground(
+  supabaseRead: any,
+  supabaseWrite: any,
+  gnewsApiKey: string,
+  refreshIntervalMs: number
+) {
+  try {
+    const headlinesResponse = await fetch(
+      buildGnewsTopHeadlinesUrl(gnewsApiKey),
+      fetchOptionsGnews
+    );
+
+    if (!headlinesResponse.ok) {
+      const errText = await headlinesResponse.text().catch(() => '');
+      if (process.env.NODE_ENV === 'development') {
+        console.warn(
+          '[news-cache] GNews background fetch failed:',
+          headlinesResponse.status,
+          errText.slice(0, 200)
+        );
+      }
+      return;
+    }
+
+    const data = await headlinesResponse.json();
+    if (!data.articles?.length) {
+      if (process.env.NODE_ENV === 'development') {
+        console.warn(
+          '[news-cache] GNews returned no articles',
+          data?.errors ? JSON.stringify(data.errors).slice(0, 200) : ''
+        );
+      }
+      return;
+    }
+
+    const articles = data.articles.map(mapGnewsArticle);
+    const uniqueArticles = articles.filter(
+      (article: any, index: number, self: any[]) =>
+        index === self.findIndex((a: any) => a.title === article.title)
+    );
+
+    if (uniqueArticles.length === 0 || !supabaseWrite) {
+      return;
+    }
+
+    let callCount = 0;
+    let windowStartTime: string | null = null;
+    try {
+      const { data: meta } = await (supabaseRead || supabaseWrite)
+        .from('news_cache_metadata')
+        .select('*')
+        .eq('id', 'global')
+        .single();
+      if (meta) {
+        callCount = meta.call_count ?? 0;
+        windowStartTime = meta.window_start_time ?? null;
+      }
+    } catch {
+      // ignore
+    }
+
+    await upsertArticlesAndUpdateMetadata(
+      supabaseWrite,
+      uniqueArticles,
+      windowStartTime,
+      callCount,
+      refreshIntervalMs
+    );
+  } catch {
+    // background — fail silently
+  }
+}
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
+/** Writes must bypass RLS (local dev uses Clerk, not Supabase JWT). */
+const supabaseWrite = supabaseAdmin ?? supabase;
 
-// 30 minutes in milliseconds
-const REFRESH_INTERVAL_MS = 30 * 60 * 1000;
-// Maximum API calls per 30-minute window
+// Maximum API calls per 30-minute window (reserved for future rate caps)
 const MAX_CALLS_PER_WINDOW = 10;
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    // Check if we should fetch new articles (global timer check)
+    const url = new URL(request.url);
+    const forceRefresh = url.searchParams.get('force') === 'true' || url.searchParams.get('refresh') === 'true';
+    
+    // Load global metadata once — force refresh must NOT reset window/call_count or we break scheduling
     let shouldFetch = false;
     let lastFetchTime: string | null = null;
     let callCount = 0;
     let windowStartTime: string | null = null;
-    
-    // Try to get last fetch time from Supabase
+
     if (supabase) {
       try {
-        // Check if news_cache_metadata table exists and get fetch info
         const { data: metadata, error: metadataError } = await supabase
           .from('news_cache_metadata')
-          .select('last_fetch_time, call_count, window_start_time')
+          .select('*')
           .eq('id', 'global')
           .single();
-        
+
         if (!metadataError && metadata) {
           lastFetchTime = metadata.last_fetch_time;
-          callCount = metadata.call_count || 0;
-          windowStartTime = metadata.window_start_time || null;
-          
-          const now = Date.now();
-          
-          // Check if we're in a new 30-minute window
-          if (windowStartTime) {
-            const windowStart = new Date(windowStartTime).getTime();
-            const windowElapsed = now - windowStart;
-            
-            if (windowElapsed >= REFRESH_INTERVAL_MS) {
-              // New window - can fetch (reset will happen when we actually fetch)
-              shouldFetch = true;
-            } else {
-              // Same window - only fetch if we haven't fetched yet (callCount === 0)
-              // Otherwise, always use cache to prevent fetches on every page refresh
-              shouldFetch = callCount === 0;
-            }
-          } else {
-            // No window start time - start fresh (first fetch ever)
-            windowStartTime = new Date().toISOString();
+          callCount = metadata.call_count ?? 0;
+          windowStartTime = metadata.window_start_time ?? null;
+        }
+      } catch {
+        // table may not exist
+      }
+    }
+
+    if (forceRefresh) {
+      shouldFetch = true;
+    } else if (!supabase) {
+      lastFetchTime = new Date().toISOString();
+      windowStartTime = new Date().toISOString();
+      shouldFetch = true;
+    } else {
+      try {
+        const now = Date.now();
+        if (windowStartTime) {
+          const windowStart = new Date(windowStartTime).getTime();
+          const windowElapsed = now - windowStart;
+          if (windowElapsed >= REFRESH_INTERVAL_MS) {
             shouldFetch = true;
-          }
-          
-          if (!lastFetchTime) {
-            lastFetchTime = new Date().toISOString();
+          } else {
+            shouldFetch = callCount === 0;
           }
         } else {
-          // No previous fetch recorded, should fetch (first time)
-          lastFetchTime = new Date().toISOString();
           windowStartTime = new Date().toISOString();
           shouldFetch = true;
         }
-      } catch (error) {
-        // Table might not exist, continue with fetch
+        if (!lastFetchTime) {
+          lastFetchTime = new Date().toISOString();
+        }
+      } catch {
         lastFetchTime = new Date().toISOString();
         windowStartTime = new Date().toISOString();
         shouldFetch = true;
       }
-    } else {
-      // No Supabase, always fetch (fallback)
-      lastFetchTime = new Date().toISOString();
-      windowStartTime = new Date().toISOString();
-      shouldFetch = true;
     }
     
-    // If we shouldn't fetch, return cached articles from Supabase
-    if (!shouldFetch && supabase && lastFetchTime) {
+    // Always try to return cached articles first for fast response, then fetch fresh in background
+    const gnewsApiKey = process.env.GNEWS_API_KEY;
+    if (
+      process.env.NODE_ENV === 'development' &&
+      gnewsApiKey &&
+      !supabaseAdmin
+    ) {
+      console.warn(
+        '[news-cache] Add SUPABASE_SERVICE_ROLE_KEY to frontend/.env.local so GNews results can be written to Supabase (anon key is blocked by RLS).'
+      );
+    }
+    let cachedArticles: any[] = [];
+    
+    if (supabase) {
       try {
-        const { data: cachedArticles, error: cacheError } = await supabase
+        const { data: cached, error: cacheError } = await supabase
           .from('articles')
           .select('*')
           .not('title', 'eq', 'NEWS_CACHE')
           .not('title', 'like', '%_CACHE')
+          .not('title', 'like', 'Discussion for %')
           .order('published_at', { ascending: false })
           .limit(200);
         
-        if (!cacheError && cachedArticles && cachedArticles.length > 0) {
-          const articles = cachedArticles.map((article: any) => ({
-            id: article.id,
-            title: article.title,
-            description: article.description || article.content,
-            url: article.url,
-            source: typeof article.source === 'string' ? { name: article.source } : article.source,
-            publishedAt: article.published_at || article.publishedAt,
-            imageUrl: article.image_url,
-            category: article.category || 'politics'
-          }));
+        if (!cacheError && cached && cached.length > 0) {
+          cachedArticles = filterFeedArticles(
+            cached.map((article: any) => ({
+              id: article.id,
+              title: article.title,
+              description: article.description || article.content,
+              url: article.url,
+              source: typeof article.source === 'string' ? { name: article.source } : article.source,
+              publishedAt: article.published_at || article.publishedAt,
+              imageUrl: article.image_url,
+              category: article.category || 'politics'
+            }))
+          );
           
           // Get the actual next fetch time from database (global timestamp)
           let globalNextFetchTime: string;
@@ -107,7 +324,7 @@ export async function GET() {
           // Re-query to get the most up-to-date next_fetch_time
           const { data: currentMetadata } = await supabase
             .from('news_cache_metadata')
-            .select('next_fetch_time, window_start_time')
+            .select('*')
             .eq('id', 'global')
             .single();
           
@@ -124,29 +341,47 @@ export async function GET() {
             globalNextFetchTime = new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString();
           }
           
-          return NextResponse.json({
-            success: true,
-            data: {
-              articles: articles,
-              status: 'ok',
-              totalResults: articles.length,
-              source: 'Cached Articles',
-              cached: true
-            },
-            lastFetchTime: lastFetchTime,
-            nextFetchTime: globalNextFetchTime,
-            isCached: true
-          });
+          // If we have cached articles AND we're not forcing a refresh, return them immediately
+          // If force refresh, skip cache and fetch fresh
+          if (cachedArticles.length > 0 && !forceRefresh) {
+            // If should fetch fresh, do it in background (don't await)
+            if (shouldFetch && gnewsApiKey) {
+              // Fire and forget - fetch fresh articles in background
+              // This will update the cache for next time
+              fetchFreshArticlesInBackground(
+                supabase,
+                supabaseWrite,
+                gnewsApiKey,
+                REFRESH_INTERVAL_MS
+              ).catch(() => {});
+            }
+            
+            return NextResponse.json({
+              success: true,
+              data: {
+                articles: cachedArticles,
+                status: 'ok',
+                totalResults: cachedArticles.length,
+                source: 'Cached Articles',
+                cached: true
+              },
+              lastFetchTime: lastFetchTime,
+              nextFetchTime: globalNextFetchTime,
+              isCached: true
+            });
+          }
+          // If force refresh, continue to fetch fresh articles below
         }
       } catch (error) {
         // If cache retrieval fails, proceed with fetch
       }
     }
     
+    // If no cached articles, fetch fresh ones
     const articles: any[] = [];
     
-    // Fetch from GNews API with simple queries
-    const gnewsApiKey = process.env.GNEWS_API_KEY;
+    // If we have cached articles but should fetch, we already returned them above
+    // This code only runs if there are NO cached articles
     
     if (!gnewsApiKey) {
       // Return test data so the page doesn't break
@@ -168,23 +403,35 @@ export async function GET() {
       });
     }
     
-    // Try fetching with the API key to test
-    const testUrl = `https://gnews.io/api/v4/search?q=politics&lang=en&sortby=publishedAt&max=10&apikey=${gnewsApiKey}`;
-    
-    // Test the API key first
     try {
-      const testResponse = await fetch(testUrl, {
-        headers: { 'User-Agent': 'Politix/1.0' },
-        cache: 'no-store'
-      });
+      const headlinesResponse = await fetch(
+        buildGnewsTopHeadlinesUrl(gnewsApiKey),
+        fetchOptionsGnews
+      );
       
-      if (testResponse.ok) {
-        const testData = await testResponse.json();
-      } else {
-        const errorText = await testResponse.text();
-        
-        // If we hit rate limit, return a message card
-        if (testResponse.status === 403 && errorText.includes('request limit')) {
+      // Check for rate limit first
+      if (headlinesResponse.status === 403) {
+        const errorText = await headlinesResponse.text();
+        if (errorText.includes('request limit') || errorText.includes('rate limit') || errorText.includes('quota')) {
+          // Return cached articles if available, otherwise return message card
+          if (cachedArticles.length > 0) {
+            return NextResponse.json({
+              success: true,
+              data: {
+                articles: cachedArticles,
+                status: 'ok',
+                totalResults: cachedArticles.length,
+                source: 'Cached Articles (Rate Limited)',
+                cached: true
+              },
+              lastFetchTime: lastFetchTime,
+              nextFetchTime: new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString(),
+              isCached: true,
+              rateLimited: true
+            });
+          }
+          
+          // Return rate limit message card
           const messageCard = [
             {
               id: 'rate-limit-message',
@@ -198,36 +445,6 @@ export async function GET() {
             }
           ];
           
-          // Try to get last fetch time even when rate limited
-          let rateLimitedFetchTime = new Date().toISOString();
-          let rateLimitedWindowStart = new Date().toISOString();
-          let rateLimitedNextFetch = new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString();
-          
-          if (supabase) {
-            try {
-              const { data: existingMetadata } = await supabase
-                .from('news_cache_metadata')
-                .select('last_fetch_time, window_start_time, next_fetch_time')
-                .eq('id', 'global')
-                .single();
-              
-              if (existingMetadata) {
-                if (existingMetadata.last_fetch_time) {
-                  rateLimitedFetchTime = existingMetadata.last_fetch_time;
-                }
-                // Prioritize next_fetch_time from database (most accurate global timestamp)
-                if (existingMetadata.next_fetch_time) {
-                  rateLimitedNextFetch = existingMetadata.next_fetch_time;
-                } else if (existingMetadata.window_start_time) {
-                  rateLimitedWindowStart = existingMetadata.window_start_time;
-                  rateLimitedNextFetch = new Date(new Date(rateLimitedWindowStart).getTime() + REFRESH_INTERVAL_MS).toISOString();
-                }
-              }
-            } catch (error) {
-              // Use current time if metadata doesn't exist
-            }
-          }
-          
           return NextResponse.json({
             success: true,
             data: {
@@ -238,218 +455,106 @@ export async function GET() {
               cached: false,
               error: 'GNews API rate limit reached, showing message card'
             },
-            lastUpdated: rateLimitedFetchTime,
-            lastFetchTime: rateLimitedFetchTime,
-            nextFetchTime: rateLimitedNextFetch,
+            lastUpdated: new Date().toISOString(),
+            lastFetchTime: new Date().toISOString(),
+            nextFetchTime: new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString(),
             totalArticles: messageCard.length,
             isUpdating: false,
-            nextUpdate: rateLimitedNextFetch,
+            nextUpdate: new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString(),
             sources: ['GNews API (Rate Limited)'],
             isOverdue: false
           });
         }
-        
+      }
+      
+      // Process headlines if successful
+      if (headlinesResponse.ok) {
+        try {
+          const data = await headlinesResponse.json();
+          if (data.articles && data.articles.length > 0) {
+            articles.push(...data.articles.map(mapGnewsArticle));
+          }
+        } catch (error) {
+          // Silently fail
+        }
+      } else {
+        // If response is not ok and not rate limited, log error but continue
+        const errorText = await headlinesResponse.text().catch(() => 'Unknown error');
+        console.error('GNews API error:', headlinesResponse.status, errorText);
+      }
+    } catch (error) {
+      // If fetch fails completely, return cached articles if available
+      if (cachedArticles.length > 0) {
         return NextResponse.json({
           success: true,
           data: {
-            articles: [],
-            status: 'error',
-            totalResults: 0,
-            source: 'GNews API (Test Failed)',
-            cached: false,
-            error: `API test failed: ${testResponse.status} - ${errorText.substring(0, 200)}`
+            articles: cachedArticles,
+            status: 'ok',
+            totalResults: cachedArticles.length,
+            source: 'Cached Articles (API Error)',
+            cached: true
           },
-          lastUpdated: new Date().toISOString(),
-          totalArticles: 0,
-          isUpdating: false,
-          nextUpdate: new Date(Date.now() + 7 * 60 * 1000).toISOString(),
-          sources: ['GNews API'],
-          isOverdue: false
+          lastFetchTime: lastFetchTime,
+          nextFetchTime: new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString(),
+          isCached: true
         });
       }
-    } catch (error) {
-      return NextResponse.json({
-        success: true,
-        data: {
-          articles: [],
-          status: 'error',
-          totalResults: 0,
-          source: 'GNews API (Test Error)',
-          cached: false,
-          error: `API test error: ${error instanceof Error ? error.message : 'Unknown error'}`
-        },
-        lastUpdated: new Date().toISOString(),
-        totalArticles: 0,
-        isUpdating: false,
-        nextUpdate: new Date(Date.now() + 7 * 60 * 1000).toISOString(),
-        sources: ['GNews API'],
-        isOverdue: false
-      });
-    }
-    
-    // Fetch from multiple sources to get diverse content
-    // 1. Get top headlines (general news) - using max=100 to get more articles
-    const headlinesUrl = `https://gnews.io/api/v4/top-headlines?lang=en&max=100&apikey=${gnewsApiKey}`;
-    
-    try {
-      const response = await fetch(headlinesUrl, {
-        headers: { 'User-Agent': 'Politix/1.0' },
-        cache: 'no-store'
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        
-        if (data.articles && data.articles.length > 0) {
-          articles.push(...data.articles.map((article: any) => ({
-            ...article,
-            source: typeof article.source === 'string' ? article.source : article.source?.name || 'GNews',
-            id: article.id || article.url || `${article.title}-${Date.now()}`,
-            imageUrl: article.image || article.urlToImage || null
-          })));
-        } else {
-        }
-      } else {
-        const errorText = await response.text();
-      }
-    } catch (error) {
-    }
-    
-    // 2. Get sports articles - using max=100 to get more articles
-    const sportsUrl = `https://gnews.io/api/v4/search?q=sports&lang=en&max=100&apikey=${gnewsApiKey}`;
-    
-    try {
-      const response = await fetch(sportsUrl, {
-        headers: { 'User-Agent': 'Politix/1.0' },
-        cache: 'no-store'
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        
-        if (data.articles && data.articles.length > 0) {
-          articles.push(...data.articles.map((article: any) => ({
-            ...article,
-            source: typeof article.source === 'string' ? article.source : article.source?.name || 'GNews',
-            id: article.id || article.url || `${article.title}-${Date.now()}`,
-            imageUrl: article.image || article.urlToImage || null
-          })));
-        }
-      }
-    } catch (error) {
-    }
-    
-    // 3. Get politics articles - using max=100 to get more articles
-    const politicsUrl = `https://gnews.io/api/v4/search?q=politics&lang=en&max=100&apikey=${gnewsApiKey}`;
-    
-    try {
-      const response = await fetch(politicsUrl, {
-        headers: { 'User-Agent': 'Politix/1.0' },
-        cache: 'no-store'
-      });
-      
-      if (response.ok) {
-        const data = await response.json();
-        
-        if (data.articles && data.articles.length > 0) {
-          articles.push(...data.articles.map((article: any) => ({
-            ...article,
-            source: typeof article.source === 'string' ? article.source : article.source?.name || 'GNews',
-            id: article.id || article.url || `${article.title}-${Date.now()}`,
-            imageUrl: article.image || article.urlToImage || null
-          })));
-        } else {
-        }
-      } else {
-        const errorText = await response.text();
-      }
-    } catch (error) {
     }
     
     
     // DISABLED NewsAPI - using only GNews for maximum article fetch
     
     // Remove duplicates based on title
-    const uniqueArticles = articles.filter((article, index, self) => 
+    let uniqueArticles = articles.filter((article, index, self) => 
       index === self.findIndex(a => a.title === article.title)
     );
-    
-    // Store articles in Supabase for caching
+
+    // If live fetch returned nothing, fall back to DB cache (avoids empty feed on transient API issues)
+    if (uniqueArticles.length === 0 && cachedArticles.length > 0) {
+      return NextResponse.json({
+        success: true,
+        data: {
+          articles: cachedArticles,
+          status: 'ok',
+          totalResults: cachedArticles.length,
+          source: 'Cached Articles (live fetch empty)',
+          cached: true,
+        },
+        lastFetchTime: lastFetchTime,
+        nextFetchTime: new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString(),
+        isCached: true,
+        usedStaleCache: true,
+      });
+    }
+
+    const currentFetchTime = new Date().toISOString();
+    if (supabaseWrite && uniqueArticles.length > 0) {
+      await upsertArticlesAndUpdateMetadata(
+        supabaseWrite,
+        uniqueArticles,
+        windowStartTime,
+        callCount,
+        REFRESH_INTERVAL_MS
+      );
+    }
+
+    let responseLastFetch = currentFetchTime;
+    let finalNextFetch = new Date(Date.now() + REFRESH_INTERVAL_MS).toISOString();
     if (supabase && uniqueArticles.length > 0) {
       try {
-        for (const article of uniqueArticles) {
-          await supabase
-            .from('articles')
-            .upsert({
-              id: article.id || article.url || `${article.title}-${Date.now()}`,
-              title: article.title,
-              description: article.description,
-              content: article.description,
-              source: typeof article.source === 'string' ? article.source : article.source?.name || 'GNews',
-              url: article.url,
-              published_at: article.publishedAt,
-              image_url: article.imageUrl || article.image || article.urlToImage,
-              category: article.category || 'politics',
-              upvotes: 0,
-              downvotes: 0,
-              comments: 0
-            }, {
-              onConflict: 'id'
-            });
-        }
-      } catch (error) {
-        // Continue even if storage fails
-      }
-    }
-    
-    // Update last fetch time and call count in Supabase
-    const currentFetchTime = new Date().toISOString();
-    
-    // Increment call count if we're in the same window, otherwise reset
-    const now = Date.now();
-    let newCallCount = 1;
-    let newWindowStartTime = windowStartTime || currentFetchTime;
-    let calculatedNextFetchTime: number;
-    
-    if (windowStartTime) {
-      const windowStart = new Date(windowStartTime).getTime();
-      const windowElapsed = now - windowStart;
-      
-      if (windowElapsed >= REFRESH_INTERVAL_MS) {
-        // New window - reset counter and set new window
-        newCallCount = 1;
-        newWindowStartTime = currentFetchTime;
-        calculatedNextFetchTime = new Date(currentFetchTime).getTime() + REFRESH_INTERVAL_MS;
-      } else {
-        // Same window - increment counter, next fetch time is window start + interval
-        newCallCount = (callCount || 0) + 1;
-        calculatedNextFetchTime = new Date(windowStartTime).getTime() + REFRESH_INTERVAL_MS;
-      }
-    } else {
-      // First fetch - set window start to now
-      newWindowStartTime = currentFetchTime;
-      calculatedNextFetchTime = new Date(currentFetchTime).getTime() + REFRESH_INTERVAL_MS;
-    }
-    
-    const nextFetchTimeISO = new Date(calculatedNextFetchTime).toISOString();
-    
-    if (supabase) {
-      try {
-        // Upsert the global metadata with the correct next fetch time based on window
-        await supabase
+        const { data: metaAfter } = await supabase
           .from('news_cache_metadata')
-          .upsert({
-            id: 'global',
-            last_fetch_time: currentFetchTime,
-            next_fetch_time: nextFetchTimeISO,
-            call_count: newCallCount,
-            window_start_time: newWindowStartTime,
-            updated_at: currentFetchTime
-          }, {
-            onConflict: 'id'
-          });
-      } catch (error) {
-        // Continue even if metadata update fails (table might not exist yet)
+          .select('next_fetch_time, last_fetch_time')
+          .eq('id', 'global')
+          .single();
+        if (metaAfter?.next_fetch_time) {
+          finalNextFetch = metaAfter.next_fetch_time;
+        }
+        if (metaAfter?.last_fetch_time) {
+          responseLastFetch = metaAfter.last_fetch_time;
+        }
+      } catch {
+        // ignore
       }
     }
     
@@ -462,12 +567,12 @@ export async function GET() {
         source: 'Direct API Calls (All Sources)',
         cached: false
       },
-      lastUpdated: currentFetchTime,
-      lastFetchTime: currentFetchTime,
-      nextFetchTime: nextFetchTimeISO,
+      lastUpdated: responseLastFetch,
+      lastFetchTime: responseLastFetch,
+      nextFetchTime: finalNextFetch,
       totalArticles: uniqueArticles.length,
       isUpdating: false,
-      nextUpdate: nextFetchTimeISO,
+      nextUpdate: finalNextFetch,
       sources: ['GNews API'],
       isOverdue: false
     });
@@ -481,7 +586,7 @@ export async function GET() {
       try {
         const { data: existingMetadata } = await supabase
           .from('news_cache_metadata')
-          .select('last_fetch_time, window_start_time, next_fetch_time')
+          .select('*')
           .eq('id', 'global')
           .single();
         

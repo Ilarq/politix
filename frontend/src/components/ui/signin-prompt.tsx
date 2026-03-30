@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useAuthSafe } from '@/hooks/use-auth-safe';
 import { useRouter } from 'next/navigation';
 import { X, LogIn, MessageSquare, ThumbsUp } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 
 interface SignInPromptProps {
   action: 'comment' | 'vote' | 'interact';
@@ -52,7 +53,7 @@ export function SignInPrompt({ action, isOpen, onClose }: SignInPromptProps) {
           <div className="text-center">
             <div className="flex justify-center mb-4">
               <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center text-blue-600">
-                <LogIn className="w-6 h-6 animate-spin" />
+                <LoadingSpinner size="md" />
               </div>
             </div>
             <h3 className="text-xl font-semibold text-gray-900 mb-2">

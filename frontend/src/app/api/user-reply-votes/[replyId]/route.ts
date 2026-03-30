@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { xpUpvoteDelta, isClerkUserId } from '@/lib/server-xp';
 
 // Route segment config - required for Next.js App Router
 export const dynamic = 'force-dynamic';
@@ -67,6 +68,12 @@ export async function POST(
     if (voteCheckError && voteCheckError.code !== 'PGRST116') {
       return NextResponse.json({ error: 'Failed to check existing vote' }, { status: 500 });
     }
+
+    const previousValue = existingVote
+      ? existingVote.vote_type === 'upvote'
+        ? 1
+        : -1
+      : null;
 
     let message = '';
 
@@ -144,6 +151,30 @@ export async function POST(
       return NextResponse.json({ error: 'Failed to update reply vote counts' }, { status: 500 });
     }
 
+    const { data: userVoteRow } = await supabase
+      .from('user_discussion_reply_votes')
+      .select('vote_type')
+      .eq('reply_id', replyId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    const newValue =
+      userVoteRow?.vote_type === 'upvote'
+        ? 1
+        : userVoteRow?.vote_type === 'downvote'
+          ? -1
+          : 0;
+
+    const authorId = reply.user_id as string | null | undefined;
+    if (isClerkUserId(authorId) && isClerkUserId(userId)) {
+      await xpUpvoteDelta({
+        authorId,
+        voterId: userId,
+        previousValue,
+        newValue,
+      });
+    }
+
     return NextResponse.json({ 
       success: true, 
       message,
@@ -187,7 +218,7 @@ export async function GET(
         .select('vote_type')
         .eq('reply_id', replyId)
         .eq('user_id', userId)
-        .single();
+        .maybeSingle();
 
       if (!voteError && userVoteData) {
         userVote = userVoteData.vote_type;
