@@ -1,6 +1,8 @@
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { Server as HTTPServer } from 'http';
 import { PrismaClient } from '@prisma/client';
+import { verifyToken } from '@clerk/backend';
+import { awardXP, XP_VALUES, applyAuthorUpvoteDelta } from './xp-service';
 
 const prisma = new PrismaClient();
 
@@ -26,14 +28,23 @@ export class DebateWebSocketService {
   }
 
   private setupMiddleware() {
-    // Temporarily disable authentication for debugging
     this.io.use(async (socket: Socket, next) => {
       try {
-        // For now, just set mock user data
-        (socket as AuthenticatedSocket).userId = 'mock_user_123';
-        (socket as AuthenticatedSocket).username = 'MockUser';
+        const auth = socket.handshake.auth as { token?: string } | undefined;
+        const token = auth?.token;
+        const secretKey = process.env.CLERK_SECRET_KEY;
+        if (!token || !secretKey) {
+          return next(new Error('Unauthorized'));
+        }
+        const payload = await verifyToken(token, { secretKey });
+        const socketUserId = payload.sub;
+        if (!socketUserId) {
+          return next(new Error('Unauthorized'));
+        }
+        (socket as AuthenticatedSocket).userId = socketUserId;
+        (socket as AuthenticatedSocket).username = (payload as { username?: string }).username || 'User';
         next();
-      } catch (error) {
+      } catch {
         next(new Error('Authentication error'));
       }
     });
@@ -192,6 +203,12 @@ export class DebateWebSocketService {
       });
 
       this.io.to(socket.id).emit('submission-success', submission);
+
+      try {
+        await awardXP(socket.userId!, XP_VALUES.POST_ARGUMENT);
+      } catch {
+        // ignore XP errors
+      }
     } catch (error) {
       this.io.to(socket.id).emit('submission-error', { error: 'Failed to submit hook' });
     }
@@ -236,6 +253,7 @@ export class DebateWebSocketService {
           type: 'SUBMISSION_UPVOTE'
         }
       });
+      const previousValue = existingVote?.value ?? null;
 
       if (existingVote) {
         await prisma.debateVote.update({
@@ -252,6 +270,17 @@ export class DebateWebSocketService {
             value
           }
         });
+      }
+
+      try {
+        await applyAuthorUpvoteDelta({
+          authorId: submission.userId,
+          voterId: socket.userId!,
+          previousValue,
+          newValue: value,
+        });
+      } catch {
+        // ignore XP errors
       }
 
       // Broadcast updated vote counts
@@ -342,6 +371,12 @@ export class DebateWebSocketService {
       });
 
       this.io.to(socket.id).emit('message-success', message);
+
+      try {
+        await awardXP(socket.userId!, XP_VALUES.POST_ARGUMENT);
+      } catch {
+        // ignore XP errors
+      }
     } catch (error) {
       this.io.to(socket.id).emit('message-error', { error: 'Failed to submit message' });
     }
@@ -529,6 +564,8 @@ export class DebateWebSocketService {
         data: { state: 'ENDED' }
       });
 
+      await this.rewardDebateEnd(debateId);
+
       this.io.to(`debate-${debateId}`).emit('debate-ended');
       
       const timer = this.debateTimers.get(debateId);
@@ -537,6 +574,63 @@ export class DebateWebSocketService {
         this.debateTimers.delete(debateId);
       }
     } catch (error) {
+    }
+  }
+
+  /** Top argument (+50 XP) and winning side (+25 XP) when a debate ends */
+  private async rewardDebateEnd(debateId: string) {
+    try {
+      const submissions = await prisma.debateSubmission.findMany({
+        where: { debateId, isValid: true },
+        select: { id: true, userId: true, side: true },
+      });
+      if (submissions.length === 0) return;
+
+      const withCounts = await Promise.all(
+        submissions.map(async (s) => {
+          const count = await prisma.debateVote.count({
+            where: { submissionId: s.id, type: 'SUBMISSION_UPVOTE', value: 1 },
+          });
+          return { ...s, count };
+        })
+      );
+
+      let maxVotes = 0;
+      for (const row of withCounts) {
+        if (row.count > maxVotes) maxVotes = row.count;
+      }
+      if (maxVotes > 0) {
+        const topUserIds = [
+          ...new Set(withCounts.filter((r) => r.count === maxVotes).map((r) => r.userId)),
+        ];
+        for (const uid of topUserIds) {
+          await awardXP(uid, XP_VALUES.TOP_ARGUMENT_DEBATE);
+        }
+      }
+
+      let goodTotal = 0;
+      let badTotal = 0;
+      for (const row of withCounts) {
+        if (row.side === 'GOOD') goodTotal += row.count;
+        else badTotal += row.count;
+      }
+
+      let winningSide: 'GOOD' | 'BAD' | null = null;
+      if (goodTotal > badTotal) winningSide = 'GOOD';
+      else if (badTotal > goodTotal) winningSide = 'BAD';
+
+      if (winningSide) {
+        const winnerUserIds = [
+          ...new Set(
+            submissions.filter((s) => s.side === winningSide).map((s) => s.userId)
+          ),
+        ];
+        for (const uid of winnerUserIds) {
+          await awardXP(uid, XP_VALUES.WINNING_SIDE);
+        }
+      }
+    } catch {
+      // ignore XP errors
     }
   }
 

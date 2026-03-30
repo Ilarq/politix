@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { applyAuthorUpvoteDelta } from '../services/xp-service';
 
 const prisma = new PrismaClient();
 
@@ -36,6 +37,16 @@ export class VoteController {
         return (res as any).status(404).json({ error: 'Post not found' });
       }
 
+      // Discussion posts have an author via Discussion; NEWS/POLICY posts have no user author for votes
+      let postAuthorId: string | null = null;
+      if (post.type === 'DISCUSSION') {
+        const discussion = await prisma.discussion.findFirst({
+          where: { postId },
+          select: { userId: true },
+        });
+        postAuthorId = discussion?.userId ?? null;
+      }
+
       // Check if user has already voted
       const existingVote = await prisma.vote.findFirst({
         where: {
@@ -44,14 +55,14 @@ export class VoteController {
         },
       });
 
+      const previousValue = existingVote?.value ?? null;
+
       if (existingVote) {
-        // Update existing vote
         await prisma.vote.update({
           where: { id: existingVote.id },
           data: { value },
         });
       } else {
-        // Create new vote
         await prisma.vote.create({
           data: {
             userId: req.user.id,
@@ -59,6 +70,17 @@ export class VoteController {
             value,
           },
         });
+      }
+
+      try {
+        await applyAuthorUpvoteDelta({
+          authorId: postAuthorId,
+          voterId: req.user.id,
+          previousValue,
+          newValue: value,
+        });
+      } catch {
+        // ignore XP errors
       }
 
       // Get updated vote counts

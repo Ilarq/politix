@@ -1,6 +1,43 @@
+import { NextResponse } from 'next/server';
+import type { NextRequest, NextFetchEvent } from 'next/server';
 import { authMiddleware } from '@clerk/nextjs';
 
-export default authMiddleware({
+const isProduction =
+  process.env.NODE_ENV === 'production' ||
+  process.env.VERCEL_ENV === 'production';
+
+/**
+ * Block migration / seed / debug / test-only API routes in production.
+ * They remain available in development for local fixes.
+ */
+function blockDangerousApiInProduction(req: NextRequest): NextResponse | null {
+  if (!isProduction) return null;
+  const pathname = req.nextUrl.pathname;
+  if (!pathname.startsWith('/api/')) return null;
+
+  const blockedPrefixes = [
+    '/api/test',
+    '/api/migrate',
+    '/api/debug',
+    '/api/seed-',
+    '/api/fix-',
+    '/api/check-user',
+    '/api/create-discussion-votes-table',
+    '/api/offline-test',
+  ];
+
+  if (blockedPrefixes.some((p) => pathname.startsWith(p))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  if (pathname.startsWith('/offline-test')) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  return null;
+}
+
+const clerk = authMiddleware({
   publicRoutes: [
     '/',
     '/welcome',
@@ -40,30 +77,33 @@ export default authMiddleware({
     '/api/test-comment-vote-new(.*)',
     '/api/create-discussion-votes-table(.*)',
     '/api/fix-articles-schema(.*)',
-    '/api/debug-discussion-votes-table(.*)',
     '/api/discussions(.*)',
+    '/api/debate(.*)',
     '/api/user-reply-votes(.*)',
-    '/offline-test(.*)'
+    '/api/xp(.*)',
+    '/offline-test(.*)',
   ],
   ignoredRoutes: [
     '/stocks(.*)',
     '/discussions(.*)',
     '/presidents(.*)',
     '/settings(.*)',
-    '/debate(.*)'
+    '/debate(.*)',
   ],
-  afterAuth(auth, req) {
-    // Allow unauthenticated users to access the home page
-    // They can navigate to other public routes via the sidebar
-    // No redirect needed - let them see the home page content
-  }
+  afterAuth() {
+    // Public browsing; no forced redirect
+  },
 });
+
+export default function middleware(req: NextRequest, event: NextFetchEvent) {
+  const blocked = blockDangerousApiInProduction(req);
+  if (blocked) return blocked;
+  return clerk(req, event);
+}
 
 export const config = {
   matcher: [
-    // Skip Next.js internals and all static files, unless found in search params
     '/((?!_next|[^?]*\\.(?:html?|css|js(?!on)|jpe?g|webp|png|gif|svg|ttf|woff2?|ico|csv|docx?|xlsx?|zip|webmanifest)).*)',
-    // Always run for API routes
-    '/(api|trpc)(.*)'
-  ]
+    '/(api|trpc)(.*)',
+  ],
 };

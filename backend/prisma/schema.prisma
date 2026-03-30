@@ -2,12 +2,18 @@
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // Vercel serverless runs on Amazon Linux; include engine for deploy-time `prisma generate`.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // Runtime queries (pooler URL is fine with ?pgbouncer=true on serverless).
+  url       = env("DATABASE_URL")
+  // Prisma Migrate / introspection — use direct Postgres (bypasses transaction pooler).
+  // https://www.prisma.io/docs/orm/prisma-schema/data-source-databases#direct-url
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -18,6 +24,10 @@ model User {
   politicalAffiliation String?
   isVerified           Boolean        @default(false)
   phoneVerified        Boolean        @default(false)
+  xp                   Int            @default(0)
+  level                Int            @default(1)
+  /// Lifetime upvotes received on posts/comments/debate submissions (for badges & Top Thinker)
+  totalUpvotesReceived Int            @default(0)
   createdAt            DateTime       @default(now())
   updatedAt            DateTime       @updatedAt
   votes                Vote[]
@@ -35,6 +45,8 @@ model User {
   debateReactions      DebateReaction[]
   debateSpotlightDebaters DebateSpotlightDebater[]
   debateUserRoles      DebateUserRole[]
+  debateArguments     DebateArgument[]
+  debateArgumentVotes DebateArgumentVote[]
   userQuestions        UserQuestion[]
   userAnswers          UserAnswer[]
   userQuestionVotes    UserQuestionVote[]
@@ -296,6 +308,34 @@ model DebateReputation {
   lastUpdate  DateTime @default(now())
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// Community submissions (shared "debate arguments" on /debate)
+model DebateArgument {
+  id            String               @id @default(cuid())
+  title         String
+  description   String
+  authorUserId  String
+  author        User                 @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+  authorName    String
+  affiliation   String
+  createdAt     DateTime             @default(now())
+  votes         DebateArgumentVote[]
+
+  @@index([createdAt])
+}
+
+model DebateArgumentVote {
+  id            String         @id @default(cuid())
+  submissionId String
+  submission    DebateArgument @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // 1 for upvote, -1 for downvote
+  value         Int
+  createdAt     DateTime       @default(now())
+
+  @@unique([userId, submissionId])
 }
 
 model VoteKick {

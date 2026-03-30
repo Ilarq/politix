@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { requireAuth } from '../middleware/auth';
+import { getTopThinkerBadge } from '../services/xp-service';
 
 const router = Router();
 const prisma = new PrismaClient();
@@ -62,12 +63,6 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
   try {
     const { username, politicalAffiliation } = req.body;
     const clerkUserId = req.auth?.userId;
-    
-      username,
-      politicalAffiliation,
-      clerkUserId,
-      auth: req.auth
-    });
 
     if (!clerkUserId) {
       return res.status(401).json({ error: 'Unauthorized' });
@@ -125,6 +120,7 @@ router.post('/profile', requireAuth(), async (req: Request, res: Response) => {
       return res.json(newUser);
     }
   } catch (error) {
+    console.error({
       error,
       message: error instanceof Error ? error.message : 'Unknown error',
       stack: error instanceof Error ? error.stack : undefined,
@@ -193,6 +189,37 @@ router.get('/me', requireAuth(), async (req: Request, res: Response) => {
     return res.json({ politicalAffiliation: user.politicalAffiliation, username: user.username });
   } catch (error) {
     return res.status(500).json({ error: 'Failed to fetch user' });
+  }
+});
+
+// Get user level by user ID (public endpoint) - must come after /me route
+router.get('/:userId/level', async (req: Request, res: Response) => {
+  try {
+    const { userId } = req.params;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { level: true, totalUpvotesReceived: true },
+    });
+
+    if (!user) {
+      return res.json({
+        level: 1,
+        totalUpvotesReceived: 0,
+        badges: [getTopThinkerBadge(0)],
+      });
+    }
+
+    return res.json({
+      level: user.level,
+      totalUpvotesReceived: user.totalUpvotesReceived,
+      badges: [getTopThinkerBadge(user.totalUpvotesReceived)],
+    });
+  } catch (error) {
+    return res.json({
+      level: 1,
+      totalUpvotesReceived: 0,
+      badges: [getTopThinkerBadge(0)],
+    });
   }
 });
 

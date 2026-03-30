@@ -1,7 +1,8 @@
 import * as express from 'express';
-import fetch from 'node-fetch';
 
 const router = express.Router();
+
+/** Node 18+ global `fetch` (Vercel). Avoid `node-fetch` v3 — it is ESM-only and breaks CommonJS `require` on serverless. */
 
 // Proxy route for Formspree report submission
 router.post('/submit', async (req, res) => {

@@ -1,9 +1,50 @@
 import { Router } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { clerkClient } from '@clerk/clerk-sdk-node';
 import { requireAuth } from '../middleware/auth';
 
 const router = Router();
 const prisma = new PrismaClient();
+
+async function getClerkImageMap(userIds: string[]): Promise<Map<string, string>> {
+  const uniqueUserIds = Array.from(
+    new Set(
+      userIds
+        .map((id) => String(id).trim())
+        .filter((id) => id.startsWith('user_'))
+    )
+  );
+  const imageMap = new Map<string, string>();
+  const chunk = <T,>(arr: T[], size: number) => {
+    const out: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  };
+
+  for (const batch of chunk(uniqueUserIds, 100)) {
+    try {
+      const res = await clerkClient.users.getUserList({ userId: batch });
+      const list = (
+        Array.isArray(res) ? res : (res as { data?: unknown[] }).data ?? []
+      ) as Array<{ id: string; imageUrl?: string | null }>;
+      for (const u of list) {
+        if (u.imageUrl) imageMap.set(u.id, u.imageUrl);
+      }
+    } catch {
+      await Promise.all(
+        batch.map(async (id) => {
+          try {
+            const clerkUser = await clerkClient.users.getUser(id);
+            if (clerkUser.imageUrl) imageMap.set(id, clerkUser.imageUrl);
+          } catch {
+            // Ignore missing/inaccessible Clerk users; UI will fallback to initials.
+          }
+        })
+      );
+    }
+  }
+  return imageMap;
+}
 
 // Get user's discussions
 router.get('/user', requireAuth(), async (req, res) => {
@@ -77,6 +118,7 @@ router.get('/user', requireAuth(), async (req, res) => {
                 id: topComment.id,
                 content: topComment.content,
                 createdAt: topComment.createdAt,
+                userId: topComment.userId,
                 user: topComment.user,
                 upvotes: topComment.votes.filter(v => v.value === 1).length,
                 downvotes: topComment.votes.filter(v => v.value === -1).length
@@ -118,6 +160,7 @@ router.get('/user', requireAuth(), async (req, res) => {
                 id: topComment.id,
                 content: topComment.content,
                 createdAt: topComment.createdAt,
+                userId: topComment.userId,
                 user: topComment.user,
                 upvotes: topComment.votes.filter(v => v.value === 1).length,
                 downvotes: topComment.votes.filter(v => v.value === -1).length
@@ -134,25 +177,48 @@ router.get('/user', requireAuth(), async (req, res) => {
       })
     );
 
+    const discussionAuthorIds = discussionsWithCounts.map((discussion) => discussion.userId);
+    const topCommentAuthorIds = discussionsWithCounts
+      .map((discussion: any) => discussion.topComment?.userId)
+      .filter((id: string | undefined): id is string => Boolean(id));
+    const imageMap = await getClerkImageMap([...discussionAuthorIds, ...topCommentAuthorIds]);
+
     // Transform the data to match frontend expectations
-    const transformedDiscussions = discussionsWithCounts.map(discussion => ({
-      id: discussion.id,
-      title: discussion.title,
-      description: discussion.description,
-      type: 'article', // Always return as article type
-      articleId: discussion.articleId,
-      article_id: discussion.articleId, // Also include snake_case for backward compatibility
-      postId: discussion.postId,
-      pinned: discussion.pinned, // Include pinned status
-      userId: discussion.userId, // Include user ID for ownership check
-      user_id: discussion.userId, // Also include snake_case for backward compatibility
-      createdAt: discussion.createdAt,
-      created_at: discussion.createdAt, // Also include snake_case for backward compatibility
-      commentCount: discussion.commentCount,
-      comment_count: discussion.commentCount, // Also include snake_case for backward compatibility
-      topComment: discussion.topComment,
-      top_comment: discussion.topComment // Also include snake_case for backward compatibility
-    }));
+    const transformedDiscussions = discussionsWithCounts.map((discussion: any) => {
+      const authorImageUrl = discussion.userId ? imageMap.get(discussion.userId) ?? null : null;
+      const topCommentAuthorImageUrl = discussion.topComment?.userId
+        ? imageMap.get(discussion.topComment.userId) ?? null
+        : null;
+      const normalizedTopComment = discussion.topComment
+        ? {
+            ...discussion.topComment,
+            authorImageUrl: topCommentAuthorImageUrl,
+            user: discussion.topComment.user
+              ? { ...discussion.topComment.user, imageUrl: topCommentAuthorImageUrl }
+              : discussion.topComment.user,
+          }
+        : null;
+
+      return {
+        id: discussion.id,
+        title: discussion.title,
+        description: discussion.description,
+        type: 'article', // Always return as article type
+        articleId: discussion.articleId,
+        article_id: discussion.articleId, // Also include snake_case for backward compatibility
+        postId: discussion.postId,
+        pinned: discussion.pinned, // Include pinned status
+        userId: discussion.userId, // Include user ID for ownership check
+        user_id: discussion.userId, // Also include snake_case for backward compatibility
+        authorImageUrl,
+        createdAt: discussion.createdAt,
+        created_at: discussion.createdAt, // Also include snake_case for backward compatibility
+        commentCount: discussion.commentCount,
+        comment_count: discussion.commentCount, // Also include snake_case for backward compatibility
+        topComment: normalizedTopComment,
+        top_comment: normalizedTopComment // Also include snake_case for backward compatibility
+      };
+    });
 
     return res.json(transformedDiscussions);
   } catch (error) {
@@ -221,6 +287,14 @@ router.post('/', requireAuth(), async (req, res) => {
       commentCount: discussion._count.comments
     };
     
+    // Award XP for creating a discussion
+    try {
+      const { awardXP, XP_VALUES } = await import('../services/xp-service');
+      await awardXP(userId, XP_VALUES.CREATE_DISCUSSION);
+    } catch (xpError) {
+      // Silently fail if XP awarding fails
+    }
+    
     return res.status(201).json(response);
   } catch (error) {
     return res.status(500).json({ error: 'Failed to create discussion' });
@@ -267,6 +341,16 @@ router.post('/:id/join', requireAuth(), async (req, res) => {
         userId: userId
       }
     });
+
+    // Award XP for joining a discussion (if it's a private discussion)
+    try {
+      // Note: We can filter by private discussion via prisma.discussion.findUnique when needed
+      // For now, we'll award XP for any discussion join
+      const { awardXP, XP_VALUES } = await import('../services/xp-service');
+      await awardXP(userId, XP_VALUES.JOIN_PRIVATE_DISCUSSION);
+    } catch (xpError) {
+      // Silently fail if XP awarding fails
+    }
 
     return res.status(201).json({ message: 'Successfully joined discussion' });
   } catch (error) {

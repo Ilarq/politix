@@ -1,13 +1,80 @@
 import { Router, Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { clerkClient } from '@clerk/clerk-sdk-node';
 import { requireAuth } from '../middleware/auth';
 import { RealtimeTracker } from '../services/realtime-tracker';
+import { awardXP, XP_VALUES, applyAuthorUpvoteDelta } from '../services/xp-service';
 
 // Express Request type is extended globally in types/express.d.ts
 
 const router = Router();
 const prisma = new PrismaClient();
 const realtimeTracker = RealtimeTracker.getInstance();
+
+async function getClerkImageMap(userIds: string[]): Promise<Map<string, string>> {
+  const uniqueUserIds = Array.from(
+    new Set(
+      userIds
+        .map((id) => String(id).trim())
+        .filter((id) => id.startsWith('user_'))
+    )
+  );
+  const imageMap = new Map<string, string>();
+  const chunk = <T,>(arr: T[], size: number) => {
+    const out: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+    return out;
+  };
+
+  for (const batch of chunk(uniqueUserIds, 100)) {
+    try {
+      const res = await clerkClient.users.getUserList({ userId: batch });
+      const list = (
+        Array.isArray(res) ? res : (res as { data?: unknown[] }).data ?? []
+      ) as Array<{ id: string; imageUrl?: string | null }>;
+      for (const u of list) {
+        if (u.imageUrl) imageMap.set(u.id, u.imageUrl);
+      }
+    } catch {
+      await Promise.all(
+        batch.map(async (id) => {
+          try {
+            const clerkUser = await clerkClient.users.getUser(id);
+            if (clerkUser.imageUrl) imageMap.set(id, clerkUser.imageUrl);
+          } catch {
+            // Ignore missing/inaccessible Clerk users; UI will fallback to initials.
+          }
+        })
+      );
+    }
+  }
+  return imageMap;
+}
+
+function collectCommentUserIds(comments: any[]): string[] {
+  const ids: string[] = [];
+  for (const comment of comments) {
+    if (comment?.userId) ids.push(comment.userId);
+    if (Array.isArray(comment?.replies) && comment.replies.length > 0) {
+      ids.push(...collectCommentUserIds(comment.replies));
+    }
+  }
+  return ids;
+}
+
+function attachCommentAuthorImages(comments: any[], imageMap: Map<string, string>): any[] {
+  return comments.map((comment) => {
+    const authorImageUrl = comment?.userId ? imageMap.get(comment.userId) ?? null : null;
+    return {
+      ...comment,
+      authorImageUrl,
+      user: comment?.user ? { ...comment.user, imageUrl: authorImageUrl } : comment.user,
+      replies: Array.isArray(comment?.replies)
+        ? attachCommentAuthorImages(comment.replies, imageMap)
+        : [],
+    };
+  });
+}
 
 // Recursive function to fetch all nested replies
 async function fetchCommentsWithReplies(postId: string, parentId: string | null = null): Promise<any[]> {
@@ -56,7 +123,10 @@ router.get('/post/:postId', async (req: Request, res: Response) => {
   try {
     const { postId } = req.params;
     const comments = await fetchCommentsWithReplies(postId, null);
-    return res.json(comments);
+    const userIds = collectCommentUserIds(comments);
+    const imageMap = await getClerkImageMap(userIds);
+    const commentsWithImages = attachCommentAuthorImages(comments, imageMap);
+    return res.json(commentsWithImages);
   } catch (error) {
     return res.status(500).json({ error: 'Failed to fetch comments' });
   }
@@ -106,7 +176,19 @@ router.post('/post/:postId', requireAuth(), async (req: Request, res: Response) 
       realtimeTracker.trackDiscussionActivity(postId, post.title, participantCount);
     }
 
-    return res.status(201).json(comment);
+    try {
+      await awardXP(userId, XP_VALUES.POST_ARGUMENT);
+    } catch (xpError) {
+      // Silently fail if XP awarding fails
+    }
+
+    const imageMap = await getClerkImageMap([userId]);
+    const authorImageUrl = imageMap.get(userId) ?? null;
+    return res.status(201).json({
+      ...comment,
+      authorImageUrl,
+      user: comment.user ? { ...comment.user, imageUrl: authorImageUrl } : comment.user,
+    });
   } catch (error) {
     return res.status(500).json({ error: 'Failed to create comment' });
   }
@@ -155,7 +237,19 @@ router.post('/reply/:commentId', requireAuth(), async (req: Request, res: Respon
       realtimeTracker.trackDiscussionActivity(parentComment.postId, post.title, participantCount);
     }
 
-    return res.status(201).json(reply);
+    try {
+      await awardXP(userId, XP_VALUES.POST_ARGUMENT);
+    } catch (xpError) {
+      // Silently fail if XP awarding fails
+    }
+
+    const imageMap = await getClerkImageMap([userId]);
+    const authorImageUrl = imageMap.get(userId) ?? null;
+    return res.status(201).json({
+      ...reply,
+      authorImageUrl,
+      user: reply.user ? { ...reply.user, imageUrl: authorImageUrl } : reply.user,
+    });
   } catch (error) {
     return res.status(500).json({ error: 'Failed to create reply' });
   }
@@ -174,10 +268,10 @@ router.post('/:commentId/vote', requireAuth(), async (req: Request, res: Respons
     const comment = await prisma.comment.findUnique({ where: { id: commentId } });
     if (!comment) return res.status(404).json({ error: 'Comment not found' });
 
-    // Check if user has already voted
     const existingVote = await prisma.vote.findFirst({
       where: { userId, commentId },
     });
+    const previousValue = existingVote?.value ?? null;
 
     if (existingVote) {
       await prisma.vote.update({
@@ -188,6 +282,17 @@ router.post('/:commentId/vote', requireAuth(), async (req: Request, res: Respons
       await prisma.vote.create({
         data: { userId, commentId, value },
       });
+    }
+
+    try {
+      await applyAuthorUpvoteDelta({
+        authorId: comment.userId,
+        voterId: userId,
+        previousValue,
+        newValue: value,
+      });
+    } catch {
+      // ignore XP errors
     }
 
     // Get updated vote counts
@@ -282,7 +387,13 @@ router.patch('/:commentId', requireAuth(), async (req: Request, res: Response) =
       },
     });
 
-    return res.json(updatedComment);
+    const imageMap = await getClerkImageMap([updatedComment.userId]);
+    const authorImageUrl = imageMap.get(updatedComment.userId) ?? null;
+    return res.json({
+      ...updatedComment,
+      authorImageUrl,
+      user: updatedComment.user ? { ...updatedComment.user, imageUrl: authorImageUrl } : updatedComment.user,
+    });
   } catch (error) {
     return res.status(500).json({ error: 'Failed to edit comment' });
   }

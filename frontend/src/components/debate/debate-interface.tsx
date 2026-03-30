@@ -5,7 +5,6 @@ import { useAuthSafe, useClerkSafe } from '@/hooks/use-auth-safe';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { 
@@ -27,7 +26,7 @@ import {
   VolumeX
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { BackButton } from '@/components/ui/back-button';
+import { LoadingSpinner } from '@/components/ui/loading-spinner';
 import { useAuthNotification } from '@/hooks/use-auth-notification';
 
 interface DebateState {
@@ -453,7 +452,7 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
 
     try {
       const token = await getToken();
-      const response = await fetch(`/api/debate/mock_round_123/submit-message`, {
+      const response = await fetch(`/api/debate/${debateId}/submit-message`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -483,7 +482,7 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+        <LoadingSpinner size="3xl" />
       </div>
     );
   }
@@ -510,86 +509,6 @@ export function DebateInterface({ debateId, userSide: propUserSide, skipSideSele
     );
   }
 
-  // Get debater positions for center circle
-  const getDebaterByPosition = (position: string) => {
-    return debateState.spotlightDebaters.find(d => d.position === position);
-  };
-
-  const debaterA1 = getDebaterByPosition('A1');
-  const debaterA2 = getDebaterByPosition('A2');
-  const debaterB1 = getDebaterByPosition('B1');
-  const debaterB2 = getDebaterByPosition('B2');
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <BackButton />
-      
-      <div className="container mx-auto py-8 px-4">
-        {/* Coming Soon Message */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold mb-4">Live Debate</h1>
-          <div className="bg-white rounded-lg p-12 shadow-lg max-w-2xl mx-auto">
-            <div className="text-6xl mb-6">🚀</div>
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">Coming Really Soon!</h2>
-            <p className="text-lg text-gray-600 mb-6">
-              We're working hard to bring you an amazing live debate experience. 
-              Stay tuned for real-time political discussions and interactive debates!
-            </p>
-            <div className="flex justify-center items-center gap-4 text-sm text-gray-500">
-              <div className="flex items-center gap-1">
-                <Users className="w-4 h-4" />
-                <span>Real-time debates</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <MessageSquare className="w-4 h-4" />
-                <span>Interactive discussions</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Target className="w-4 h-4" />
-                <span>Live voting</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* End of Coming Soon Message */}
-      </div>
-    </div>
-  );
-}
-
-// Placeholder component to replace the entire debate interface
-export function ComingSoonDebateInterface() {
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto py-8 px-4">
-        {/* Coming Soon Message */}
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold mb-4">Live Debate</h1>
-          <div className="bg-white rounded-lg p-12 shadow-lg max-w-2xl mx-auto">
-            <div className="text-6xl mb-6">🚀</div>
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">Coming Really Soon!</h2>
-            <p className="text-lg text-gray-600 mb-6">
-              We're working hard to bring you an amazing live debate experience. 
-              Stay tuned for real-time political discussions and interactive debates!
-            </p>
-            <div className="flex justify-center items-center gap-4 text-sm text-gray-500">
-              <div className="flex items-center gap-1">
-                <Users className="w-4 h-4" />
-                <span>Real-time debates</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <MessageSquare className="w-4 h-4" />
-                <span>Interactive discussions</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Target className="w-4 h-4" />
-                <span>Live voting</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  /** Live debate UI was placeholder-only; page uses submission hub only for now. */
+  return null;
 }

@@ -74,4 +74,72 @@ export const requireAuth = () => {
       (res as Response).status(401).json({ error: 'Unauthorized' });
     }
   };
-}; 
+};
+
+async function ensureUserForClerkId(clerkUserId: string) {
+  let user = await prisma.user.findUnique({ where: { id: clerkUserId } });
+  if (user) return user;
+  const username = await generateUniqueUsername();
+  user = await prisma.user.create({
+    data: {
+      id: clerkUserId,
+      clerkId: clerkUserId,
+      username: username!,
+      email: `${clerkUserId}@clerk.user`,
+    },
+  });
+  return user;
+}
+
+/**
+ * Use for routes called from Next.js API routes: Next verifies Clerk, then calls Express with
+ * `x-internal-secret: INTERNAL_XP_SECRET` and `x-user-id: <Clerk user id>`.
+ * Falls back to ClerkExpressRequireAuth for direct API clients (Bearer token).
+ */
+export function requireAuthOrInternal() {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const configured = process.env.INTERNAL_XP_SECRET;
+    const secretHeader = (req.headers['x-internal-secret'] as string) || '';
+    const userIdHeader = (req.headers['x-user-id'] as string) || '';
+    const devBridgeHeader = (req.headers['x-dev-auth'] as string) || '';
+    const isDev = process.env.NODE_ENV !== 'production';
+
+    if (configured && secretHeader === configured && userIdHeader.startsWith('user_')) {
+      try {
+        const user = await ensureUserForClerkId(userIdHeader);
+        req.user = {
+          id: user.id,
+          username: user.username,
+          politicalAffiliation: user.politicalAffiliation || undefined,
+        };
+        req.headers['x-user-id'] = user.id;
+        req.headers['x-username'] = user.username;
+        return next();
+      } catch (e) {
+        console.error('[requireAuthOrInternal]', e);
+        return (res as Response).status(500).json({ error: 'Failed to resolve user' });
+      }
+    }
+
+    // Local development bridge: allow Next route handlers to pass verified user id
+    // without requiring INTERNAL_XP_SECRET to be configured identically.
+    if (isDev && devBridgeHeader === '1' && userIdHeader.startsWith('user_')) {
+      try {
+        const user = await ensureUserForClerkId(userIdHeader);
+        req.user = {
+          id: user.id,
+          username: user.username,
+          politicalAffiliation: user.politicalAffiliation || undefined,
+        };
+        req.headers['x-user-id'] = user.id;
+        req.headers['x-username'] = user.username;
+        return next();
+      } catch (e) {
+        console.error('[requireAuthOrInternal:dev-bridge]', e);
+        return (res as Response).status(500).json({ error: 'Failed to resolve user' });
+      }
+    }
+
+    return requireAuth()(req, res, next);
+  };
+}

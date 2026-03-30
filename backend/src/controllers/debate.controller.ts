@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-// import { PrismaClient } from '@prisma/client'; // Unused for now
+import { awardXP, applyAuthorUpvoteDelta, XP_VALUES } from '../services/xp-service';
 
 // In-memory debate state storage
 const debateStates = new Map<string, any>();
@@ -156,6 +156,14 @@ export const submitHook = async (req: Request, res: Response) => {
     debateState.submissions.push(submission);
     debateState.userSubmissions.set(`${userId}_${side}`, submission);
 
+    if (typeof userId === 'string' && userId.startsWith('user_')) {
+      try {
+        await awardXP(userId, XP_VALUES.POST_ARGUMENT);
+      } catch {
+        /* ignore */
+      }
+    }
+
     return res.json({ success: true, submission });
   } catch (error) {
     // Error submitting hook
@@ -166,10 +174,10 @@ export const submitHook = async (req: Request, res: Response) => {
 // Vote on submission
 export const voteSubmission = async (req: Request, res: Response) => {
   try {
-    const { submissionId } = req.params;
-    const { userId, value } = req.body;
+    const { debateId } = req.params;
+    const { submissionId, userId, value } = req.body;
 
-    const debateState = debateStates.get('mock_debate_123');
+    const debateState = debateStates.get(debateId);
     if (!debateState) {
       return res.status(404).json({ error: 'Debate not found' });
     }
@@ -189,6 +197,26 @@ export const voteSubmission = async (req: Request, res: Response) => {
     submission.votes += value;
     debateState.userVotes.set(voteKey, { submissionId, userId, value });
 
+    if (
+      value === 1 &&
+      typeof submission.userId === 'string' &&
+      typeof userId === 'string' &&
+      submission.userId.startsWith('user_') &&
+      userId.startsWith('user_') &&
+      submission.userId !== userId
+    ) {
+      try {
+        await applyAuthorUpvoteDelta({
+          authorId: submission.userId,
+          voterId: userId,
+          previousValue: null,
+          newValue: 1,
+        });
+      } catch {
+        /* ignore */
+      }
+    }
+
     return res.json({ success: true, votes: submission.votes });
   } catch (error) {
     // Error voting on submission
@@ -199,10 +227,10 @@ export const voteSubmission = async (req: Request, res: Response) => {
 // Submit debate message
 export const submitMessage = async (req: Request, res: Response) => {
   try {
-    const { roundId: _roundId } = req.params;
+    const { debateId } = req.params;
     const { content, userId, username } = req.body;
 
-    const debateState = debateStates.get('mock_debate_123');
+    const debateState = debateStates.get(debateId);
     if (!debateState) {
       return res.status(404).json({ error: 'Debate not found' });
     }
@@ -235,6 +263,14 @@ export const submitMessage = async (req: Request, res: Response) => {
 
     // Move to next speaker
     await advanceTurn(debateState);
+
+    if (typeof userId === 'string' && userId.startsWith('user_')) {
+      try {
+        await awardXP(userId, XP_VALUES.POST_ARGUMENT);
+      } catch {
+        /* ignore */
+      }
+    }
 
     return res.json({ success: true, message });
   } catch (error) {

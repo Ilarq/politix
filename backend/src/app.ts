@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import voteRoutes from './routes/vote.routes';
 import newsRoutes from './routes/news.routes';
 import stocksRoutes from './routes/stocks';
@@ -14,25 +15,35 @@ import communityRoutes from './routes/community.routes';
 import reportRoutes from './routes/report.routes';
 import userDiscussionsRoutes from './routes/user-discussions';
 import newsCacheRoutes from './routes/news-cache.routes';
+import xpRoutes from './routes/xp.routes';
+import xpInternalRoutes from './routes/xp-internal.routes';
 import { RealtimeTracker } from './services/realtime-tracker';
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+app.set('trust proxy', 1);
+app.use(helmet());
+const corsOriginEnv = process.env.CORS_ORIGIN?.trim();
+const corsOrigin =
+  !corsOriginEnv || corsOriginEnv === '*'
+    ? true
+    : corsOriginEnv.split(',').map((o) => o.trim());
+app.use(
+  cors({
+    origin: corsOrigin,
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '512kb' }));
 
-// Initialize real-time tracker
-const realtimeTracker = RealtimeTracker.getInstance();
-
-// Add real-time tracking middleware
+// Add real-time tracking middleware (lazy init — avoid setInterval at module load on serverless)
 app.use((req, _, next) => {
-  // Extract user info from headers (set by auth middleware)
   const userId = req.headers['x-user-id'] as string;
   const username = req.headers['x-username'] as string;
   const sessionId = req.ip || req.connection.remoteAddress || 'unknown';
 
   if (userId && username) {
-    realtimeTracker.trackUserActivity(userId, username, sessionId);
+    RealtimeTracker.getInstance().trackUserActivity(userId, username, sessionId);
   }
 
   next();
@@ -53,5 +64,7 @@ app.use('/api/community', communityRoutes);
 app.use('/api/report', reportRoutes);
 app.use('/api/user-discussions', userDiscussionsRoutes);
 app.use('/api/news-cache', newsCacheRoutes);
+app.use('/api/xp', xpRoutes);
+app.use('/api/xp/internal', xpInternalRoutes);
 
 export default app; 

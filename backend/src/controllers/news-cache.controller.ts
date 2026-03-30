@@ -120,7 +120,7 @@ export class NewsCacheController {
   public async updateCache(_req: Request, res: Response): Promise<void> {
     try {
       // Start the update process asynchronously
-      this.newsCacheService.updateNewsCache().catch(error => {
+      this.newsCacheService.updateNewsCache().catch(() => {
       });
 
       res.json({

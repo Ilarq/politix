@@ -26,7 +26,7 @@ scheduler.start();
 
 // Initialize news cache with initial data
 const newsCache = NewsCacheService.getInstance();
-newsCache.updateNewsCache().catch(error => {
+newsCache.updateNewsCache().catch(() => {
 });
 
 // Start server
